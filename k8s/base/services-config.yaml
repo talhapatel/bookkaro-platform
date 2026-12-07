@@ -1,0 +1,34 @@
+# Non-secret settings SHARED by all six services, injected as environment variables
+# (the same ${ENV_VAR} names bookkaro-common.yml and docker-compose use - 12-factor config).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: services-config
+data:
+  DB_HOST: postgres                 # the Postgres Service (cluster DNS). Each service adds ITS database name itself.
+  DB_USER: bookkaro
+  REDIS_HOST: redis
+  CACHE_TYPE: redis
+  REDIS_HEALTH: "true"
+  KAFKA_BOOTSTRAP: kafka:9092
+  EVENTS_TRANSPORT: kafka
+  DEMO_DATA: "true"
+  # SERVICE DISCOVERY the Kubernetes way: a Service name is a DNS name. No Eureka, no client-side registry.
+  IDENTITY_SERVICE_URL: http://identity-service:8081
+  CATALOG_SERVICE_URL: http://catalog-service:8082
+  BOOKING_SERVICE_URL: http://booking-service:8083
+  PAYMENT_SERVICE_URL: http://payment-service:8084
+  PUBLIC_URL: http://localhost:30080                     # the gateway's NodePort (Stripe returns here)
+  MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://observability:4318/v1/traces
+  OTEL_EXPORT: "true"
+  OTEL_METRICS_ENDPOINT: http://observability:4318/v1/metrics
+  TRACING_SAMPLING: "1.0"
+---
+# Settings only the assistant-service needs. The "ai" component (k8s/components/ai) switches the LLM on.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: assistant-config
+data:
+  AI_CHAT_PROVIDER: none
+  AI_EMBEDDING_PROVIDER: none

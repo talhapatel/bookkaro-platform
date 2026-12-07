@@ -1,0 +1,71 @@
+# assistant-service. Shared settings (database pool, Kafka, JWT, metrics...) come from bookkaro-common.yml in the common library.
+# It owns no business data: it TALKS to catalog, booking and payment over HTTP (with the customer's id) and
+# keeps only chat memory, pending confirmations and the RAG documents in its own database.
+spring:
+  application:
+    name: assistant-service
+  config:
+    import: classpath:bookkaro-common.yml
+  http:
+    clients:
+      imperative:
+        factory: jdk         # cancelling a timed-out AI call closes the connection -> Ollama stops working on it
+
+  # ------------------------------------------------------------------ Spring AI
+  ai:
+    model:
+      chat: ${AI_CHAT_PROVIDER:none}            # ollama | openai | none   (openai = any OpenAI-compatible API: Groq, Gemini...)
+      embedding: ${AI_EMBEDDING_PROVIDER:none}  # ollama | openai | none
+    retry:
+      max-attempts: 2
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      init:
+        pull-model-strategy: never            # models are pulled by the ollama-init container
+      chat:
+        options:
+          model: ${OLLAMA_CHAT_MODEL:qwen2.5:3b}
+          temperature: 0.2
+          num-ctx: ${OLLAMA_NUM_CTX:4096}     # room for system prompt + tool schemas + chat history (bigger = more RAM)
+          num-thread: ${OLLAMA_NUM_THREADS:4} # CPU threads per answer: keeps the rest of the laptop responsive
+          keep-alive: 30m                     # keep the model in memory between questions (no reload delay)
+      embedding:
+        options:
+          model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
+    openai:                                   # OpenAI itself, or a FREE OpenAI-compatible API (./run.sh --ai-groq / --ai-gemini)
+      api-key: ${OPENAI_API_KEY:not-set}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+      chat:
+        model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
+        temperature: 0.2
+      embedding:
+        model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+    mcp:
+      server:
+        name: bookkaro-mcp
+        version: 1.0.0
+        protocol: STATELESS
+        annotation-scanner:                  # finds @McpTool / @McpResource / @McpPrompt beans (BookKaroMcpServer)
+          enabled: true
+        streamable-http:
+          mcp-endpoint: /api/v1/mcp
+        instructions: "BookKaro movie tickets. Read tools work anonymously. To book: find_showtimes -> hold_seats -> ask the human -> confirm_action. Send Authorization: Bearer <JWT> for my_bookings, hold_seats and confirm_action."
+
+server:
+  port: ${SERVER_PORT:8086}
+
+bookkaro:
+  database: assistant_db          # DATABASE PER SERVICE (+ the pgvector extension for embeddings)
+  ai:
+    rag-store: ${AI_RAG_STORE:auto}              # auto | pgvector | keyword
+    embedding-model: ${AI_EMBEDDING_PROVIDER:none}:${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}:${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+    timeout: ${AI_TIMEOUT:PT60S}            # per model: then the smaller fallback model gets the same time
+    fallback-model: ${AI_FALLBACK_MODEL:}    # blank = the next smaller downloaded Ollama model
+    requests-per-minute: 12
+    max-message-length: 500
+    memory-messages: 12
+    min-retrieval-score: 0.5
+    chat-mode: ${AI_CHAT_MODE:auto}   # auto = AI first, smaller AI if slow, rules last | agent = AI only | guided = rules first
+    ollama-models: qwen2.5:0.5b, qwen2.5:1.5b, qwen2.5:3b, llama3.2:3b, qwen2.5:7b   # offered in the chat's model picker
+    openai-models: ${OPENAI_MODELS:gpt-4o-mini,gpt-4.1-mini,gpt-4.1-nano}   # picker list for openai / groq / gemini
+    provider-label: ${AI_PROVIDER_LABEL:}       # shown in the chat header, e.g. "groq" (blank = provider name)

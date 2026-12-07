@@ -1,0 +1,17 @@
+# catalog-service. Shared settings (database pool, Kafka, JWT, metrics...) come from bookkaro-common.yml in the common library.
+spring:
+  application:
+    name: catalog-service
+  config:
+    import: classpath:bookkaro-common.yml
+
+server:
+  port: ${SERVER_PORT:8082}
+
+bookkaro:
+  database: catalog_db          # DATABASE PER SERVICE: no other service connects to it
+  events:
+    kafka:
+      publishes: catalog-events                  # the topic this service OWNS (only it writes there)
+  catalog:
+    tmdb-api-key: ${TMDB_API_KEY:}               # optional: real poster images from themoviedb.org

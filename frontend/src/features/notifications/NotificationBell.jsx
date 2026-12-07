@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { get, post } from '../../shared/api/http'
 import { keys } from '../../shared/api/queryClient'
 
-/** In-app notifications written by the notification module when it consumes booking/payment events. */
+/** In-app notifications written by notification-service when it consumes booking/payment events from Kafka. */
 export function NotificationBell() {
   const [open, setOpen] = useState(false)
   const queryClient = useQueryClient()

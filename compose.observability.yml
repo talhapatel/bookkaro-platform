@@ -1,13 +1,26 @@
 # Add-on: Grafana + Prometheus + Tempo + Loki + OpenTelemetry collector (one container, ~1.5 GB image).
 # Use with  ./run.sh --obs   ->  Grafana at http://localhost:${GRAFANA_PORT:-3001}
+# Every service sends traces + metrics. One trace shows a whole request across services:
+# gateway -> assistant-service -> booking-service -> Postgres, with the time spent in each.
+x-otel: &otel
+  MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://observability:4318/v1/traces
+  OTEL_EXPORT: "true"
+  OTEL_METRICS_ENDPOINT: http://observability:4318/v1/metrics
+
 services:
   observability:
     image: grafana/otel-lgtm:latest
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
-
-  backend:
-    environment:
-      MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://observability:4318/v1/traces
-      OTEL_EXPORT: "true"
-      OTEL_METRICS_ENDPOINT: http://observability:4318/v1/metrics
+  identity-service:
+    environment: *otel
+  catalog-service:
+    environment: *otel
+  booking-service:
+    environment: *otel
+  payment-service:
+    environment: *otel
+  notification-service:
+    environment: *otel
+  assistant-service:
+    environment: *otel

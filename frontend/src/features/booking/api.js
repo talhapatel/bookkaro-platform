@@ -4,7 +4,7 @@ import { keys } from '../../shared/api/queryClient'
 
 /** Live seat map: polled every 10s so seats taken by others turn grey without a reload. */
 export const useSeatMap = (showId) =>
-  useQuery({ queryKey: keys.seatMap(showId), queryFn: () => get(`/shows/${showId}/seat-map`), refetchInterval: 10_000, staleTime: 0 })
+  useQuery({ queryKey: keys.seatMap(showId), queryFn: () => get(`/seat-maps/${showId}`), refetchInterval: 10_000, staleTime: 0 })
 
 export const usePricePreview = (showId, seatIds, couponCode) =>
   useQuery({

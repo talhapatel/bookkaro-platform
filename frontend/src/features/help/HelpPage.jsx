@@ -149,16 +149,16 @@ function Architecture() {
   return (
     <div className="space-y-4 text-sm text-slate-700">
       <section className="card p-5">
-        <h2 className="font-bold text-ink">Modular monolith, ready to split</h2>
-        <pre className="mt-3 overflow-x-auto rounded-lg bg-ink p-4 text-xs leading-relaxed text-slate-100">{`React (Vite)  ──HTTP/JWT──►  Spring Boot app (one deployable)
-                              ├─ identity      users, login, JWT
-                              ├─ catalog       cities, cinemas, movies, shows
-                              ├─ booking       seats, holds, pricing, refunds
-                              ├─ payment       gateways, webhooks, reconciliation
-                              ├─ notification  email / SMS / in-app
-                              └─ assistant     Spring AI: RAG, tools, MCP server
-   modules talk via  -api ports (Java interfaces)  +  events (outbox -> in-process or Kafka)
-   Postgres (one schema per module) · Redis (cache, rate limits) · Kafka · Ollama/OpenAI`}</pre>
+        <h2 className="font-bold text-ink">Six microservices behind one API gateway</h2>
+        <pre className="mt-3 overflow-x-auto rounded-lg bg-ink p-4 text-xs leading-relaxed text-slate-100">{`React (Vite) ──HTTP/JWT──► API gateway (nginx) ──/api/v1/<area>──► the owning service
+                                ├─ identity-service      :8081  users, login, JWT
+                                ├─ catalog-service       :8082  cities, cinemas, movies, shows
+                                ├─ booking-service       :8083  seats, holds, pricing, refunds
+                                ├─ payment-service       :8084  gateways, webhooks, reconciliation
+                                ├─ notification-service  :8085  email / SMS / in-app
+                                └─ assistant-service     :8086  Spring AI: RAG, tools, MCP server
+   ask = HTTP /internal/** (service token)   ·   tell = Kafka events (outbox -> topic per service)
+   one database per service · Redis (cache, rate limits) · Kafka · Ollama / Groq / Gemini`}</pre>
       </section>
       <section className="card p-5">
         <h2 className="font-bold text-ink">How the AI books safely</h2>
@@ -166,16 +166,17 @@ function Architecture() {
   LLM ─► findShowtimes(city, "RRR", "tomorrow")     read tool
   LLM ─► holdSeats(showId, 2)                        prepare tool: seats HELD 8 min, PendingAction created
   UI  ◄─ yellow card  [Confirm & pay]  [Release seats]
-you: click Confirm (or type "yes")  ─► ActionService ─► PaymentCommands ─► saga confirms booking
+you: click Confirm (or type "yes")  ─► ActionService ─► payment-service ─► Kafka saga confirms booking
 The LLM never calls the payment - plain Java does, after your click.`}</pre>
       </section>
       <section className="card p-5">
         <h2 className="font-bold text-ink">Read next (in the repo)</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5">
-          <li><code>docs/LEARNING_PATH.md</code> - the order to read the code in</li>
+          <li><code>docs/START_HERE.md</code> - run it, then read the code in this order</li>
           <li><code>docs/ARCHITECTURE.md</code>, <code>docs/DESIGN_PATTERNS.md</code> - every pattern with the file that uses it</li>
           <li><code>docs/GEN_AI.md</code> - RAG, tools, MCP, memory, evaluation</li>
-          <li><code>docs/MICROSERVICES_MIGRATION.md</code> - how each module becomes a service</li>
+          <li><code>docs/MICROSERVICES.md</code>, <code>docs/KAFKA.md</code> - gateway, discovery, events, resilience</li>
+          <li><code>docs/INTERVIEW_GUIDE.md</code> - explain all of this in an interview</li>
         </ul>
       </section>
     </div>

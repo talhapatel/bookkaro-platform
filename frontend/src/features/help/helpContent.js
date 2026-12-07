@@ -17,11 +17,11 @@ export const TEST_PAYMENTS = [
 
 export const LOCAL_URLS = [
   { name: 'App', url: 'http://localhost:3000' },
-  { name: 'API docs (Swagger)', url: 'http://localhost:8080/swagger-ui.html' },
-  { name: 'Kafka UI - watch events', url: 'http://localhost:8085' },
+  { name: 'API docs (Swagger, per service)', url: 'http://localhost:3000/swagger/booking/swagger-ui.html' },
+  { name: 'Kafka UI - watch events', url: 'http://localhost:8090' },
   { name: 'Grafana (./run.sh --obs)', url: 'http://localhost:3001' },
-  { name: 'MCP endpoint', url: 'http://localhost:8080/api/v1/mcp' },
-  { name: 'AI status', url: 'http://localhost:8080/api/v1/assistant/status' },
+  { name: 'MCP endpoint', url: 'http://localhost:3000/api/v1/mcp' },
+  { name: 'AI status', url: 'http://localhost:3000/api/v1/assistant/status' },
 ]
 
 /** Which screen uses which system design idea. "where" = the code to read. */
@@ -29,7 +29,7 @@ export const SCREEN_CONCEPTS = [
   {
     screen: 'Home & movie list',
     concepts: ['Cache-aside (Redis / in-memory)', 'Pagination + sorting', 'Filter by city', 'Image with graceful fallback (TMDB poster or gradient)'],
-    where: 'catalog-core: CatalogBrowseService (@Cacheable), CacheConfig, TmdbPosterService',
+    where: 'catalog: CatalogBrowseService (@Cacheable), CacheConfig, TmdbPosterService',
   },
   {
     screen: 'Search bar',
@@ -38,27 +38,27 @@ export const SCREEN_CONCEPTS = [
   },
   {
     screen: 'Movie details & showtimes',
-    concepts: ['Modular monolith: catalog module owns movies/shows', 'DTO / view models (entities never leave the module)'],
-    where: 'catalog-core: CatalogQueryService, CatalogViews',
+    concepts: ['Microservices: catalog-service owns movies/shows (its own database)', 'DTO / view models (entities never leave the service)'],
+    where: 'catalog: CatalogQueryService, CatalogViews',
   },
   {
     screen: 'Seat map',
     concepts: ['Concurrency: atomic conditional UPDATE (no double booking)', 'Seat HOLD with TTL', 'Event-driven projection of inventory (ShowScheduled -> show_seat)', 'Builder for screen layouts'],
-    where: 'booking-core: ShowSeatRepository.claim, ShowInventoryProjector, ScreenLayoutBuilder',
+    where: 'booking: ShowSeatRepository.claim, ShowInventoryProjector, ScreenLayoutBuilder',
   },
   {
     screen: 'Price summary & coupons',
     concepts: ['Chain of Responsibility (pricing rules)', 'Strategy (discount types)', 'BigDecimal money'],
-    where: 'booking-core: PricingEngine, SeatPriceRule, CouponDiscountRule',
+    where: 'booking: PricingEngine, SeatPriceRule, CouponDiscountRule',
   },
   {
     screen: 'Checkout / payment',
     concepts: ['Idempotency keys (safe retries)', 'Strategy + Router for gateways', 'Circuit breaker', 'Hosted checkout + signed webhooks (Stripe/Razorpay test mode)', 'Never hold a DB transaction during a remote call'],
-    where: 'payment-core: PaymentService, PaymentGatewayRouter, PaymentWebhookController',
+    where: 'payment: PaymentService, PaymentGatewayRouter, PaymentWebhookController',
   },
   {
     screen: 'Booking confirmed',
-    concepts: ['Saga (choreography) across modules', 'Transactional outbox + relay', 'Idempotent consumer', 'Compensation (refund if the hold expired)'],
+    concepts: ['Saga (choreography) across services over Kafka', 'Transactional outbox + relay', 'Idempotent consumer', 'Compensation (refund if the hold expired)'],
     where: 'BookingService.confirmPaid, OutboxRelay, PaymentEventsListener',
   },
   {
@@ -68,8 +68,8 @@ export const SCREEN_CONCEPTS = [
   },
   {
     screen: 'Notification bell',
-    concepts: ['Pub/sub: notification module only LISTENS to events', 'Strategy per channel (email, SMS, in-app)', 'Loose coupling'],
-    where: 'notification-core: NotificationEventHandlers, channels/',
+    concepts: ['Pub/sub: notification-service only LISTENS to Kafka events', 'Strategy per channel (email, SMS, in-app)', 'Loose coupling'],
+    where: 'notification: NotificationEventHandlers, channels/',
   },
   {
     screen: 'Admin',
@@ -79,12 +79,12 @@ export const SCREEN_CONCEPTS = [
   {
     screen: 'Sign in',
     concepts: ['Stateless JWT auth', 'BCrypt password hashing', 'Rate limiting (Redis fixed window per minute)'],
-    where: 'identity-core: AuthService, common/security, RedisRateLimiter',
+    where: 'identity: AuthService, common/security, RedisRateLimiter',
   },
   {
     screen: 'AI chat (✨ bottom right)',
     concepts: ['RAG (policy documents -> pgvector)', 'Tool calling (LLM calls Java methods)', 'Human in the loop: AI prepares, you confirm', 'Chat memory in Postgres', 'Timeout + circuit breaker + fallback', 'MCP server for external AI clients'],
-    where: 'assistant-core: AssistantService, BookKaroTools, ActionService, BookKaroMcpServer',
+    where: 'assistant: AssistantService, BookKaroTools, ActionService, BookKaroMcpServer',
   },
 ]
 
@@ -127,7 +127,7 @@ export const SCENARIOS = [
     title: '5. Cancel and get a refund',
     level: 'Business rules',
     steps: ['Book a show that is more than 24 h away -> cancel it (100% refund)', 'Book a show 4-24 h away -> cancel (50%)', 'Try a show starting within 4 h'],
-    observe: 'Refund amount follows the policy; the convenience fee is never refunded. The refund event reaches the payment module.',
+    observe: 'Refund amount follows the policy; the convenience fee is never refunded. BookingCancelled reaches payment-service, which refunds.',
     concept: 'Policy object + state machine + compensation event.',
   },
   {
@@ -136,7 +136,7 @@ export const SCENARIOS = [
     level: 'Fan-out',
     steps: ['Book a ticket as demo', 'Sign in as admin@bookkaro.dev -> Admin -> cancel that show', 'Sign back in as demo'],
     observe: 'Every booking of the show is cancelled with a FULL refund and every customer is notified.',
-    concept: 'One event (ShowCancelled) -> many reactions in other modules. Watch it in Kafka UI.',
+    concept: 'One event (ShowCancelled) -> many reactions in other services. Watch catalog-events and booking-events in Kafka UI.',
   },
   {
     id: 'ai-book',
@@ -179,7 +179,7 @@ export const SCENARIOS = [
     id: 'mcp',
     title: '11. Use BookKaro from Claude Desktop / MCP Inspector',
     level: 'Gen AI',
-    steps: ['npx @modelcontextprotocol/inspector -> Streamable HTTP -> http://localhost:8080/api/v1/mcp', 'List tools, resources (bookkaro://policies) and prompts (plan-movie-night)', 'For my_bookings / hold_seats add header Authorization: Bearer <token from POST /api/v1/auth/login>'],
+    steps: ['npx @modelcontextprotocol/inspector -> Streamable HTTP -> http://localhost:3000/api/v1/mcp', 'List tools, resources (bookkaro://policies) and prompts (plan-movie-night)', 'For my_bookings / hold_seats add header Authorization: Bearer <token from POST /api/v1/auth/login>'],
     observe: 'confirm_action is marked destructive, so good clients ask you before running it.',
     concept: 'MCP: tools + resources + prompts, reusing the same Java tool code as the chat.',
   },
@@ -196,7 +196,7 @@ export const SCENARIOS = [
     title: '13. Run the cinema as an admin',
     level: 'Admin',
     steps: ['Sign in as admin@bookkaro.dev -> Admin', 'Cities & cinemas: add a city, a cinema and a screen (pick a seat layout)', 'Movies: click a movie, paste a poster image URL, save', 'Shows: schedule the movie on your new screen'],
-    observe: 'The new show appears for customers right away; its seats are created by the booking module from the ShowScheduled event.',
+    observe: 'The new show appears for customers right away; its seats are created by booking-service from the ShowScheduled event on Kafka.',
     concept: 'Catalog hierarchy (City > Cinema > Screen > Show), cache eviction, event-carried state transfer.',
   },
   {
@@ -222,8 +222,8 @@ export const SCENARIOS = [
     title: '16. Follow one request through the system',
     level: 'Ops',
     needs: './run.sh --obs',
-    steps: ['Book a ticket', 'Grafana -> Explore -> Tempo: open the trace', 'Kafka UI -> topic bookkaro.events.v1'],
-    observe: 'One trace from HTTP -> DB -> Kafka -> listeners; the events as JSON in Kafka.',
-    concept: 'Distributed tracing, metrics and correlation ids - what you need before splitting into microservices.',
+    steps: ['Book a ticket', 'Grafana -> Explore -> Tempo: open the trace', 'Kafka UI -> topics payment-events, booking-events'],
+    observe: 'One trace across gateway -> payment-service -> booking-service -> Postgres; the events as JSON in Kafka.',
+    concept: 'Distributed tracing, metrics and correlation ids - how you debug microservices.',
   },
 ]

@@ -1,0 +1,136 @@
+# =====================================================================================
+# Settings SHARED by every BookKaro service. Each service imports this file from its own application.yml:
+#     spring.config.import: classpath:bookkaro-common.yml
+# and then only adds what is different (name, port, database, Kafka topics, the services it calls).
+# Every environment-specific value is an ${ENV_VAR:default} (12-factor app): the same jar runs on a laptop,
+# in Docker Compose and in Kubernetes.
+# =====================================================================================
+server:
+  shutdown: graceful          # finish in-flight requests on SIGTERM (Kubernetes rolling updates)
+  # Behind the API gateway: trust X-Forwarded-* so request.getRemoteAddr() is the real client IP (rate limiting)
+  # and Swagger UI works under /swagger/<service>/ (X-Forwarded-Prefix).
+  forward-headers-strategy: framework
+
+spring:
+  autoconfigure:
+    # We authenticate with JWT only, so Spring Boot's default in-memory user is not needed.
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+  threads:
+    virtual:
+      enabled: true           # Java 21 virtual threads: cheap threads for blocking I/O (DB, HTTP, LLM)
+  datasource:
+    # DATABASE PER SERVICE: each service sets its own database name in bookkaro.database
+    url: ${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${bookkaro.database}}
+    username: ${DB_USER:bookkaro}
+    password: ${DB_PASSWORD:bookkaro}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+  jpa:
+    open-in-view: false       # no lazy loading from controllers: forces clean service boundaries
+    hibernate:
+      ddl-auto: validate      # Flyway owns the schema; Hibernate only checks entities match it
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+          batch_size: 100
+        order_inserts: true
+        order_updates: true
+  flyway:
+    locations: classpath:db/migration   # platform/ (outbox, idempotency - from this library) + the service's own scripts
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      acks: all                         # the broker confirms only when the message is safely stored
+      properties:
+        enable.idempotence: true        # a producer retry never writes the same message twice
+        max.block.ms: 5000
+    consumer:
+      auto-offset-reset: earliest       # a NEW service starts reading from the beginning of the topic
+      enable-auto-commit: false         # commit the offset only after our listener succeeded
+    listener:
+      ack-mode: record
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
+  http:
+    clients:
+      imperative:
+        factory: jdk
+      read-timeout: ${HTTP_READ_TIMEOUT:120s}
+
+bookkaro:
+  security:
+    jwt:
+      secret: ${JWT_SECRET:change-me-in-production-this-is-a-local-dev-secret-0123456789}
+      ttl: PT12H
+  events:
+    transport: ${EVENTS_TRANSPORT:kafka}        # kafka | in-process (in-process = tests, everything in one JVM)
+    relay-interval-ms: 500
+    max-attempts: 8
+  cache:
+    type: ${CACHE_TYPE:simple}                   # simple | redis
+  demo:
+    enabled: ${DEMO_DATA:true}                   # each service seeds ITS OWN demo data (users, movies, coupons...)
+  # Where the other services live. In Docker Compose and Kubernetes these are DNS names = SERVICE DISCOVERY.
+  services:
+    identity-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+    catalog-url: ${CATALOG_SERVICE_URL:http://localhost:8082}
+    booking-url: ${BOOKING_SERVICE_URL:http://localhost:8083}
+    payment-url: ${PAYMENT_SERVICE_URL:http://localhost:8084}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus   # /actuator/prometheus = scrape endpoint (ADMIN only)
+  endpoint:
+    health:
+      probes:
+        enabled: true          # /actuator/health/liveness and /readiness for Kubernetes
+  health:
+    redis:
+      enabled: ${REDIS_HEALTH:false}
+  metrics:
+    tags:
+      application: ${spring.application.name}   # every metric says which service it came from
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true             # enables p95/p99 latency queries in Prometheus/Grafana
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING:1.0}     # 100% for learning; 5-10% is typical in production
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTEL_EXPORT:false}
+        url: ${OTEL_METRICS_ENDPOINT:http://localhost:4318/v1/metrics}
+        step: 15s
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+
+logging:
+  pattern:
+    # requestId = our X-Request-Id (forwarded to downstream services); traceId = OpenTelemetry trace
+    console: "%d{HH:mm:ss.SSS} %-5level [${spring.application.name}] [%X{requestId:-system}] [%X{traceId:-}] %logger{30} - %msg%n"
+  level:
+    com.hungrycoders.bookkaro: INFO
+    org.apache.kafka: WARN
+
+---
+# Structured JSON logs (one JSON object per line) for log platforms like Loki / ELK / CloudWatch:
+#   SPRING_PROFILES_ACTIVE=json-logs
+spring:
+  config:
+    activate:
+      on-profile: json-logs
+logging:
+  structured:
+    format:
+      console: ecs

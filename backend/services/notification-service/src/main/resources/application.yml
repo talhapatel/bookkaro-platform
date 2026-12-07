@@ -1,0 +1,15 @@
+# notification-service. Shared settings (database pool, Kafka, JWT, metrics...) come from bookkaro-common.yml in the common library.
+spring:
+  application:
+    name: notification-service
+  config:
+    import: classpath:bookkaro-common.yml
+
+server:
+  port: ${SERVER_PORT:8085}
+
+bookkaro:
+  database: notification_db          # DATABASE PER SERVICE: no other service connects to it
+  events:
+    kafka:
+      subscribe: identity-events,booking-events,payment-events   # topics it reacts to

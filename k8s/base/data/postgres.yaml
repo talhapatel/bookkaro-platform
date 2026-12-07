@@ -39,7 +39,7 @@ spec:
             - containerPort: 5432
           env:
             - name: POSTGRES_DB
-              value: bookkaro
+              value: postgres              # the services create their own databases (see their init containers)
             - name: POSTGRES_USER
               value: bookkaro
             - name: POSTGRES_PASSWORD
@@ -51,7 +51,7 @@ spec:
               value: /var/lib/postgresql/data/pgdata
           readinessProbe:
             exec:
-              command: ["pg_isready", "-U", "bookkaro", "-d", "bookkaro"]
+              command: ["pg_isready", "-U", "bookkaro", "-d", "postgres"]
             periodSeconds: 5
           resources:
             requests: { cpu: 100m, memory: 256Mi }

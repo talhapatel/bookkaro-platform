@@ -1,5 +1,5 @@
 # A Kustomize "component" = an optional feature you can mix into any overlay.
-# This one adds a local LLM (Ollama) and turns the AI assistant on.
+# This one adds a local LLM (Ollama) and turns the AI on in assistant-service.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 
@@ -9,7 +9,7 @@ resources:
 patches:
   - target:
       kind: ConfigMap
-      name: backend-config
+      name: assistant-config
     patch: |-
       - op: replace
         path: /data/AI_CHAT_PROVIDER

@@ -1,5 +1,4 @@
-# The React app served by nginx. nginx also forwards /api to the "backend" Service (see frontend/nginx.conf).
-# Service type NodePort = reachable on every node at port 30080 -> on Docker Desktop: http://localhost:30080
+# The React app (static files served by nginx). Only the gateway talks to it, so the Service is internal (ClusterIP).
 apiVersion: v1
 kind: Service
 metadata:
@@ -7,14 +6,12 @@ metadata:
   labels:
     app.kubernetes.io/name: frontend
 spec:
-  type: NodePort
   selector:
     app.kubernetes.io/name: frontend
   ports:
     - name: http
       port: 80
       targetPort: 80
-      nodePort: 30080
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -23,7 +20,7 @@ metadata:
   labels:
     app.kubernetes.io/name: frontend
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: frontend

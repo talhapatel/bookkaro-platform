@@ -1,0 +1,20 @@
+# booking-service. Shared settings (database pool, Kafka, JWT, metrics...) come from bookkaro-common.yml in the common library.
+spring:
+  application:
+    name: booking-service
+  config:
+    import: classpath:bookkaro-common.yml
+
+server:
+  port: ${SERVER_PORT:8083}
+
+bookkaro:
+  database: booking_db          # DATABASE PER SERVICE: no other service connects to it
+  events:
+    kafka:
+      publishes: booking-events                  # the topic this service OWNS (only it writes there)
+      subscribe: catalog-events,payment-events   # topics it reacts to
+  booking:
+    hold-duration: ${BOOKING_HOLD_DURATION:PT8M}
+    convenience-fee-per-ticket: 30
+    expiry-check-ms: 15000

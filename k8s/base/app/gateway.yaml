@@ -1,0 +1,56 @@
+# The API GATEWAY (nginx + gateway/default.conf.template): the single entry point of the cluster.
+# NodePort 30080 = reachable on every node -> on Docker Desktop: http://localhost:30080
+#   /api/v1/<area>/... -> the owning service     /  -> frontend
+# In a real cluster you would put a Gateway API HTTPRoute (k8s/optional/gateway-api.yaml) or a cloud load
+# balancer in front instead of a NodePort - see docs/MICROSERVICES.md, "API gateway".
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  labels:
+    app.kubernetes.io/name: gateway
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: gateway
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      nodePort: 30080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  labels:
+    app.kubernetes.io/name: gateway
+spec:
+  replicas: 2                 # tiny and stateless: two copies so the front door never closes during an update
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: gateway
+    spec:
+      containers:
+        - name: gateway
+          image: bookkaro-gateway:local
+          imagePullPolicy: IfNotPresent
+          env:
+            # nginx's own DNS lookups do not use Kubernetes' short-name search list -> use full names
+            - name: SERVICE_DOMAIN
+              value: .bookkaro.svc.cluster.local
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet: { path: /gateway/health, port: 80 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /gateway/health, port: 80 }
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { memory: 128Mi }

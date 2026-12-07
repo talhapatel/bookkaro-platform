@@ -1,39 +1,81 @@
 # =====================================================================================
-# BookKaro - LEAN stack (fastest): postgres, redis, kafka, backend, frontend.
+# BookKaro - MICROSERVICES on your laptop.
 #
-#   Easiest:   ./run.sh                 (checks ports, starts, waits, prints URLs)
-#   Add-ons:   ./run.sh --ai            local LLM (Ollama)              -> compose.ai.yml
-#              ./run.sh --obs           Grafana, traces, metrics        -> compose.observability.yml
-#              ./run.sh --full          both
+#   browser ──► gateway (nginx, :3000) ──► frontend (React)
+#                         │
+#                         └─► /api/v1/<area> ──► identity · catalog · booking · payment · notification · assistant
+#                                                   │ each service: its OWN database (one Postgres server)
+#                                                   └ events between services: Kafka   · cache: Redis
+#
+#   Easiest:   ./run.sh                 (checks ports, builds, starts, waits, prints URLs)
+#   Add-ons:   ./run.sh --ai | --ai-groq | --ai-gemini | --ai-native   (Gen AI)  -> compose.ai*.yml
+#              ./run.sh --obs                                          (Grafana) -> compose.observability.yml
 #   Plain:     docker compose up -d --build
 #
-#   UI .............. http://localhost:${UI_PORT:-3000}
-#   API + Swagger ... http://localhost:${API_PORT:-8080}/swagger-ui.html
-#
-# Only the UI and API are published on your laptop. Postgres/Redis/Kafka talk on Docker's internal
-# network, so they can NEVER clash with a Postgres (5432) or Redis (6379) already running on your Mac.
-# Need them from your IDE? add  -f compose.dev-ports.yml  (uses unusual ports 15432, 16379, 19094).
+# Only the gateway is published on your laptop (http://localhost:3000). Everything else talks on Docker's
+# internal network using SERVICE NAMES as host names (http://booking-service:8083) - that is service discovery.
+# Need the services or Postgres/Kafka from your IDE? add  -f compose.dev-ports.yml
 # =====================================================================================
 name: bookkaro
+
+# Settings every Spring Boot service shares (a YAML anchor: written once, merged into each service below)
+x-spring-service: &spring-service
+  restart: unless-stopped
+  environment: &spring-env
+    DB_HOST: postgres
+    DB_USER: bookkaro
+    DB_PASSWORD: ${DB_PASSWORD:-bookkaro}
+    KAFKA_BOOTSTRAP: kafka:9092
+    EVENTS_TRANSPORT: kafka
+    REDIS_HOST: redis
+    CACHE_TYPE: redis
+    REDIS_HEALTH: "true"
+    JWT_SECRET: ${JWT_SECRET:-docker-demo-secret-change-me-0123456789abcdef}
+    DEMO_DATA: "true"
+    # service discovery = Docker's DNS: the container name is the host name
+    IDENTITY_SERVICE_URL: http://identity-service:8081
+    CATALOG_SERVICE_URL: http://catalog-service:8082
+    BOOKING_SERVICE_URL: http://booking-service:8083
+    PAYMENT_SERVICE_URL: http://payment-service:8084
+  mem_limit: 512m                 # 6 JVMs on a laptop: each gets a small, fixed budget
+  depends_on:
+    db-init:
+      condition: service_completed_successfully
+    kafka:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
 
 services:
   # ---------------------------------------------------------------- data
   postgres:
-    image: pgvector/pgvector:pg17          # Postgres + the pgvector extension for embeddings
+    image: pgvector/pgvector:pg17          # Postgres + the pgvector extension (assistant's embeddings)
     environment:
-      POSTGRES_DB: bookkaro
+      POSTGRES_DB: postgres
       POSTGRES_USER: bookkaro
       POSTGRES_PASSWORD: ${DB_PASSWORD:-bookkaro}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U bookkaro -d bookkaro"]
+      test: ["CMD-SHELL", "pg_isready -U bookkaro -d postgres"]
       interval: 3s
       timeout: 3s
       retries: 30
 
+  db-init:                                 # one-shot job: create the six databases if they are missing, then exit
+    image: pgvector/pgvector:pg17
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${DB_PASSWORD:-bookkaro}
+    volumes:
+      - ./infra/postgres/create-databases.sql:/create-databases.sql:ro
+    command: ["psql", "-h", "postgres", "-U", "bookkaro", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-q", "-f", "/create-databases.sql"]
+    restart: "no"
+
   redis:
-    image: redis:7-alpine                  # shared cache + rate-limit counters
+    image: redis:7-alpine                  # shared cache (keys prefixed per service) + rate-limit counters
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
@@ -63,63 +105,80 @@ services:
       timeout: 10s
       retries: 30
 
-  # ---------------------------------------------------------------- application
-  backend:
-    build: ./backend
-    image: bookkaro-backend:local
+  # ---------------------------------------------------------------- the six services (one image per service)
+  identity-service:
+    <<: *spring-service
+    build: { context: ./backend, args: { SERVICE: identity-service } }
+    image: bookkaro-identity-service:local
+
+  catalog-service:
+    <<: *spring-service
+    build: { context: ./backend, args: { SERVICE: catalog-service } }
+    image: bookkaro-catalog-service:local
     environment:
-      DB_URL: jdbc:postgresql://postgres:5432/bookkaro
-      DB_USER: bookkaro
-      DB_PASSWORD: ${DB_PASSWORD:-bookkaro}
-      REDIS_HOST: redis
-      CACHE_TYPE: redis
-      REDIS_HEALTH: "true"
-      KAFKA_BOOTSTRAP: kafka:9092
-      EVENTS_TRANSPORT: kafka
-      JWT_SECRET: ${JWT_SECRET:-docker-demo-secret-change-me-0123456789abcdef}
-      DEMO_DATA: "true"
-      # AI is OFF in the lean stack (assistant runs in "basic mode"). compose.ai.yml switches it on,
-      # or set AI_CHAT_PROVIDER=openai + OPENAI_API_KEY in .env.
-      AI_CHAT_PROVIDER: ${AI_CHAT_PROVIDER:-none}
-      AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-none}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-not-set}
-      OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-gpt-4o-mini}
-      # --- real payment sandboxes (optional; blank = only the built-in sandbox card/UPI are offered)
+      <<: *spring-env
+      TMDB_API_KEY: ${TMDB_API_KEY:-}      # optional: real movie posters (free key from themoviedb.org)
+
+  booking-service:
+    <<: *spring-service
+    build: { context: ./backend, args: { SERVICE: booking-service } }
+    image: bookkaro-booking-service:local
+
+  payment-service:
+    <<: *spring-service
+    build: { context: ./backend, args: { SERVICE: payment-service } }
+    image: bookkaro-payment-service:local
+    environment:
+      <<: *spring-env
+      # real payment sandboxes (optional; blank = only the built-in sandbox card/UPI are offered)
       PUBLIC_URL: http://localhost:${UI_PORT:-3000}
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
-      # --- real movie posters (optional; free key from themoviedb.org)
-      TMDB_API_KEY: ${TMDB_API_KEY:-}
-    ports:
-      - "127.0.0.1:${API_PORT:-8080}:8080"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      kafka:
-        condition: service_healthy
 
+  notification-service:
+    <<: *spring-service
+    build: { context: ./backend, args: { SERVICE: notification-service } }
+    image: bookkaro-notification-service:local
+
+  assistant-service:
+    <<: *spring-service
+    build: { context: ./backend, args: { SERVICE: assistant-service } }
+    image: bookkaro-assistant-service:local
+    environment:
+      <<: *spring-env
+      # AI is OFF in the lean stack (the assistant answers with rules). compose.ai*.yml switch it on.
+      AI_CHAT_PROVIDER: ${AI_CHAT_PROVIDER:-none}
+      AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-none}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-not-set}
+      OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-gpt-4o-mini}
+
+  # ---------------------------------------------------------------- the front door
   frontend:
     build: ./frontend
     image: bookkaro-frontend:local
+    restart: unless-stopped
+
+  gateway:                                 # API gateway: the only container your browser talks to
+    build: ./gateway
+    image: bookkaro-gateway:local
+    restart: unless-stopped
     ports:
       - "127.0.0.1:${UI_PORT:-3000}:80"
     depends_on:
-      - backend
+      - frontend
 
   # ---------------------------------------------------------------- optional tools
   kafka-ui:
-    image: provectuslabs/kafka-ui:latest   # watch BookingConfirmed / PaymentSucceeded events live
+    image: provectuslabs/kafka-ui:latest   # watch booking-events / payment-events live
     profiles: ["tools"]
     environment:
       KAFKA_CLUSTERS_0_NAME: bookkaro
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
     ports:
-      - "127.0.0.1:${KAFKA_UI_PORT:-8085}:8080"
+      - "127.0.0.1:${KAFKA_UI_PORT:-8090}:8080"
     depends_on:
       - kafka
 

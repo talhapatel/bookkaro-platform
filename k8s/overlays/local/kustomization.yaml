@@ -1,15 +1,27 @@
 # Local cluster (Docker Desktop Kubernetes, kind, minikube) WITHOUT the local LLM.
-#   kubectl apply -k k8s/overlays/local
+#   kubectl apply -k k8s/overlays/local       (scripts/k8s-up.sh builds the images and does this for you)
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
   - ../../base
 
-# Images built on your machine by scripts/k8s-up.sh. In a real environment this is where you'd point
-# to your registry, e.g.  newName: ghcr.io/you/bookkaro-backend  newTag: "1.4.2"
+# Images built on your machine by scripts/k8s-up.sh. In a real environment this is where you point
+# to your registry - see ../ghcr.
 images:
-  - name: bookkaro-backend
+  - name: bookkaro-identity-service
+    newTag: local
+  - name: bookkaro-catalog-service
+    newTag: local
+  - name: bookkaro-booking-service
+    newTag: local
+  - name: bookkaro-payment-service
+    newTag: local
+  - name: bookkaro-notification-service
+    newTag: local
+  - name: bookkaro-assistant-service
     newTag: local
   - name: bookkaro-frontend
+    newTag: local
+  - name: bookkaro-gateway
     newTag: local

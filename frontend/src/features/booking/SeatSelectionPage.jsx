@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { newIdempotencyKey } from '../../shared/api/http'
 import { Alert, ErrorState, Spinner } from '../../shared/components/ui'
@@ -19,6 +19,9 @@ export function SeatSelectionPage() {
   const { data: price } = usePricePreview(showId, selection.seatIds, appliedCoupon)
   const hold = useHoldSeats()
   const idempotencyKey = useRef(newIdempotencyKey()) // one key per "Proceed" intent
+  // useCallback: the SAME function object on every render, so the memoized seats below are not re-rendered.
+  // (dispatch from useReducer never changes, hence the empty dependency list.)
+  const toggleSeat = useCallback((seat) => dispatch({ type: 'toggle', seat }), [])
 
   // When the seat map refreshes, deselect seats someone else just took.
   useEffect(() => {
@@ -61,7 +64,7 @@ export function SeatSelectionPage() {
         {!seatMap.bookable && <Alert tone="warn">Booking for this show is closed.</Alert>}
         {selection.error && <div className="mb-3"><Alert tone="warn">{selection.error}</Alert></div>}
         {hold.error && <div className="mb-3"><Alert>{hold.error.message}</Alert></div>}
-        <SeatMap seatMap={seatMap} selectedIds={selection.seatIds} onToggle={(seat) => dispatch({ type: 'toggle', seat })} />
+        <SeatMap seatMap={seatMap} selectedIds={selection.seatIds} onToggle={toggleSeat} />
       </div>
 
       {selection.seatIds.length > 0 && (

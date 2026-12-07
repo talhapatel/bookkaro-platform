@@ -1,8 +1,12 @@
-# CI for bookkaro-platform: every push / PR builds, tests and packages the whole platform.
-#   backend   -> unit tests + architecture tests + Testcontainers integration tests (mvn verify)
-#   frontend  -> lint + unit tests + production build
-#   k8s       -> renders the Kustomize overlays and validates them against the Kubernetes schema
-#   images    -> builds both Docker images and scans them for known vulnerabilities
+# CI/CD for bookkaro-platform (explained step by step in docs/CI_CD.md)
+#   CI (every push + pull request):
+#     backend   -> per service, in parallel: unit + architecture + Testcontainers integration tests (mvn verify)
+#     frontend  -> lint + unit tests + production build
+#     k8s       -> renders the Kustomize overlays and validates them against the Kubernetes schema
+#     e2e       -> starts the WHOLE system with docker compose and runs scripts/smoke-test.sh through the gateway
+#     images    -> builds the 8 Docker images (6 services, frontend, gateway) and scans them for vulnerabilities
+#   CD (only on main, after everything above is green):
+#     images    -> PUBLISHES them to GitHub Container Registry: ghcr.io/<owner>/bookkaro-<name>:<sha> and :main
 name: bookkaro-platform CI
 
 on:
@@ -23,9 +27,13 @@ permissions:
 
 jobs:
   backend:
-    name: Backend (Java 21)
+    name: Backend ${{ matrix.service }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false         # one red service must not hide the results of the others
+      matrix:
+        service: [identity-service, catalog-service, booking-service, payment-service, notification-service, assistant-service]
     defaults:
       run:
         working-directory: backend
@@ -36,16 +44,17 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      # -pl = this service only, -am = also build (and test) the libraries it uses: common + contracts.
       # GitHub-hosted Ubuntu runners have Docker, so Testcontainers can start Postgres.
-      - name: Build, unit + architecture + integration tests
+      - name: Build + unit, architecture and integration tests
         run: |
           chmod +x mvnw
-          ./mvnw -B -ntp verify
+          ./mvnw -B -ntp -pl services/${{ matrix.service }} -am verify
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: backend-test-reports
+          name: test-reports-${{ matrix.service }}
           path: |
             backend/**/target/surefire-reports/
             backend/**/target/failsafe-reports/
@@ -83,35 +92,91 @@ jobs:
       # Render every overlay and validate each object against the Kubernetes API schema.
       - name: Render and validate overlays
         run: |
-          for overlay in local local-ai; do
+          for overlay in local local-ai ghcr; do
             echo "== $overlay"
             kustomize build k8s/overlays/$overlay | kubeconform -strict -summary -kubernetes-version 1.33.0
           done
 
+  e2e:
+    name: End-to-end (all services)
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the whole system (gateway, 6 services, Postgres, Kafka, Redis)
+        run: docker compose up -d --build
+      - name: Wait until the gateway routes to the services
+        run: |
+          for _ in $(seq 1 120); do
+            curl -fs http://localhost:3000/api/v1/offers >/dev/null && curl -fs http://localhost:3000/api/v1/movies >/dev/null && exit 0
+            sleep 5
+          done
+          exit 1
+      - name: Smoke test - browse, hold, pay, race for a seat, cancel, refund, AI
+        run: scripts/smoke-test.sh http://localhost:3000
+      - name: Service logs
+        if: failure()
+        run: docker compose logs --tail 200
+
   images:
-    name: Docker images
-    needs: [backend, frontend, k8s]
+    name: Docker image ${{ matrix.name }}
+    needs: [backend, frontend, k8s, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write          # allows pushing to ghcr.io with the built-in GITHUB_TOKEN (no secret to create)
     strategy:
       matrix:
-        service: [backend, frontend]
+        include:     # one Dockerfile builds all six services (build arg SERVICE); frontend and gateway have their own
+          - { name: identity-service,     context: backend, service: identity-service }
+          - { name: catalog-service,      context: backend, service: catalog-service }
+          - { name: booking-service,      context: backend, service: booking-service }
+          - { name: payment-service,      context: backend, service: payment-service }
+          - { name: notification-service, context: backend, service: notification-service }
+          - { name: assistant-service,    context: backend, service: assistant-service }
+          - { name: frontend,             context: frontend, service: "" }
+          - { name: gateway,              context: gateway, service: "" }
+    env:
+      # ghcr.io names must be lowercase
+      IMAGE: ghcr.io/${{ github.repository_owner }}/bookkaro-${{ matrix.name }}
+      PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
-      - name: Build ${{ matrix.service }} image
+      - name: Lowercase image name
+        run: echo "IMAGE=${IMAGE,,}" >> "$GITHUB_ENV"
+      - name: Build ${{ matrix.name }} image
         uses: docker/build-push-action@v6
         with:
-          context: ${{ matrix.service }}
-          push: false            # publishing (e.g. to GHCR) is the next step once you deploy somewhere
+          context: ${{ matrix.context }}
+          build-args: SERVICE=${{ matrix.service }}
+          push: false
           load: true
-          tags: bookkaro-${{ matrix.service }}:ci
-          cache-from: type=gha,scope=${{ matrix.service }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+          tags: bookkaro-${{ matrix.name }}:ci
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
       - name: Scan for critical vulnerabilities
         uses: aquasecurity/trivy-action@0.28.0
         with:
-          image-ref: bookkaro-${{ matrix.service }}:ci
+          image-ref: bookkaro-${{ matrix.name }}:ci
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: "0"         # report only; switch to "1" to block merges on fixable CVEs
+      # ---------------- CD: publish (main branch only) ----------------
+      - name: Log in to GitHub Container Registry
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push ${{ matrix.name }} image (:<commit sha> and :main)
+        if: env.PUBLISH == 'true'
+        run: |
+          docker tag bookkaro-${{ matrix.name }}:ci "$IMAGE:${GITHUB_SHA::7}"
+          docker tag bookkaro-${{ matrix.name }}:ci "$IMAGE:main"
+          docker push "$IMAGE:${GITHUB_SHA::7}"
+          docker push "$IMAGE:main"
+          echo "Published $IMAGE:${GITHUB_SHA::7}" >> "$GITHUB_STEP_SUMMARY"

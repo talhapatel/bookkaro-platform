@@ -1,7 +1,8 @@
 # Gen AI in BookKaro (Spring AI)
 
 This page teaches the Gen AI concepts an engineer is expected to know, each mapped to running code
-in `backend/modules/assistant/assistant-core`.
+in `backend/services/assistant-service/src/main/java/com/hungrycoders/bookkaro/assistant` (its own microservice:
+it owns no movies or seats - its tools call catalog-, booking- and payment-service through their clients).
 
 ## 0. The 60-second vocabulary
 
@@ -216,7 +217,7 @@ deterministic keyword parser produces the same record (fallback) — try it on t
 ## 6. MCP — BookKaro for any AI client
 
 `BookKaroMcpServer` publishes BookKaro as an **MCP server** (stateless, streamable HTTP) at
-`http://localhost:8080/api/v1/mcp`, using Spring AI's annotations. It is a thin adapter over the SAME
+`http://localhost:3000/api/v1/mcp`, using Spring AI's annotations. It is a thin adapter over the SAME
 `BookKaroTools` the chat uses.
 
 | MCP feature | BookKaro | Annotation |
@@ -229,14 +230,14 @@ deterministic keyword parser produces the same record (fallback) — try it on t
 
 ```bash
 # list tools (anonymous)
-curl -s -X POST localhost:8080/api/v1/mcp -H 'Content-Type: application/json' \
+curl -s -X POST localhost:3000/api/v1/mcp -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
 
 # book as demo user: 1) token  2) hold  3) confirm (see docs/api.http for the full set)
-TOKEN=$(curl -s localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' \
+TOKEN=$(curl -s localhost:3000/api/v1/auth/login -H 'Content-Type: application/json' \
   -d '{"email":"demo@bookkaro.dev","password":"Demo@1234"}' | jq -r .token)
-curl -s -X POST localhost:8080/api/v1/mcp -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+curl -s -X POST localhost:3000/api/v1/mcp -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"hold_seats","arguments":{"showId":1,"seats":2}}}'
 ```
@@ -251,7 +252,7 @@ curl -s -X POST localhost:8080/api/v1/mcp -H "Authorization: Bearer $TOKEN" -H '
   "mcpServers": {
     "bookkaro": {
       "command": "npx",
-      "args": ["mcp-remote", "http://localhost:8080/api/v1/mcp", "--header", "Authorization: Bearer ${BOOKKARO_TOKEN}"],
+      "args": ["mcp-remote", "http://localhost:3000/api/v1/mcp", "--header", "Authorization: Bearer ${BOOKKARO_TOKEN}"],
       "env": { "BOOKKARO_TOKEN": "paste a token from /api/v1/auth/login" }
     }
   }

@@ -4,7 +4,7 @@
 #   ./run.sh --ai-gemini   Google Gemini API, FREE tier                               needs GEMINI_API_KEY in .env
 # Nothing heavy runs on your laptop in the two cloud options.
 services:
-  backend:
+  assistant-service:              # only the assistant talks to the LLM
     extra_hosts:
       - "host.docker.internal:host-gateway"   # lets the container reach Ollama on your computer (Linux too)
     environment:

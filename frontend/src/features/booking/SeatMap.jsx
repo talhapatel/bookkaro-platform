@@ -1,3 +1,4 @@
+import { memo, useMemo } from 'react'
 import { money, titleCase } from '../../shared/utils/format'
 
 const seatStyle = (seat, selected) => {
@@ -6,17 +7,42 @@ const seatStyle = (seat, selected) => {
   return 'cursor-not-allowed border-slate-200 bg-slate-200 text-slate-400'
 }
 
+/** Rows next to each other with the same category form one priced block ("PRIME · Rs 260"). */
+function groupRowsByCategory(rows) {
+  const groups = []
+  for (const row of rows) {
+    const last = groups.at(-1)
+    if (last && last.category === row.category) last.rows.push(row)
+    else groups.push({ category: row.category, rows: [row] })
+  }
+  return groups
+}
+
+/**
+ * ONE seat. React.memo = "only re-render me when my props change". A big hall has 200+ seats and the seat map
+ * refreshes every 10 s; clicking one seat now re-renders ONE button instead of all of them.
+ * memo only works because the parent passes stable props: a boolean, the same seat object, and an onToggle
+ * created with useCallback (a new arrow function on every render would defeat memo).
+ */
+const Seat = memo(function Seat({ seat, selected, onToggle }) {
+  return (
+    <button type="button" disabled={seat.status !== 'AVAILABLE'}
+            onClick={() => onToggle(seat)} style={{ gridColumn: seat.column + 1 }}
+            aria-pressed={selected} aria-label={`Seat ${seat.label} ${seat.status.toLowerCase()}`}
+            className={`h-7 rounded-t-md border text-[10px] font-semibold transition ${seatStyle(seat, selected)}`}>
+      {seat.number}
+    </button>
+  )
+})
+
 /**
  * Draws the auditorium from data: each seat sits in its grid column (aisles = empty columns),
  * rows are grouped by category with the price as a header - just like a real cinema layout.
  */
 export function SeatMap({ seatMap, selectedIds, onToggle }) {
-  const groups = []
-  for (const row of seatMap.rows) {
-    const last = groups.at(-1)
-    if (last && last.category === row.category) last.rows.push(row)
-    else groups.push({ category: row.category, rows: [row] })
-  }
+  // useMemo: recompute only when the seat map data changes, not on every click
+  const groups = useMemo(() => groupRowsByCategory(seatMap.rows), [seatMap.rows])
+  const selected = useMemo(() => new Set(selectedIds), [selectedIds])   // O(1) lookups for 200+ seats
   const columns = `2rem repeat(${seatMap.maxColumns}, minmax(1.75rem, 2rem))`
 
   return (
@@ -31,17 +57,9 @@ export function SeatMap({ seatMap, selectedIds, onToggle }) {
               {group.rows.map((row) => (
                 <div key={row.label} className="grid items-center gap-1.5" style={{ gridTemplateColumns: columns }}>
                   <span className="text-xs font-semibold text-slate-400">{row.label}</span>
-                  {row.seats.map((seat) => {
-                    const selected = selectedIds.includes(seat.id)
-                    return (
-                      <button key={seat.id} type="button" disabled={seat.status !== 'AVAILABLE'}
-                              onClick={() => onToggle(seat)} style={{ gridColumn: seat.column + 1 }}
-                              aria-pressed={selected} aria-label={`Seat ${seat.label} ${seat.status.toLowerCase()}`}
-                              className={`h-7 rounded-t-md border text-[10px] font-semibold transition ${seatStyle(seat, selected)}`}>
-                        {seat.number}
-                      </button>
-                    )
-                  })}
+                  {row.seats.map((seat) => (
+                    <Seat key={seat.id} seat={seat} selected={selected.has(seat.id)} onToggle={onToggle} />
+                  ))}
                 </div>
               ))}
             </div>

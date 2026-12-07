@@ -23,7 +23,7 @@ const TEST_CARDS = [
  *     - sandbox CARD/UPI -> SUCCEEDED / FAILED immediately
  *     - RAZORPAY -> INITIATED + order -> popup -> POST /payments/{id}/razorpay/verify (signature check)
  *     - STRIPE   -> INITIATED + url   -> redirect -> back here with ?paymentId -> POST /payments/{id}/refresh
- *  2. the booking turns CONFIRMED a moment later (PaymentSucceeded event -> booking module),
+ *  2. the booking turns CONFIRMED a moment later (PaymentSucceeded event on Kafka -> booking-service),
  *     so we poll the booking until it does. That is "eventual consistency" seen from the UI.
  */
 export function CheckoutPage() {

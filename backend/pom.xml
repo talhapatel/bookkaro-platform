@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  BookKaro Platform - parent POM (a "modular monolith").
+  BookKaro backend: MICROSERVICES in one Git repository ("monorepo").
 
-  Every business capability lives in its own Maven module pair:
-    <module>-api   : the PUBLIC contract (interfaces, DTO records, integration events)
-    <module>-core  : the PRIVATE implementation (entities, repositories, services, controllers)
+      common/       library: technical building blocks every service needs (security, errors, outbox, Kafka...)
+      contracts/    library: what services SAY to each other (event records + small HTTP clients)
+      services/     one Spring Boot app per business capability, each with its OWN database:
+                    identity · catalog · booking · payment · notification · assistant
 
-  Rule: a -core module may depend on another module's -api, NEVER on another -core.
-  Maven enforces this at compile time, so the boundaries cannot rot.
-  Splitting into microservices later = deploy each -core as its own Spring Boot app
-  and swap the in-process -api implementation for an HTTP/Kafka client.
+  This parent pom only lists the modules and the shared versions. Build everything: ./mvnw verify
+  Build one service (and the libraries it needs): ./mvnw -pl services/booking-service -am package
+  Why one repo? See docs/DECISIONS.md (ADR-002).
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -26,22 +26,18 @@
     <artifactId>bookkaro-parent</artifactId>
     <version>1.0.0-SNAPSHOT</version>
     <packaging>pom</packaging>
-    <name>BookKaro Platform</name>
-    <description>BookMyShow-style ticketing platform: Spring Boot + Spring AI + React learning project</description>
+    <name>BookKaro</name>
+    <description>BookMyShow-style ticketing platform: Spring Boot microservices + Spring AI + React learning project</description>
 
     <modules>
-        <module>shared/bookkaro-common</module>
-        <module>modules/identity/identity-api</module>
-        <module>modules/identity/identity-core</module>
-        <module>modules/catalog/catalog-api</module>
-        <module>modules/catalog/catalog-core</module>
-        <module>modules/booking/booking-api</module>
-        <module>modules/booking/booking-core</module>
-        <module>modules/payment/payment-api</module>
-        <module>modules/payment/payment-core</module>
-        <module>modules/notification/notification-core</module>
-        <module>modules/assistant/assistant-core</module>
-        <module>app/bookkaro-app</module>
+        <module>common</module>
+        <module>contracts</module>
+        <module>services/identity-service</module>
+        <module>services/catalog-service</module>
+        <module>services/booking-service</module>
+        <module>services/payment-service</module>
+        <module>services/notification-service</module>
+        <module>services/assistant-service</module>
     </modules>
 
     <properties>
@@ -62,50 +58,57 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-
-            <!-- our own modules: one place to manage their versions -->
-            <dependency><groupId>com.hungrycoders.bookkaro</groupId><artifactId>bookkaro-common</artifactId><version>${project.version}</version></dependency>
-            <dependency><groupId>com.hungrycoders.bookkaro</groupId><artifactId>identity-api</artifactId><version>${project.version}</version></dependency>
-            <dependency><groupId>com.hungrycoders.bookkaro</groupId><artifactId>identity-core</artifactId><version>${project.version}</version></dependency>
-            <dependency><groupId>com.hungrycoders.bookkaro</groupId><artifactId>catalog-api</artifactId><version>${project.version}</version></dependency>
-            <dependency><groupId>com.hungrycoders.bookkaro</groupId><artifactId>catalog-core</artifactId><version>${project.version}</version></dependency>
-            <dependency><groupId>com.hungrycoders.bookkaro</groupId><artifactId>booking-api</artifactId><version>${project.version}</version></dependency>
-            <dependency><groupId>com.hungrycoders.bookkaro</groupId><artifactId>booking-core</artifactId><version>${project.version}</version></dependency>
-            <dependency><groupId>com.hungrycoders.bookkaro</groupId><artifactId>payment-api</artifactId><version>${project.version}</version></dependency>
-            <dependency><groupId>com.hungrycoders.bookkaro</groupId><artifactId>payment-core</artifactId><version>${project.version}</version></dependency>
-            <dependency><groupId>com.hungrycoders.bookkaro</groupId><artifactId>notification-core</artifactId><version>${project.version}</version></dependency>
-            <dependency><groupId>com.hungrycoders.bookkaro</groupId><artifactId>assistant-core</artifactId><version>${project.version}</version></dependency>
-
-            <dependency><groupId>io.jsonwebtoken</groupId><artifactId>jjwt-api</artifactId><version>${jjwt.version}</version></dependency>
-            <dependency><groupId>io.jsonwebtoken</groupId><artifactId>jjwt-impl</artifactId><version>${jjwt.version}</version></dependency>
-            <dependency><groupId>io.jsonwebtoken</groupId><artifactId>jjwt-jackson</artifactId><version>${jjwt.version}</version></dependency>
-            <dependency><groupId>io.github.resilience4j</groupId><artifactId>resilience4j-circuitbreaker</artifactId><version>${resilience4j.version}</version></dependency>
-            <dependency><groupId>io.github.resilience4j</groupId><artifactId>resilience4j-retry</artifactId><version>${resilience4j.version}</version></dependency>
-            <dependency><groupId>org.springdoc</groupId><artifactId>springdoc-openapi-starter-webmvc-ui</artifactId><version>${springdoc.version}</version></dependency>
-            <dependency><groupId>com.tngtech.archunit</groupId><artifactId>archunit-junit5</artifactId><version>${archunit.version}</version></dependency>
+            <!-- Spring AI and Hibernate both use ANTLR: pin one version for the whole build -->
+            <dependency><groupId>org.antlr</groupId><artifactId>antlr4-runtime</artifactId><version>4.13.2</version></dependency>
+            <dependency><groupId>com.hungrycoders.bookkaro</groupId><artifactId>common</artifactId><version>${project.version}</version></dependency>
+            <dependency><groupId>com.hungrycoders.bookkaro</groupId><artifactId>contracts</artifactId><version>${project.version}</version></dependency>
         </dependencies>
     </dependencyManagement>
 
-    <!-- Every module gets the test basics -->
+    <!-- Test tools for every module: unit (*Test) + integration with a real Postgres (*IT) + architecture rules -->
     <dependencies>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
-        </dependency>
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc-test</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-testcontainers</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-junit-jupiter</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-postgresql</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>com.tngtech.archunit</groupId><artifactId>archunit-junit5</artifactId><version>${archunit.version}</version><scope>test</scope></dependency>
     </dependencies>
 
     <build>
         <pluginManagement>
             <plugins>
+                <!-- every service: an executable jar named after the service, e.g. booking-service.jar -->
                 <plugin>
-                    <groupId>org.apache.maven.plugins</groupId>
-                    <artifactId>maven-compiler-plugin</artifactId>
-                    <configuration>
-                        <parameters>true</parameters>
-                    </configuration>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-maven-plugin</artifactId>
                 </plugin>
             </plugins>
         </pluginManagement>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <parameters>true</parameters>
+                </configuration>
+            </plugin>
+            <!--
+              Unit tests (*Test) run with Surefire in "mvn test": fast, no Docker.
+              Integration tests (*IT) run with Failsafe in "mvn verify": they need Docker for Testcontainers.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
     </build>
 </project>

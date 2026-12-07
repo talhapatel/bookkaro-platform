@@ -1,4 +1,4 @@
-# Kustomize "base": the complete BookKaro platform, environment-neutral.
+# Kustomize "base": the complete BookKaro platform (6 microservices + gateway + frontend + data stores), environment-neutral.
 # Overlays (../overlays/*) reuse it and change only what differs (images, replicas, AI on/off ...).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -12,13 +12,19 @@ labels:
 
 resources:
   - namespace.yaml
-  - backend-config.yaml
+  - services-config.yaml
   - data/postgres.yaml
   - data/redis.yaml
   - data/kafka.yaml
   - observability/lgtm.yaml
-  - app/backend.yaml
+  - services/identity-service.yaml
+  - services/catalog-service.yaml
+  - services/booking-service.yaml
+  - services/payment-service.yaml
+  - services/notification-service.yaml
+  - services/assistant-service.yaml
   - app/frontend.yaml
+  - app/gateway.yaml
 
 # Secrets are generated from a .env file. Kustomize appends a hash of the content to the name
 # (bookkaro-secrets-7f9c...), so changing a secret automatically rolls the pods that use it.

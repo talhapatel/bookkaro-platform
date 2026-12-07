@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # =====================================================================================
-#  BookKaro - one-command local run.
+#  BookKaro - one-command local run of all microservices.
 #
-#   ./run.sh              lean stack: app + postgres + redis + kafka      (fastest)
+#   ./run.sh              gateway + 6 services + frontend + postgres + redis + kafka   (no AI, fastest)
 #   ./run.sh --ai         + local LLM in Docker (Ollama on the CPU, small model, capped at 4 CPUs)
 #   ./run.sh --ai-native  + Ollama app installed on your computer (Mac: uses the GPU, much faster)
 #   ./run.sh --ai-groq    + Groq cloud API: FREE tier, very fast, nothing heavy on your laptop (GROQ_API_KEY in .env)
@@ -13,17 +13,20 @@
 #
 #   ./run.sh stop         stop everything (data is kept)
 #   ./run.sh reset        stop + DELETE all BookKaro data (fresh demo data next start)
-#   ./run.sh logs         follow backend logs          ./run.sh status   show containers
+#   ./run.sh logs [svc]   follow logs (all services, or e.g. ./run.sh logs booking-service)
+#   ./run.sh status       show containers
 # =====================================================================================
 set -euo pipefail
 cd "$(dirname "$0")"
 
 # Ports: command line (UI_PORT=3005 ./run.sh) wins over .env, .env wins over the defaults.
-CLI_UI="${UI_PORT:-}"; CLI_API="${API_PORT:-}"; CLI_GRAFANA="${GRAFANA_PORT:-}"
+CLI_UI="${UI_PORT:-}"; CLI_GRAFANA="${GRAFANA_PORT:-}"
+# shellcheck source=/dev/null
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
-UI_PORT="${CLI_UI:-${UI_PORT:-3000}}"; API_PORT="${CLI_API:-${API_PORT:-8080}}"
+UI_PORT="${CLI_UI:-${UI_PORT:-3000}}"
 GRAFANA_PORT="${CLI_GRAFANA:-${GRAFANA_PORT:-3001}}"
-export UI_PORT API_PORT GRAFANA_PORT
+export UI_PORT GRAFANA_PORT
+SERVICES=(identity-service catalog-service booking-service payment-service notification-service assistant-service)
 
 FILES=(-f docker-compose.yml)
 ALL_FILES=(-f docker-compose.yml -f compose.ai.yml -f compose.ai-external.yml -f compose.observability.yml)
@@ -36,7 +39,7 @@ die()  { printf '\033[31m✘ %s\033[0m\n' "$*"; exit 1; }
 case "${1:-}" in
   stop)   docker compose "${ALL_FILES[@]}" --profile tools stop; ok "Stopped (data kept). Start again: ./run.sh"; exit 0 ;;
   reset)  docker compose "${ALL_FILES[@]}" --profile tools down -v --remove-orphans; ok "Everything removed incl. data."; exit 0 ;;
-  logs)   docker compose "${ALL_FILES[@]}" logs -f backend; exit 0 ;;
+  logs)   shift; docker compose "${ALL_FILES[@]}" logs -f "${@:-${SERVICES[@]}}"; exit 0 ;;
   status) docker compose "${ALL_FILES[@]}" ps; exit 0 ;;
 esac
 for arg in "$@"; do
@@ -46,7 +49,7 @@ for arg in "$@"; do
     --obs)   WITH_OBS=true ;;
     --full)  WITH_AI=true; WITH_OBS=true ;;
     --clean) CLEAN=true ;;
-    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) die "Unknown option $arg (try --help)" ;;
   esac
 done
@@ -102,7 +105,7 @@ fi
 docker info >/dev/null 2>&1 || die "Docker is not running. Start Docker Desktop and try again."
 docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is missing (update Docker Desktop)."
 MEM_GB=$(( $(docker info --format '{{.MemTotal}}') / 1024 / 1024 / 1024 ))
-NEED=4; $WITH_AI && NEED=8
+NEED=6; $WITH_AI && NEED=10   # 6 JVMs x ~0.5 GB + Kafka + Postgres (+ the model)
 if [ "$MEM_GB" -lt "$NEED" ]; then
   warn "Docker has ${MEM_GB} GB RAM; ${NEED} GB recommended (Docker Desktop -> Settings -> Resources)."
 else
@@ -116,7 +119,7 @@ if $CLEAN; then
 fi
 
 # ---------------------------------------------------------------- 3. ports free?
-PORTS=("$UI_PORT" "$API_PORT"); $WITH_OBS && PORTS+=("$GRAFANA_PORT")
+PORTS=("$UI_PORT"); $WITH_OBS && PORTS+=("$GRAFANA_PORT")
 port_busy() { (echo >/dev/tcp/127.0.0.1/"$1") >/dev/null 2>&1; }
 for port in "${PORTS[@]}"; do
   port_busy "$port" || continue
@@ -131,46 +134,54 @@ for port in "${PORTS[@]}"; do
     else
       die "Port $port is used by another container: '$other'.
    Fix: ./run.sh --clean   (stops it)   or:  docker stop $other
-   or use other ports:  UI_PORT=3005 API_PORT=8085 ./run.sh"
+   or use another port:  UI_PORT=3005 ./run.sh"
     fi
   else
     who=$(command -v lsof >/dev/null && lsof -nP -iTCP:"$port" -sTCP:LISTEN 2>/dev/null | awk 'NR==2{print $1" (pid "$2")"}')
     die "Port $port is used by a program on your computer: ${who:-unknown}.
-   Fix: stop that program, or pick other ports:  UI_PORT=3005 API_PORT=8085 ./run.sh"
+   Fix: stop that program, or pick another port:  UI_PORT=3005 ./run.sh"
   fi
 done
 ok "Ports free: ${PORTS[*]}"
 
 # ---------------------------------------------------------------- 4. build + start
 START=$(date +%s)
-FIRST_RUN=false; docker image inspect bookkaro-backend:local >/dev/null 2>&1 || FIRST_RUN=true
+FIRST_RUN=false; docker image inspect bookkaro-booking-service:local >/dev/null 2>&1 || FIRST_RUN=true
 if $FIRST_RUN; then
-  warn "First run: downloading images and building (typically 5-15 min, depends on your internet). Next runs: ~1 min."
+  warn "First run: downloading images and building 6 services (typically 8-20 min, depends on your internet). Next runs: ~1-2 min."
 fi
 docker compose "${FILES[@]}" up -d --build --remove-orphans
 
-# ---------------------------------------------------------------- 5. wait until the API is healthy
-printf 'Waiting for the backend (Flyway migrations + demo data)'
+# ---------------------------------------------------------------- 5. wait until every service is healthy
+# Asked THROUGH the gateway, like the browser will: catalog, booking and the assistant answer = the system is ready.
+printf 'Waiting for the 6 services (Flyway migrations + demo data)'
+healthy() { curl -fs "http://localhost:${UI_PORT}/api/v1/cities" >/dev/null 2>&1 \
+  && curl -fs "http://localhost:${UI_PORT}/api/v1/offers" >/dev/null 2>&1 \
+  && curl -fs "http://localhost:${UI_PORT}/api/v1/assistant/status" >/dev/null 2>&1; }
 for _ in $(seq 1 180); do
-  if curl -fs "http://localhost:${API_PORT}/actuator/health" >/dev/null 2>&1; then break; fi
-  if [ "$(docker inspect -f '{{.State.Status}}' bookkaro-backend-1 2>/dev/null)" = "exited" ]; then
-    echo; docker compose "${FILES[@]}" logs --tail 40 backend; die "Backend stopped - see the log above."
-  fi
+  healthy && break
+  for svc in "${SERVICES[@]}"; do
+    if [ "$(docker inspect -f '{{.State.Status}}' "bookkaro-${svc}-1" 2>/dev/null)" = "exited" ]; then
+      echo; docker compose "${FILES[@]}" logs --tail 40 "$svc"; die "$svc stopped - see the log above."
+    fi
+  done
   printf '.'; sleep 2
 done
 echo
-curl -fs "http://localhost:${API_PORT}/actuator/health" >/dev/null 2>&1 || die "Backend not healthy after 6 min. Check: ./run.sh logs"
+healthy || die "Services not healthy after 6 min. Check: ./run.sh status  and  ./run.sh logs"
 
 ELAPSED=$(( $(date +%s) - START ))
 ok "BookKaro is up in $((ELAPSED / 60))m $((ELAPSED % 60))s"
 cat <<MSG
 
   🎬 Web app ......... http://localhost:${UI_PORT}
-  📘 API / Swagger ... http://localhost:${API_PORT}/swagger-ui.html
+  🚪 API gateway ..... http://localhost:${UI_PORT}/api/v1/...   (routes to the 6 services)
+  📘 Swagger UI ...... http://localhost:${UI_PORT}/swagger/booking/swagger-ui.html   (identity|catalog|booking|payment|notification|assistant)
 $( if $WITH_OBS; then echo "  📈 Grafana ......... http://localhost:${GRAFANA_PORT}"; fi )
 $( if $WITH_AI; then echo "  ✨ AI model downloads in the background: docker compose -f docker-compose.yml -f compose.ai.yml logs -f ollama-init"; fi )
-$( if [ -n "$AI_EXTERNAL" ]; then echo "  ✨ AI: $AI_EXTERNAL (${AI_SHOWN:-})  status: http://localhost:${API_PORT}/api/v1/assistant/status"; fi )
+$( if [ -n "$AI_EXTERNAL" ]; then echo "  ✨ AI: $AI_EXTERNAL (${AI_SHOWN:-})  status: http://localhost:${UI_PORT}/api/v1/assistant/status"; fi )
   👤 demo@bookkaro.dev / Demo@1234      🔑 admin@bookkaro.dev / Admin@1234
 
-  Logs: ./run.sh logs    Stop: ./run.sh stop    Fresh start: ./run.sh reset && ./run.sh
+  Kafka UI: docker compose --profile tools up -d kafka-ui  ->  http://localhost:8090
+  Logs: ./run.sh logs [booking-service]    Stop: ./run.sh stop    Fresh start: ./run.sh reset && ./run.sh
 MSG

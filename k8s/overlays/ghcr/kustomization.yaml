@@ -1,0 +1,44 @@
+# CD target: run the images that GitHub Actions built and PUBLISHED to GitHub Container Registry (ghcr.io).
+#   kubectl apply -k k8s/overlays/ghcr
+# Change "talhapatel" to your GitHub user. Pin a commit SHA instead of "main" for repeatable deploys:
+#   cd k8s/overlays/ghcr && kustomize edit set image bookkaro-booking-service=ghcr.io/<you>/bookkaro-booking-service:<sha>
+# A private package needs a pull secret: see docs/CI_CD.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+images:
+  - name: bookkaro-identity-service
+    newName: ghcr.io/talhapatel/bookkaro-identity-service
+    newTag: main
+  - name: bookkaro-catalog-service
+    newName: ghcr.io/talhapatel/bookkaro-catalog-service
+    newTag: main
+  - name: bookkaro-booking-service
+    newName: ghcr.io/talhapatel/bookkaro-booking-service
+    newTag: main
+  - name: bookkaro-payment-service
+    newName: ghcr.io/talhapatel/bookkaro-payment-service
+    newTag: main
+  - name: bookkaro-notification-service
+    newName: ghcr.io/talhapatel/bookkaro-notification-service
+    newTag: main
+  - name: bookkaro-assistant-service
+    newName: ghcr.io/talhapatel/bookkaro-assistant-service
+    newTag: main
+  - name: bookkaro-frontend
+    newName: ghcr.io/talhapatel/bookkaro-frontend
+    newTag: main
+  - name: bookkaro-gateway
+    newName: ghcr.io/talhapatel/bookkaro-gateway
+    newTag: main
+
+# "main" is a moving tag: always pull, so a new build is picked up on the next rollout.
+patches:
+  - target: { kind: Deployment, name: ".*-service|gateway|frontend" }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Always

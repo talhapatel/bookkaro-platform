@@ -4,7 +4,7 @@
 
 | Signal | Question it answers | In BookKaro |
 |---|---|---|
-| **Logs** | What exactly happened in this request? | every line has `[requestId] [traceId]`; JSON logs with `SPRING_PROFILES_ACTIVE=json-logs` |
+| **Logs** | What exactly happened in this request? | every line has `[service] [requestId] [traceId]`; the gateway creates the request id and every service forwards it; JSON logs with `SPRING_PROFILES_ACTIVE=json-logs` |
 | **Metrics** | How much / how fast / how often, over time? | Micrometer → OTLP → Prometheus (also `/actuator/prometheus`) |
 | **Traces** | Where did the time go inside ONE request? | Micrometer Tracing + OpenTelemetry → Tempo |
 
@@ -17,10 +17,11 @@
 
 Make a booking in the UI, then in Grafana:
 
-1. **Explore → Tempo → Search** → service `bookkaro` → open a `POST /api/v1/bookings` trace. You will see
-   the HTTP span and the JDBC/Hibernate work below it. Open a `POST /api/v1/payments` trace and notice the
-   ~250 ms gap: that is the (mock) payment gateway call, made **outside** the DB transaction.
-2. **Explore → Prometheus**, type `bookkaro` in the metric browser and try:
+1. **Explore → Tempo → Search** → service `payment-service` → open a `POST /api/v1/payments` trace. You will see
+   the HTTP span, the **call to booking-service** (`GET /internal/v1/bookings/{id}/payable`) with booking's own
+   spans nested inside it - one trace across two services - and a ~250 ms gap: the (mock) payment gateway call,
+   made **outside** the DB transaction.
+2. **Explore → Prometheus**, type `bookkaro` in the metric browser and try (add `{application="booking-service"}` to look at one service):
 
 | What | PromQL (names may carry a unit suffix depending on the exporter) |
 |---|---|
@@ -32,7 +33,7 @@ Make a booking in the UI, then in Grafana:
 | AI answers: real AI vs fallback | `sum by (mode) (rate(bookkaro_assistant_latency_count[15m]))` |
 | HTTP p95 latency per endpoint | `histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket[5m])))` |
 
-3. Copy a `traceId` from a backend log line (`./run.sh logs`) and paste it into Tempo:
+3. Copy a `traceId` from a service log line (`./run.sh logs booking-service`) and paste it into Tempo:
    logs ↔ traces correlation.
 
 ## Where the code is

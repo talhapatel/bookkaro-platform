@@ -1,0 +1,101 @@
+# =====================================================================================
+# BookKaro API GATEWAY (nginx). The ONE door into the system: the browser only ever talks to this.
+#
+#   /                      -> frontend (the React app)
+#   /api/v1/<area>/...     -> the service that OWNS that area (routing table below)
+#   /internal/...          -> never routed: service-to-service endpoints are not public
+#
+# It also does what every gateway does: one origin for the browser (no CORS), request id, size limit,
+# timeouts, and a basic per-IP rate limit. It does NOT check JWTs - every service verifies the token itself
+# (defence in depth, and the gateway stays simple). In Kubernetes the same table is an HTTPRoute
+# (k8s/base/gateway/httproute.yaml) - see docs/MICROSERVICES.md, "API gateway".
+# =====================================================================================
+
+# Service addresses = DNS names. Docker Compose and Kubernetes both provide this "service discovery".
+# The resolver re-reads DNS every 10 s, so a restarted container with a new IP is found again.
+# NGINX_LOCAL_RESOLVERS and SERVICE_DOMAIN are filled in when the container starts (see Dockerfile):
+#   Docker Compose: SERVICE_DOMAIN=""                            -> http://booking-service:8083
+#   Kubernetes:     SERVICE_DOMAIN=".bookkaro.svc.cluster.local" -> http://booking-service.bookkaro.svc.cluster.local:8083
+resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+
+# 20 requests/second per client IP, bursts of 40 (protects the backend from a runaway script)
+limit_req_zone $binary_remote_addr zone=per_ip:10m rate=20r/s;
+
+map $http_x_request_id $request_id_out {
+  default $http_x_request_id;
+  ""      $request_id;
+}
+
+server {
+  listen 80;
+  client_max_body_size 2m;
+  limit_req zone=per_ip burst=40 nodelay;
+  limit_req_status 429;
+
+  # variables make nginx resolve the names at request time (works even if a service starts later)
+  set $identity     http://identity-service${SERVICE_DOMAIN}:8081;
+  set $catalog      http://catalog-service${SERVICE_DOMAIN}:8082;
+  set $booking      http://booking-service${SERVICE_DOMAIN}:8083;
+  set $payment      http://payment-service${SERVICE_DOMAIN}:8084;
+  set $notification http://notification-service${SERVICE_DOMAIN}:8085;
+  set $assistant    http://assistant-service${SERVICE_DOMAIN}:8086;
+  set $frontend     http://frontend${SERVICE_DOMAIN}:80;
+
+  proxy_set_header Host $host;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_set_header X-Request-Id $request_id_out;   # the same id appears in every service's logs
+  proxy_connect_timeout 3s;
+  proxy_read_timeout 30s;
+
+  # ---------------- routing table: URL prefix -> owning service (longest prefix wins) ----------------
+  location /api/v1/auth/          { proxy_pass $identity; }
+  location /api/v1/users/         { proxy_pass $identity; }
+
+  location /api/v1/cities         { proxy_pass $catalog; }
+  location /api/v1/movies         { proxy_pass $catalog; }
+  location /api/v1/venues         { proxy_pass $catalog; }
+  location /api/v1/shows/         { proxy_pass $catalog; }
+  location /api/v1/admin/catalog/ { proxy_pass $catalog; }
+
+  location /api/v1/bookings       { proxy_pass $booking; }
+  location /api/v1/seat-maps/     { proxy_pass $booking; }
+  location /api/v1/offers         { proxy_pass $booking; }
+  location /api/v1/admin/bookings { proxy_pass $booking; }
+
+  location /api/v1/payments       { proxy_pass $payment; }
+  location /api/v1/webhooks/      { proxy_pass $payment; }
+
+  location /api/v1/notifications  { proxy_pass $notification; }
+
+  location /api/v1/assistant/     { proxy_pass $assistant; proxy_read_timeout 200s; }  # AI on a laptop CPU is slow
+  location /api/v1/mcp            { proxy_pass $assistant; proxy_read_timeout 200s; proxy_buffering off; }
+  location /api/v1/admin/ai/      { proxy_pass $assistant; proxy_read_timeout 600s; }  # model downloads
+
+  # service-to-service endpoints are never reachable from outside
+  location /internal/ { return 404; }
+
+  # anything else under /api -> 404 in our own error format
+  location /api/ {
+    default_type application/problem+json;
+    return 404 '{"title":"Not Found","status":404,"detail":"No service handles $uri","code":"NOT_FOUND"}';
+  }
+
+  # Swagger UI of each service: /swagger/booking/swagger-ui.html  (X-Forwarded-Prefix makes the links work)
+  location ~ ^/swagger/(identity|catalog|booking|payment|notification|assistant)(/.*)$ {
+    set $svc $1;
+    set $rest $2;
+    proxy_set_header X-Forwarded-Prefix /swagger/$svc;
+    proxy_pass http://$svc-service${SERVICE_DOMAIN}:$swagger_port$rest$is_args$args;
+  }
+
+  # health of the gateway itself (Kubernetes probes)
+  location = /gateway/health { access_log off; return 200 'ok'; }
+
+  # everything else is the React app
+  location / { proxy_pass $frontend; }
+}
+
+map $svc $swagger_port {
+  identity 8081; catalog 8082; booking 8083; payment 8084; notification 8085; assistant 8086;
+}

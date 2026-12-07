@@ -1,6 +1,14 @@
 import { Component } from 'react'
 
-/** Catches render crashes so one broken widget does not blank the whole app. */
+/**
+ * ERROR BOUNDARY: catches errors thrown while RENDERING its children, so one broken widget does not blank the app.
+ * (Like a try/catch around part of the screen.) It must be a CLASS component: there is no hook for
+ * getDerivedStateFromError / componentDidCatch yet. Does NOT catch errors in event handlers or async code -
+ * those are handled where they happen (React Query's error state, try/catch in handlers).
+ *
+ *   <ErrorBoundary>...</ErrorBoundary>                    full "this screen hit a snag" page
+ *   <ErrorBoundary fallback={null}>...</ErrorBoundary>    just hide the broken part (see withErrorBoundary)
+ */
 export class ErrorBoundary extends Component {
   state = { error: null }
 
@@ -14,6 +22,7 @@ export class ErrorBoundary extends Component {
 
   render() {
     if (!this.state.error) return this.props.children
+    if (this.props.fallback !== undefined) return this.props.fallback
     return (
       <div className="mx-auto max-w-lg p-10 text-center">
         <p className="text-4xl">🎞️</p>
