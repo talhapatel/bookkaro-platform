@@ -1,0 +1,59 @@
+# Observability: logs, metrics, traces
+
+"Is it working?" in production is answered by three signals. All three are wired up here.
+
+| Signal | Question it answers | In BookKaro |
+|---|---|---|
+| **Logs** | What exactly happened in this request? | every line has `[requestId] [traceId]`; JSON logs with `SPRING_PROFILES_ACTIVE=json-logs` |
+| **Metrics** | How much / how fast / how often, over time? | Micrometer → OTLP → Prometheus (also `/actuator/prometheus`) |
+| **Traces** | Where did the time go inside ONE request? | Micrometer Tracing + OpenTelemetry → Tempo |
+
+## Try it
+
+```bash
+./run.sh --obs
+# open http://localhost:3001  (Grafana, no login)
+```
+
+Make a booking in the UI, then in Grafana:
+
+1. **Explore → Tempo → Search** → service `bookkaro` → open a `POST /api/v1/bookings` trace. You will see
+   the HTTP span and the JDBC/Hibernate work below it. Open a `POST /api/v1/payments` trace and notice the
+   ~250 ms gap: that is the (mock) payment gateway call, made **outside** the DB transaction.
+2. **Explore → Prometheus**, type `bookkaro` in the metric browser and try:
+
+| What | PromQL (names may carry a unit suffix depending on the exporter) |
+|---|---|
+| Business events per minute by type | `sum by (type) (rate(bookkaro_events_delivered_total[5m])) * 60` |
+| Seat-hold conflicts (lost races) | `rate(bookkaro_booking_holds_total{outcome="seats_unavailable"}[5m])` |
+| Payment success ratio | `sum(rate(bookkaro_payments_total{status="SUCCEEDED"}[15m])) / sum(rate(bookkaro_payments_total[15m]))` |
+| Outbox backlog (should be ~0) | `bookkaro_outbox_events{status="PENDING"}` |
+| Dead events (should be 0) | `bookkaro_outbox_events{status="DEAD"}` |
+| AI answers: real AI vs fallback | `sum by (mode) (rate(bookkaro_assistant_latency_count[15m]))` |
+| HTTP p95 latency per endpoint | `histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket[5m])))` |
+
+3. Copy a `traceId` from a backend log line (`./run.sh logs`) and paste it into Tempo:
+   logs ↔ traces correlation.
+
+## Where the code is
+
+| What | File |
+|---|---|
+| Every integration event counted by type | `common/observability/EventMetrics.java` |
+| Outbox backlog / dead-letter gauges | `common/observability/OutboxMetrics.java` |
+| Seat-hold outcomes, confirmed booking amounts | `BookingService` (`bookkaro.booking.*`) |
+| Payment counts and gateway latency | `PaymentService` (`bookkaro.payments`, `bookkaro.payment.gateway.latency`) |
+| AI latency by mode/provider, tool usage | `AssistantService` (`bookkaro.assistant.*`) |
+| Request id in logs and response header | `common/web/CorrelationIdFilter.java` |
+| Export configuration | `application.yml` → `management.*`, `docker-compose.yml` → `observability` service |
+
+Spring AI also emits its own observations (model latency, token usage) — search `gen_ai` in the metric browser.
+
+## Alerts you would create in production (SLO thinking)
+
+- Booking API availability < 99.9% over 30 min (5xx ratio).
+- p95 latency of `POST /api/v1/bookings` > 500 ms.
+- `bookkaro_outbox_events{status="PENDING"} > 100` for 5 min → relay or broker problem.
+- `bookkaro_outbox_events{status="DEAD"} > 0` → someone must look at a failed event.
+- Payment success ratio drops below its usual level → gateway incident.
+- Assistant fallback ratio > 50% → the LLM is down or too slow.

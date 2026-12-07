@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+/* Design tokens: one place to change the brand. */
+@theme {
+  --color-brand-50: #fff1f2;
+  --color-brand-100: #ffe4e6;
+  --color-brand-500: #f43f5e;
+  --color-brand-600: #e11d48;
+  --color-brand-700: #be123c;
+  --color-ink: #1f2533;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Reusable component classes (Tailwind v4 uses @utility for custom classes that can be @apply-ed). */
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50; }
+@utility btn-primary { @apply btn bg-brand-600 text-white hover:bg-brand-700; }
+@utility btn-outline { @apply btn border border-slate-300 bg-white text-slate-700 hover:border-brand-500 hover:text-brand-600; }
+@utility btn-ghost { @apply btn text-slate-600 hover:bg-slate-100; }
+@utility card { @apply rounded-2xl border border-slate-200 bg-white shadow-sm; }
+@utility input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100; }
+@utility label { @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500; }
+@utility chip { @apply inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium; }

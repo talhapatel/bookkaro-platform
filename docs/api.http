@@ -1,0 +1,143 @@
+### BookKaro API - run these in IntelliJ (HTTP Client) or VS Code (REST Client)
+@base = http://localhost:8080/api/v1
+
+### Public catalog
+GET {{base}}/cities
+
+###
+GET {{base}}/movies?city=Mumbai&language=Hindi&page=0&size=5
+
+###
+GET {{base}}/movies/1
+
+###
+GET {{base}}/movies/1/showtimes?city=Mumbai
+
+###
+GET {{base}}/shows/1/seat-map
+
+###
+GET {{base}}/offers
+
+###
+POST {{base}}/bookings/price-preview
+Content-Type: application/json
+
+{ "showId": 1, "seatIds": [60, 61], "couponCode": "FIRST50" }
+
+### Login (copy the token into @token below)
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "demo@bookkaro.dev", "password": "Demo@1234" }
+
+###
+@token = paste-token-here
+
+### Hold seats (send the same Idempotency-Key twice -> same booking)
+POST {{base}}/bookings
+Authorization: Bearer {{token}}
+Idempotency-Key: 5f1c7a52-6c8e-4a7e-9a2b-111111111111
+Content-Type: application/json
+
+{ "showId": 1, "seatIds": [60, 61], "couponCode": "FIRST50" }
+
+### Which payment methods are enabled? (Razorpay / Stripe need test keys in .env)
+GET {{base}}/payments/options
+Authorization: Bearer {{token}}
+
+### Start a Razorpay test-mode payment -> returns checkout.orderId for the popup
+POST {{base}}/payments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "bookingId": 1, "method": "RAZORPAY" }
+
+### After a Stripe redirect (or any time): ask the provider for the latest status
+POST {{base}}/payments/1/refresh
+Authorization: Bearer {{token}}
+
+### Pay with UPI (bookingId from the previous response)
+POST {{base}}/payments
+Authorization: Bearer {{token}}
+Idempotency-Key: 5f1c7a52-6c8e-4a7e-9a2b-222222222222
+Content-Type: application/json
+
+{ "bookingId": 1, "method": "UPI", "upiId": "success@bookkaro" }
+
+###
+GET {{base}}/bookings/1
+Authorization: Bearer {{token}}
+
+###
+GET {{base}}/bookings/1/refund-quote
+Authorization: Bearer {{token}}
+
+###
+POST {{base}}/bookings/1/cancel
+Authorization: Bearer {{token}}
+
+###
+GET {{base}}/notifications
+Authorization: Bearer {{token}}
+
+### Gen AI
+GET {{base}}/assistant/status
+
+###
+POST {{base}}/assistant/smart-search
+Content-Type: application/json
+
+{ "query": "funny hindi movie in pune" }
+
+###
+POST {{base}}/assistant/chat
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "message": "Any shows of RRR tomorrow evening?", "city": "Hyderabad" }
+
+### MCP: list tools
+POST {{base}}/mcp
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} }
+
+### AI booking without an LLM: the same thing the chat does. 1) hold best seats over MCP (needs your token)
+POST {{base}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "hold_seats", "arguments": { "showId": 1, "seats": 2 } } }
+
+### 2) confirm it (copy "actionId" from the answer above). Pays with the sandbox card.
+POST {{base}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "confirm_action", "arguments": { "actionId": "paste-action-id" } } }
+
+### MCP: read a policy document (resource) and a prompt template
+POST {{base}}/mcp
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{ "jsonrpc": "2.0", "id": 4, "method": "resources/read", "params": { "uri": "bookkaro://policies/cancellation-and-refunds" } }
+
+###
+POST {{base}}/mcp
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{ "jsonrpc": "2.0", "id": 5, "method": "prompts/get", "params": { "name": "plan-movie-night", "arguments": { "city": "Pune", "people": "4" } } }
+
+### Chat confirm button (actionId comes in the chat reply's "actions")
+POST {{base}}/assistant/actions/paste-action-id/confirm
+Authorization: Bearer {{token}}
+
+### Admin (log in as admin@bookkaro.dev / Admin@1234 and use that token)
+GET {{base}}/admin/bookings/stats
+Authorization: Bearer {{token}}

@@ -1,0 +1,40 @@
+# Add-on: local LLM in Docker. Use with  ./run.sh --ai
+#
+# Docker on a Mac/Windows laptop has NO GPU, so the model runs on the CPU. To keep your laptop usable we:
+#   - use a small model by default (qwen2.5:1.5b, ~1 GB download)          OLLAMA_CHAT_MODEL=qwen2.5:3b for better answers
+#   - cap Ollama at 4 CPUs and 6 GB RAM                                      OLLAMA_CPUS / OLLAMA_MEMORY
+#   - answer one question at a time, keep only one model in memory
+#   - skip the embedding model (RAG uses keyword search)                     AI_EMBEDDING_PROVIDER=ollama to enable
+# Faster + lighter options:  ./run.sh --ai-native (Ollama app on your Mac, uses the GPU)  or  ./run.sh --ai-groq (free cloud API)
+services:
+  ollama:
+    image: ollama/ollama:latest
+    cpus: ${OLLAMA_CPUS:-4}
+    mem_limit: ${OLLAMA_MEMORY:-6g}
+    environment:
+      OLLAMA_NUM_PARALLEL: 1          # one answer at a time (each parallel slot costs CPU + RAM)
+      OLLAMA_MAX_LOADED_MODELS: 2     # chat model + the small embedding model, never swapped on every message
+      OLLAMA_KEEP_ALIVE: 30m
+    volumes:
+      - ollama:/root/.ollama
+
+  ollama-init:                             # one-shot job: download the model(s), then exit
+    image: ollama/ollama:latest
+    depends_on:
+      - ollama
+    environment:
+      OLLAMA_HOST: ollama:11434
+    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b} && if [ \"${AI_EMBEDDING_PROVIDER:-none}\" = ollama ]; then ollama pull ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}; fi"]
+    restart: "no"
+
+  backend:
+    environment:
+      AI_CHAT_PROVIDER: ollama
+      AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-none}
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
+      OLLAMA_NUM_THREADS: ${OLLAMA_NUM_THREADS:-4}
+
+volumes:
+  ollama:

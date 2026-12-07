@@ -1,0 +1,13 @@
+# Add-on: Grafana + Prometheus + Tempo + Loki + OpenTelemetry collector (one container, ~1.5 GB image).
+# Use with  ./run.sh --obs   ->  Grafana at http://localhost:${GRAFANA_PORT:-3001}
+services:
+  observability:
+    image: grafana/otel-lgtm:latest
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+
+  backend:
+    environment:
+      MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://observability:4318/v1/traces
+      OTEL_EXPORT: "true"
+      OTEL_METRICS_ENDPOINT: http://observability:4318/v1/metrics

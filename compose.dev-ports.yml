@@ -1,0 +1,15 @@
+# Add-on for running the BACKEND FROM YOUR IDE against the Docker infrastructure.
+# Unusual host ports on purpose, so they never clash with a local Postgres/Redis/Kafka:
+#   docker compose -f docker-compose.yml -f compose.dev-ports.yml up -d postgres redis kafka
+#   then run BookKaroApplication with:
+#     DB_URL=jdbc:postgresql://localhost:15432/bookkaro REDIS_PORT=16379 KAFKA_BOOTSTRAP=localhost:19094
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:15432:5432"
+  redis:
+    ports:
+      - "127.0.0.1:16379:6379"
+  kafka:
+    ports:
+      - "127.0.0.1:19094:9094"

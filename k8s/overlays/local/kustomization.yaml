@@ -1,0 +1,15 @@
+# Local cluster (Docker Desktop Kubernetes, kind, minikube) WITHOUT the local LLM.
+#   kubectl apply -k k8s/overlays/local
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+# Images built on your machine by scripts/k8s-up.sh. In a real environment this is where you'd point
+# to your registry, e.g.  newName: ghcr.io/you/bookkaro-backend  newTag: "1.4.2"
+images:
+  - name: bookkaro-backend
+    newTag: local
+  - name: bookkaro-frontend
+    newTag: local

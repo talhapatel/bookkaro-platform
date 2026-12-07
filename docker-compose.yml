@@ -1,0 +1,128 @@
+# =====================================================================================
+# BookKaro - LEAN stack (fastest): postgres, redis, kafka, backend, frontend.
+#
+#   Easiest:   ./run.sh                 (checks ports, starts, waits, prints URLs)
+#   Add-ons:   ./run.sh --ai            local LLM (Ollama)              -> compose.ai.yml
+#              ./run.sh --obs           Grafana, traces, metrics        -> compose.observability.yml
+#              ./run.sh --full          both
+#   Plain:     docker compose up -d --build
+#
+#   UI .............. http://localhost:${UI_PORT:-3000}
+#   API + Swagger ... http://localhost:${API_PORT:-8080}/swagger-ui.html
+#
+# Only the UI and API are published on your laptop. Postgres/Redis/Kafka talk on Docker's internal
+# network, so they can NEVER clash with a Postgres (5432) or Redis (6379) already running on your Mac.
+# Need them from your IDE? add  -f compose.dev-ports.yml  (uses unusual ports 15432, 16379, 19094).
+# =====================================================================================
+name: bookkaro
+
+services:
+  # ---------------------------------------------------------------- data
+  postgres:
+    image: pgvector/pgvector:pg17          # Postgres + the pgvector extension for embeddings
+    environment:
+      POSTGRES_DB: bookkaro
+      POSTGRES_USER: bookkaro
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-bookkaro}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bookkaro -d bookkaro"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine                  # shared cache + rate-limit counters
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:3.9.0              # single-node KRaft broker (no ZooKeeper)
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:19094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  # ---------------------------------------------------------------- application
+  backend:
+    build: ./backend
+    image: bookkaro-backend:local
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/bookkaro
+      DB_USER: bookkaro
+      DB_PASSWORD: ${DB_PASSWORD:-bookkaro}
+      REDIS_HOST: redis
+      CACHE_TYPE: redis
+      REDIS_HEALTH: "true"
+      KAFKA_BOOTSTRAP: kafka:9092
+      EVENTS_TRANSPORT: kafka
+      JWT_SECRET: ${JWT_SECRET:-docker-demo-secret-change-me-0123456789abcdef}
+      DEMO_DATA: "true"
+      # AI is OFF in the lean stack (assistant runs in "basic mode"). compose.ai.yml switches it on,
+      # or set AI_CHAT_PROVIDER=openai + OPENAI_API_KEY in .env.
+      AI_CHAT_PROVIDER: ${AI_CHAT_PROVIDER:-none}
+      AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-none}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-not-set}
+      OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-gpt-4o-mini}
+      # --- real payment sandboxes (optional; blank = only the built-in sandbox card/UPI are offered)
+      PUBLIC_URL: http://localhost:${UI_PORT:-3000}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # --- real movie posters (optional; free key from themoviedb.org)
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    image: bookkaro-frontend:local
+    ports:
+      - "127.0.0.1:${UI_PORT:-3000}:80"
+    depends_on:
+      - backend
+
+  # ---------------------------------------------------------------- optional tools
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest   # watch BookingConfirmed / PaymentSucceeded events live
+    profiles: ["tools"]
+    environment:
+      KAFKA_CLUSTERS_0_NAME: bookkaro
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    ports:
+      - "127.0.0.1:${KAFKA_UI_PORT:-8085}:8080"
+    depends_on:
+      - kafka
+
+volumes:
+  pgdata:
+  kafkadata:

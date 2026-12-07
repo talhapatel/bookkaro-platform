@@ -1,0 +1,41 @@
+# OPTIONAL - not applied by the overlays. How public HTTP traffic usually enters a real cluster.
+#
+# The old way was an "Ingress" + the ingress-nginx controller, which the Kubernetes project RETIRED in
+# March 2026. The modern standard is the Gateway API. It needs a Gateway controller in the cluster
+# (Envoy Gateway, NGINX Gateway Fabric, Traefik, Cilium, or your cloud's load balancer), e.g.:
+#   helm install eg oci://docker.io/envoyproxy/gateway-helm -n envoy-gateway-system --create-namespace
+# then:  kubectl apply -f k8s/optional/gateway-api.yaml   and browse http://bookkaro.localhost
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: bookkaro
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: bookkaro
+  namespace: bookkaro
+spec:
+  gatewayClassName: bookkaro
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: bookkaro.localhost
+---
+# Route everything to the frontend (nginx inside it forwards /api to the backend).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: bookkaro
+  namespace: bookkaro
+spec:
+  parentRefs:
+    - name: bookkaro
+  hostnames: ["bookkaro.localhost"]
+  rules:
+    - backendRefs:
+        - name: frontend
+          port: 80

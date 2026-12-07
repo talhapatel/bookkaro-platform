@@ -1,0 +1,124 @@
+# ---------------------------------------------------------------------------------------------------
+# The Spring Boot backend: 2 identical, stateless pods behind one Service.
+#   Service     = stable name + load balancing ("backend:8080" always works, pods come and go)
+#   Deployment  = "keep N copies of this pod running, replace them one by one on updates"
+#   PDB         = "during maintenance never take ALL copies down at once"
+#   HPA         = "add pods when CPU is busy" (needs metrics-server in the cluster)
+# ---------------------------------------------------------------------------------------------------
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  labels:
+    app.kubernetes.io/name: backend
+spec:
+  selector:
+    app.kubernetes.io/name: backend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  labels:
+    app.kubernetes.io/name: backend
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0        # zero-downtime: never remove an old pod before a new one is READY
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: backend
+    spec:
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      # Wait until Postgres accepts connections, instead of crash-looping while it starts.
+      initContainers:
+        - name: wait-for-postgres
+          image: pgvector/pgvector:pg17
+          command: ["sh", "-c", "until pg_isready -h postgres -p 5432 -U bookkaro; do echo waiting for postgres; sleep 2; done"]
+          securityContext:
+            runAsUser: 999
+      containers:
+        - name: backend
+          image: bookkaro-backend:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: backend-config
+            - secretRef:
+                name: bookkaro-secrets
+          # Kubernetes asks Spring Boot Actuator "are you alive / ready?"
+          startupProbe:            # give a slow JVM start up to 3 minutes before the other probes kick in
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:           # failing = "stuck" -> Kubernetes RESTARTS the container
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:          # failing = "not ready" -> removed from the Service, gets NO traffic
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop:               # give the Service a moment to stop routing to us before shutdown starts
+              sleep:
+                seconds: 5
+          resources:
+            requests:              # what the scheduler RESERVES on a node for this pod
+              cpu: 250m            # 0.25 of a CPU core
+              memory: 768Mi
+            limits:
+              memory: 1536Mi       # above this the container is killed (OOMKilled). No CPU limit on purpose:
+                                   # CPU limits throttle the JVM; requests already guarantee a fair share.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: backend
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: backend
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70   # % of the CPU REQUEST (250m)

@@ -1,0 +1,20 @@
+# Add-on: AI that does NOT run in Docker. run.sh fills in the variables:
+#   ./run.sh --ai-native   Ollama app installed on your computer (Mac: uses the GPU -> 5-10x faster than Docker)
+#   ./run.sh --ai-groq     Groq cloud API, FREE tier (no card), very fast             needs GROQ_API_KEY in .env
+#   ./run.sh --ai-gemini   Google Gemini API, FREE tier                               needs GEMINI_API_KEY in .env
+# Nothing heavy runs on your laptop in the two cloud options.
+services:
+  backend:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # lets the container reach Ollama on your computer (Linux too)
+    environment:
+      AI_CHAT_PROVIDER: ${AI_CHAT_PROVIDER}
+      AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-none}
+      AI_PROVIDER_LABEL: ${AI_PROVIDER_LABEL:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:3b}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-not-set}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-gpt-4o-mini}
+      OPENAI_MODELS: ${OPENAI_MODELS:-gpt-4o-mini}

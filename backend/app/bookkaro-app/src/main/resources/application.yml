@@ -1,0 +1,201 @@
+# =====================================================================================
+# BookKaro configuration. Every value that differs per environment is an ${ENV_VAR:default}
+# (12-factor app): the same jar runs on a laptop, in Docker and in Kubernetes.
+# =====================================================================================
+server:
+  port: 8080
+  shutdown: graceful          # finish in-flight requests on SIGTERM (important in containers)
+  # Behind nginx / a load balancer: trust X-Forwarded-* so request.getRemoteAddr() is the real client IP
+  # (used by rate limiting). Only safe when the app is reachable ONLY through that proxy.
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: bookkaro
+  autoconfigure:
+    # We authenticate with JWT only, so Spring Boot's default in-memory user is not needed.
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+  threads:
+    virtual:
+      enabled: true           # Java 21 virtual threads: cheap threads for blocking I/O (DB, HTTP, LLM)
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/bookkaro}
+    username: ${DB_USER:bookkaro}
+    password: ${DB_PASSWORD:bookkaro}
+    hikari:
+      maximum-pool-size: 20
+  jpa:
+    open-in-view: false       # no lazy loading from controllers: forces clean service boundaries
+    hibernate:
+      ddl-auto: validate      # Flyway owns the schema; Hibernate only checks entities match it
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+          batch_size: 100
+        order_inserts: true
+        order_updates: true
+  flyway:
+    locations: classpath:db/migration   # scans db/migration/<module>/ inside every module jar
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: record
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
+
+  # ------------------------------------------------------------------ Spring AI
+  ai:
+    model:
+      chat: ${AI_CHAT_PROVIDER:none}            # ollama | openai | none   (openai = any OpenAI-compatible API: Groq, Gemini...)
+      embedding: ${AI_EMBEDDING_PROVIDER:none}  # ollama | openai | none
+    retry:
+      max-attempts: 2
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      init:
+        pull-model-strategy: never            # models are pulled by the ollama-init container
+      chat:
+        options:
+          model: ${OLLAMA_CHAT_MODEL:qwen2.5:3b}
+          temperature: 0.2
+          num-ctx: ${OLLAMA_NUM_CTX:4096}     # room for system prompt + tool schemas + chat history (bigger = more RAM)
+          num-thread: ${OLLAMA_NUM_THREADS:4} # CPU threads per answer: keeps the rest of the laptop responsive
+          keep-alive: 30m                     # keep the model in memory between questions (no reload delay)
+      embedding:
+        options:
+          model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
+    openai:                                   # OpenAI itself, or a FREE OpenAI-compatible API (./run.sh --ai-groq / --ai-gemini)
+      api-key: ${OPENAI_API_KEY:not-set}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+      chat:
+        model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
+        temperature: 0.2
+      embedding:
+        model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+    mcp:
+      server:
+        name: bookkaro-mcp
+        version: 1.0.0
+        protocol: STATELESS
+        annotation-scanner:                  # finds @McpTool / @McpResource / @McpPrompt beans (BookKaroMcpServer)
+          enabled: true
+        streamable-http:
+          mcp-endpoint: /api/v1/mcp
+        instructions: "BookKaro movie tickets. Read tools work anonymously. To book: find_showtimes -> hold_seats -> ask the human -> confirm_action. Send Authorization: Bearer <JWT> for my_bookings, hold_seats and confirm_action."
+
+# ------------------------------------------------------------------ BookKaro
+bookkaro:
+  security:
+    jwt:
+      secret: ${JWT_SECRET:change-me-in-production-this-is-a-local-dev-secret-0123456789}
+      ttl: PT12H
+  events:
+    transport: ${EVENTS_TRANSPORT:in-process}   # in-process | kafka
+    relay-interval-ms: 500
+    max-attempts: 8
+    kafka:
+      topic: bookkaro.events.v1
+  cache:
+    type: ${CACHE_TYPE:simple}                   # simple | redis
+  booking:
+    hold-duration: ${BOOKING_HOLD_DURATION:PT8M}
+    convenience-fee-per-ticket: 30
+    expiry-check-ms: 15000
+  payments:
+    public-url: ${PUBLIC_URL:http://localhost:3000}     # where Stripe sends the customer back
+    razorpay:                                           # https://dashboard.razorpay.com -> Test mode -> API keys
+      key-id: ${RAZORPAY_KEY_ID:}
+      key-secret: ${RAZORPAY_KEY_SECRET:}
+      webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+    stripe:                                             # https://dashboard.stripe.com/test/apikeys
+      secret-key: ${STRIPE_SECRET_KEY:}
+      webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+      currency: ${STRIPE_CURRENCY:inr}
+    reconcile-interval-ms: 60000
+  ai:
+    rag-store: ${AI_RAG_STORE:auto}              # auto | pgvector | keyword
+    embedding-model: ${AI_EMBEDDING_PROVIDER:none}:${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}:${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+    timeout: ${AI_TIMEOUT:PT90S}
+    requests-per-minute: 12
+    max-message-length: 500
+    memory-messages: 12
+    min-retrieval-score: 0.5
+    chat-mode: ${AI_CHAT_MODE:auto}   # auto | agent | guided  (auto: guided for small local models, agent otherwise)
+    ollama-models: qwen2.5:0.5b, qwen2.5:1.5b, qwen2.5:3b, llama3.2:3b, qwen2.5:7b   # offered in the chat's model picker
+    openai-models: ${OPENAI_MODELS:gpt-4o-mini,gpt-4.1-mini,gpt-4.1-nano}   # picker list for openai / groq / gemini
+    provider-label: ${AI_PROVIDER_LABEL:}       # shown in the chat header, e.g. "groq" (blank = provider name)
+  catalog:
+    tmdb-api-key: ${TMDB_API_KEY:}               # optional: real poster images from themoviedb.org
+  demo:
+    enabled: ${DEMO_DATA:true}                   # seed cities, cinemas, movies, shows, users, coupons
+
+# ------------------------------------------------------------------ Ops / observability
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus   # /actuator/prometheus = scrape endpoint (ADMIN only)
+  endpoint:
+    health:
+      probes:
+        enabled: true          # /actuator/health/liveness and /readiness for Kubernetes
+  health:
+    redis:
+      enabled: ${REDIS_HEALTH:false}
+  metrics:
+    tags:
+      application: ${spring.application.name}   # every metric carries app=bookkaro
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true             # enables p95/p99 latency queries in Prometheus/Grafana
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING:1.0}     # 100% for learning; 5-10% is typical in production
+  # Traces and metrics go over OTLP to an OpenTelemetry collector. In Docker that is the "observability"
+  # container (Grafana LGTM). Locally nothing listens, so export is OFF by default:
+  #  - traces are exported only when MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT is set (docker-compose does)
+  #  - metrics are pushed only when OTEL_EXPORT=true
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTEL_EXPORT:false}
+        url: ${OTEL_METRICS_ENDPOINT:http://localhost:4318/v1/metrics}
+        step: 15s
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+
+logging:
+  pattern:
+    # requestId = our X-Request-Id; traceId = OpenTelemetry trace (click through to Tempo in Grafana)
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{requestId:-system}] [%X{traceId:-}] %logger{30} - %msg%n"
+  level:
+    com.hungrycoders.bookkaro: INFO
+    org.apache.kafka: WARN
+
+---
+# Structured JSON logs (one JSON object per line) for log platforms like Loki / ELK / CloudWatch:
+#   SPRING_PROFILES_ACTIVE=json-logs
+spring:
+  config:
+    activate:
+      on-profile: json-logs
+logging:
+  structured:
+    format:
+      console: ecs
