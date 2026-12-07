@@ -39,7 +39,7 @@ Console → ☰ → **Compute → Instances → Create instance**:
 | Field | Value |
 |---|---|
 | Name | `bookkaro` |
-| Image | **Canonical Ubuntu 24.04** (it picks the ARM build automatically for the Ampere shape) |
+| Image | **Canonical Ubuntu 24.04** (login user `ubuntu`) - the default **Oracle Linux** also works (login user `opc`) |
 | Shape | **Ampere → VM.Standard.A1.Flex**, **2 OCPUs, 12 GB** memory (must show "Always Free-eligible") |
 | Networking | create a new VCN + **public** subnet, **Assign a public IPv4 address: yes** |
 | SSH keys | **Generate a key pair** → download the private key (`ssh-key-*.key`) |
@@ -72,7 +72,7 @@ On your laptop:
 
 ```bash
 chmod 600 ~/Downloads/ssh-key-*.key
-ssh -i ~/Downloads/ssh-key-*.key ubuntu@<PUBLIC_IP>
+ssh -i ~/Downloads/ssh-key-*.key ubuntu@<PUBLIC_IP>     # Oracle Linux image: opc@<PUBLIC_IP>
 ```
 
 On the server:

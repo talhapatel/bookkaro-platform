@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # =====================================================================================
-# BookKaro on a FREE Oracle Cloud VM (Ubuntu, Ampere A1 / ARM) - one command, safe to run again.
+# BookKaro on a FREE Oracle Cloud VM (Ampere A1 / ARM) - one command, safe to run again.
+# Works on Ubuntu (user "ubuntu") and Oracle Linux (user "opc"), the two default images.
 # Step-by-step guide with screenshots-in-words: docs/DEPLOY_FREE.md
 #
 # On the VM (after "ssh ubuntu@<public-ip>"):
@@ -19,12 +20,22 @@ set -euo pipefail
 REPO="${REPO:-https://github.com/talhapatel/bookkaro-platform.git}"
 DIR="${DIR:-$HOME/bookkaro-platform}"
 say() { printf '\n\033[1;35m▶ %s\033[0m\n' "$*"; }
+if command -v apt-get >/dev/null 2>&1; then PKG="apt-get"; else PKG="dnf"; fi   # Ubuntu vs Oracle Linux
+install_pkg() { sudo DEBIAN_FRONTEND=noninteractive "$PKG" install -y -q "$@" >/dev/null; }
 
 # ---------------------------------------------------------------- 1. Docker + swap
 if ! command -v docker >/dev/null 2>&1; then
-  say "Installing Docker (official script)"
-  curl -fsSL https://get.docker.com | sudo sh
+  say "Installing Docker"
+  if [ "$PKG" = apt-get ]; then
+    curl -fsSL https://get.docker.com | sudo sh
+  else
+    # Oracle Linux = RHEL-compatible: Docker's RHEL repository
+    install_pkg dnf-plugins-core
+    sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
+    install_pkg docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  fi
 fi
+sudo systemctl enable --now docker
 sudo usermod -aG docker "$USER"
 if [ "$(swapon --show | wc -l)" -eq 0 ]; then
   say "Adding 4 GB swap"
@@ -34,12 +45,14 @@ fi
 
 # ---------------------------------------------------------------- 2. VM firewall: allow HTTP + HTTPS
 # (You ALSO need an ingress rule in Oracle's Security List - see docs/DEPLOY_FREE.md step 3.)
-if ! sudo iptables -C INPUT -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -j ACCEPT 2>/dev/null; then
-  say "Opening ports 80 and 443 in the VM firewall"
+if command -v firewall-cmd >/dev/null 2>&1 && sudo firewall-cmd --state >/dev/null 2>&1; then
+  say "Opening ports 80 and 443 (firewalld)"                       # Oracle Linux
+  sudo firewall-cmd --permanent --add-service=http --add-service=https >/dev/null
+  sudo firewall-cmd --reload >/dev/null
+elif ! sudo iptables -C INPUT -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -j ACCEPT 2>/dev/null; then
+  say "Opening ports 80 and 443 (iptables)"                        # Ubuntu
   sudo iptables -I INPUT 1 -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -j ACCEPT
-  if ! command -v netfilter-persistent >/dev/null 2>&1; then
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q iptables-persistent >/dev/null
-  fi
+  command -v netfilter-persistent >/dev/null 2>&1 || install_pkg iptables-persistent
   sudo netfilter-persistent save >/dev/null
 fi
 
@@ -49,7 +62,7 @@ if [ -d "$DIR/.git" ]; then
   git -C "$DIR" pull --ff-only
 else
   say "Cloning $REPO"
-  sudo apt-get install -y -q git >/dev/null 2>&1 || true
+  command -v git >/dev/null 2>&1 || install_pkg git
   git clone "$REPO" "$DIR"
 fi
 cd "$DIR"

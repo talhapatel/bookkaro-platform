@@ -70,7 +70,7 @@ services:
     environment:
       PGPASSWORD: ${DB_PASSWORD:-bookkaro}
     volumes:
-      - ./infra/postgres/create-databases.sql:/create-databases.sql:ro
+      - ./infra/postgres/create-databases.sql:/create-databases.sql:ro,z   # z: lets SELinux hosts (Oracle Linux) share the file
     command: ["psql", "-h", "postgres", "-U", "bookkaro", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-q", "-f", "/create-databases.sql"]
     restart: "no"
 

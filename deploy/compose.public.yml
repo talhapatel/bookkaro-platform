@@ -33,7 +33,7 @@ services:
       - "80:80"                            # Let's Encrypt checks the domain on port 80
       - "443:443"
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro,z   # z = SELinux label (Oracle Linux)
       - caddy_data:/data                   # keeps the certificate across restarts (Let's Encrypt rate limits!)
       - caddy_config:/config
     depends_on:
