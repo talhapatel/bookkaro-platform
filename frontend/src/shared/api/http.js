@@ -23,7 +23,7 @@ export const tokenStore = {
   clear: () => localStorage.removeItem(TOKEN_KEY),
 }
 
-export const http = axios.create({ baseURL: '/api/v1', timeout: 120_000 })
+export const http = axios.create({ baseURL: '/api/v1', timeout: 200_000 }) // the AI may try 2 models x 60 s
 
 http.interceptors.request.use((config) => {
   const token = tokenStore.get()

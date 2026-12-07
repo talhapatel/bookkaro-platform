@@ -63,6 +63,8 @@ case "$AI_EXTERNAL" in
    and run ./run.sh --ai-native again."
     curl -fs http://localhost:11434/api/tags | grep -q "\"${OLLAMA_CHAT_MODEL}\"" \
       || warn "Model ${OLLAMA_CHAT_MODEL} is not downloaded yet. Run: ollama pull ${OLLAMA_CHAT_MODEL}"
+    curl -fs http://localhost:11434/api/tags | grep -q '"qwen2.5:1.5b"' \
+      || warn "Tip: also run 'ollama pull qwen2.5:1.5b' - used automatically when ${OLLAMA_CHAT_MODEL} needs more than 60 s"
     AI_SHOWN="$OLLAMA_CHAT_MODEL"; ok "Using Ollama on this computer (${OLLAMA_CHAT_MODEL})" ;;
   groq)
     [ -n "${GROQ_API_KEY:-}" ] || die "Add GROQ_API_KEY=gsk_... to .env (free key, no card: https://console.groq.com/keys)"

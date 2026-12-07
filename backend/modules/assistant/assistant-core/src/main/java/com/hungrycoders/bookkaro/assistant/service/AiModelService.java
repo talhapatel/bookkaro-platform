@@ -46,6 +46,7 @@ public class AiModelService {
     private final String provider;
     private final String label;            // what the UI shows: "groq", "gemini", "ollama"...
     private final String defaultModel;
+    private final String fallbackModel;    // optional, e.g. qwen2.5:1.5b; blank = pick the next smaller downloaded model
     private final String ollamaUrl;
     private final AssistantProperties props;
     private final RestClient quick;                     // short timeouts: listing models
@@ -64,6 +65,7 @@ public class AiModelService {
             default -> null;
         };
         this.ollamaUrl = env.getProperty("spring.ai.ollama.base-url", "http://localhost:11434");
+        this.fallbackModel = env.getProperty("bookkaro.ai.fallback-model", "");
         this.props = props;
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(2));
@@ -119,6 +121,25 @@ public class AiModelService {
         if (!"ollama".equals(provider)) return enabled;
         var installed = installedOllamaModels();
         return installed.containsKey(model) || installed.containsKey(model + ":latest");
+    }
+
+    /**
+     * The model to try when {@code model} is too slow: the configured fallback (bookkaro.ai.fallback-model), else the
+     * biggest DOWNLOADED Ollama model that is smaller than it (qwen2.5:3b -> qwen2.5:1.5b -> qwen2.5:0.5b).
+     */
+    public java.util.Optional<String> smallerModelThan(String model) {
+        if (!enabled || model == null) return java.util.Optional.empty();
+        if (!fallbackModel.isBlank() && !fallbackModel.equals(model) && isInstalled(fallbackModel)) {
+            return java.util.Optional.of(fallbackModel);
+        }
+        if (!isLocal()) return java.util.Optional.empty();
+        Map<String, Long> installed = installedOllamaModels();
+        Long size = installed.getOrDefault(model, installed.get(model + ":latest"));
+        if (size == null || size == 0) return java.util.Optional.empty();
+        return installed.entrySet().stream()
+                .filter(e -> !e.getKey().contains("embed") && e.getValue() > 0 && e.getValue() < size)
+                .max(Map.Entry.comparingByValue())
+                .map(Map.Entry::getKey);
     }
 
     /** Admin: download an Ollama model in the background ("ollama pull"). */

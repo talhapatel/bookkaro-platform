@@ -112,10 +112,10 @@ export function AssistantWidget() {
               <div className="flex flex-wrap items-center gap-3">
                 <ModelPicker value={model} onChange={setModel} />
                 <label className="mt-1 flex items-center gap-2 text-[11px] text-slate-300"
-                       title="Agent: the AI plans and calls tools itself (best with cloud or 7B+ models). Guided: quick rules + Java do the work, the AI only helps understand you (fast on a laptop). Auto picks for you.">
+                       title="Auto: the AI answers first; if it needs more than a minute a smaller model tries, then quick rules. Agent: AI only. Guided: quick rules first (fastest on a laptop).">
                   Mode
                   <select className="rounded bg-white/10 px-1 py-0.5 text-[11px] text-white" value={mode} onChange={(e) => setMode(e.target.value)}>
-                    <option value="auto" className="text-ink">auto ({status?.defaultModeForDefaultModel})</option>
+                    <option value="auto" className="text-ink">auto (AI first{status?.fallbackModel ? `, then ${status.fallbackModel}` : ''})</option>
                     <option value="agent" className="text-ink">agent</option>
                     <option value="guided" className="text-ink">guided (fast)</option>
                   </select>
@@ -144,7 +144,7 @@ export function AssistantWidget() {
                   <Bubble key={i} message={m} settled={settled} busy={decide.isPending}
                           onDecide={(id, confirm) => decide.mutate({ id, confirm })} onNavigate={() => setOpen(false)} />
                 ))}
-                {send.isPending && <p className="animate-pulse text-slate-400">Buddy is thinking... (local models can take up to a minute)</p>}
+                {send.isPending && <p className="animate-pulse text-slate-400">Buddy is thinking... (a local model can take up to a minute; a smaller one takes over if needed)</p>}
                 <div ref={bottom} />
               </div>
               <form className="flex gap-2 border-t border-slate-200 p-3" onSubmit={(e) => { e.preventDefault(); ask(input) }}>

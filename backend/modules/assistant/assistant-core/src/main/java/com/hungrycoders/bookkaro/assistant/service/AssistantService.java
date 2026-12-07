@@ -105,13 +105,13 @@ public class AssistantService {
     private final PendingActionStore pendingActions;
     private final ActionService actionService;
     private final ChatMemory memory;
-    private final CircuitBreaker breaker;
+    private final CircuitBreaker breaker;          // guided-mode helper calls
+    private final CircuitBreakerRegistry breakers; // one breaker PER MODEL: a slow 3b does not block the 1.5b
     private final RateLimiter rateLimiter;
     private final AiDiagnostics diagnostics;
     private final AiModelService models;
     private final GuidedAssistant guidedAssistant;
     private final ChatContextStore contexts;
-    private static final java.util.regex.Pattern BIG_LOCAL_MODEL = java.util.regex.Pattern.compile(":(?:[7-9]|[1-9]\\d+)b\\b");
     private final AssistantProperties props;
     private final Clock clock;
     private final MeterRegistry metrics;
@@ -131,6 +131,7 @@ public class AssistantService {
         this.actionService = actionService;
         this.memory = memory;
         this.breaker = breakers.circuitBreaker("llm");
+        this.breakers = breakers;
         this.rateLimiter = rateLimiter;
         this.diagnostics = diagnostics;
         this.models = models;
@@ -181,25 +182,47 @@ public class AssistantService {
         if (shortcut != null) return shortcut;
 
         var findings = new ToolFindings();
-        if (chat != null && "agent".equals(chooseMode(requestedMode, model))) {
-            List<RetrievedChunk> context = relevant(knowledgeBase.search(question, 3));
+        String mode = chooseMode(requestedMode, model);
+        if (chat == null || "guided".equals(mode)) {
+            return guided(user, conversation, memoryKey, city, question, findings, chat == null ? null : model, "");
+        }
+        // AI first: the chosen model, then ONE smaller model if it is too slow, then quick rules (auto mode only).
+        List<RetrievedChunk> context = relevant(knowledgeBase.search(question, 3));
+        List<String> sources = context.stream().map(r -> r.chunk().citation()).distinct().toList();
+        String fallbackModel = models.smallerModelThan(model).orElse(null);
+        String tooSlow = null;
+        for (String attempt : fallbackModel == null ? List.of(model) : List.of(model, fallbackModel)) {
             try {
-                String answer = breaker.executeCallable(() -> callModel(user, city, question, context, memoryKey, findings, model));
+                String answer = breakers.circuitBreaker("llm:" + attempt)
+                        .executeCallable(() -> callModel(user, city, question, context, memoryKey, findings, attempt));
                 rememberShows(memoryKey, findings.shows());
-                return new AssistantReply(conversation, answer, "ai", context.stream().map(r -> r.chunk().citation())
-                        .distinct().toList(), findings.shows(), cards(findings), findings.toolsUsed());
+                String note = tooSlow == null ? "" : "(" + tooSlow + " was too slow, so " + attempt + " answered.)\n\n";
+                return new AssistantReply(conversation, note + answer, "ai", sources, findings.shows(), cards(findings),
+                        withModel(findings.toolsUsed(), attempt));
             } catch (Exception failure) {
-                log.warn("Assistant agent failed ({}), answering in guided mode", failure.toString());
+                log.warn("Model {} failed: {}", attempt, failure.toString());
                 if (!(failure instanceof CallNotPermittedException)) diagnostics.recordFailure(failure);
                 if (!findings.actions().isEmpty()) { // seats were already held - still show the Confirm card
                     return new AssistantReply(conversation, "I held the seats below. Please confirm to pay.", "ai",
-                            List.of(), findings.shows(), cards(findings), findings.toolsUsed());
+                            List.of(), findings.shows(), cards(findings), withModel(findings.toolsUsed(), attempt));
                 }
-                return guided(user, conversation, memoryKey, city, question, findings, null,
-                        "(The AI model was too slow, so I answered with quick rules.)\n\n");
+                tooSlow = tooSlow == null ? attempt : tooSlow;
             }
         }
-        return guided(user, conversation, memoryKey, city, question, findings, chat == null ? null : model, "");
+        String slow = "The AI did not answer within " + props.timeout().toSeconds() + " s"
+                + (fallbackModel == null ? "" : " (not even " + fallbackModel + ")") + ". Tip: pick a smaller model above, "
+                + "or use ./run.sh --ai-groq for a fast free AI.";
+        if ("agent".equals(mode)) {
+            return new AssistantReply(conversation, slow, "ai", List.of(), List.of(), List.of(), List.of());
+        }
+        return guided(user, conversation, memoryKey, city, question, new ToolFindings(), null,
+                "(" + slow + " Meanwhile I answered with quick rules.)\n\n");
+    }
+
+    private static List<String> withModel(List<String> tools, String model) {
+        List<String> all = new java.util.ArrayList<>(tools);
+        all.addFirst("model:" + model);
+        return all;
     }
 
     /**
@@ -231,14 +254,13 @@ public class AssistantService {
     }
 
     /**
-     * agent  = the LLM plans and calls tools itself (needs a capable model: cloud APIs or local 7B+).
-     * guided = rules/one small LLM call + Java (fast and reliable for small local models on a CPU).
+     * auto   = AI first (the LLM plans and calls tools), a smaller model if it is too slow, quick rules as last resort.
+     * agent  = AI only (chosen model, then the smaller one) - no rules.
+     * guided = rules + Java first, the LLM only for messages the rules do not understand (fastest on a CPU).
      */
     String chooseMode(String requested, String model) {
         String mode = requested != null && !requested.isBlank() ? requested : props.chatMode();
-        if ("agent".equals(mode) || "guided".equals(mode)) return mode;
-        if (!models.isLocal()) return "agent";
-        return model != null && BIG_LOCAL_MODEL.matcher(model).find() ? "agent" : "guided";
+        return "agent".equals(mode) || "guided".equals(mode) ? mode : "auto";
     }
 
     /** Structured output: one short LLM call that only classifies the message (no tools, small prompt). */
@@ -346,7 +368,8 @@ public class AssistantService {
         return new Status(diagnostics.report(), knowledgeBase.strategyName(),
                 List.of("searchMovies", "findShowtimes", "checkSeatAvailability", "myBookings", "holdSeats",
                         "requestCancellation"),
-                "/api/v1/mcp", props.chatMode(), chat == null ? "basic" : chooseMode(null, models.defaultModel()));
+                "/api/v1/mcp", props.chatMode(), chat == null ? "basic" : chooseMode(null, models.defaultModel()),
+                models.smallerModelThan(models.defaultModel()).orElse(null), props.timeout().toSeconds());
     }
 
     private String callModel(AuthenticatedUser user, String city, String question, List<RetrievedChunk> context,
@@ -421,6 +444,7 @@ public class AssistantService {
     }
 
     public record Status(AiDiagnostics.Report ai, String ragStrategy, List<String> chatTools, String mcpEndpoint,
-                         String chatMode, String defaultModeForDefaultModel) {
+                         String chatMode, String defaultModeForDefaultModel, String fallbackModel,
+                         long timeoutSeconds) {
     }
 }

@@ -55,6 +55,13 @@ spring:
       port: ${REDIS_PORT:6379}
       timeout: 500ms
 
+  # ------------------------------------------------------------------ outgoing HTTP (AI, payment providers)
+  http:
+    clients:
+      imperative:
+        factory: jdk         # cancelling a timed-out AI call closes the connection -> Ollama stops working on it
+      read-timeout: ${HTTP_READ_TIMEOUT:120s}   # safety net; AI calls are cut earlier by bookkaro.ai.timeout
+
   # ------------------------------------------------------------------ Spring AI
   ai:
     model:
@@ -127,12 +134,13 @@ bookkaro:
   ai:
     rag-store: ${AI_RAG_STORE:auto}              # auto | pgvector | keyword
     embedding-model: ${AI_EMBEDDING_PROVIDER:none}:${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}:${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
-    timeout: ${AI_TIMEOUT:PT90S}
+    timeout: ${AI_TIMEOUT:PT60S}            # per model: then the smaller fallback model gets the same time
+    fallback-model: ${AI_FALLBACK_MODEL:}    # blank = the next smaller downloaded Ollama model
     requests-per-minute: 12
     max-message-length: 500
     memory-messages: 12
     min-retrieval-score: 0.5
-    chat-mode: ${AI_CHAT_MODE:auto}   # auto | agent | guided  (auto: guided for small local models, agent otherwise)
+    chat-mode: ${AI_CHAT_MODE:auto}   # auto = AI first, smaller AI if slow, rules last | agent = AI only | guided = rules first
     ollama-models: qwen2.5:0.5b, qwen2.5:1.5b, qwen2.5:3b, llama3.2:3b, qwen2.5:7b   # offered in the chat's model picker
     openai-models: ${OPENAI_MODELS:gpt-4o-mini,gpt-4.1-mini,gpt-4.1-nano}   # picker list for openai / groq / gemini
     provider-label: ${AI_PROVIDER_LABEL:}       # shown in the chat header, e.g. "groq" (blank = provider name)

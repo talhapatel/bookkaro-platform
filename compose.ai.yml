@@ -24,7 +24,8 @@ services:
       - ollama
     environment:
       OLLAMA_HOST: ollama:11434
-    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b} && if [ \"${AI_EMBEDDING_PROVIDER:-none}\" = ollama ]; then ollama pull ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}; fi"]
+    # chat model + a smaller FALLBACK model (used when the chat model needs more than 60 s)
+    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b} && ollama pull ${OLLAMA_FALLBACK_MODEL:-qwen2.5:0.5b} && if [ \"${AI_EMBEDDING_PROVIDER:-none}\" = ollama ]; then ollama pull ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}; fi"]
     restart: "no"
 
   backend:
@@ -35,6 +36,7 @@ services:
       OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b}
       OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
       OLLAMA_NUM_THREADS: ${OLLAMA_NUM_THREADS:-4}
+      AI_FALLBACK_MODEL: ${OLLAMA_FALLBACK_MODEL:-qwen2.5:0.5b}
 
 volumes:
   ollama:

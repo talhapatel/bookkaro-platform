@@ -83,9 +83,26 @@ The same data is at `GET /api/v1/assistant/status` (`AiDiagnostics`):
 | Good for | cloud models (Groq, Gemini, OpenAI) and local 7B+ | small local models on a CPU, or no model at all |
 | Multi-turn | chat memory + "shows listed" note | `ChatContext` remembers listed shows, the movie, and what we asked ("how many seats?") |
 
-`bookkaro.ai.chat-mode=auto` (default) picks **agent** for cloud APIs and local models of 7B+, **guided** otherwise;
-the chat header has a Mode selector to compare them. If the agent times out, the same message is answered in guided
-mode instead of failing. Without any model the assistant still works in guided mode ("basic mode", rules only):
+**AI first (default `bookkaro.ai.chat-mode=auto`):**
+
+```
+message ──► agent with the chosen model (e.g. qwen2.5:3b)     max 60 s (AI_TIMEOUT)
+              │ too slow / error
+              ▼
+            agent with a SMALLER model (qwen2.5:1.5b)         max 60 s   - the next smaller downloaded model,
+              │ too slow / error                                          or AI_FALLBACK_MODEL
+              ▼
+            guided rules (no AI)                             instant    - the answer says what happened
+```
+
+Engineering details worth knowing:
+- **The slow call is really cancelled.** The HTTP client is the JDK client (`spring.http.clients.imperative.factory=jdk`):
+  cancelling the timed-out call closes the connection and Ollama stops generating - otherwise the smaller model would
+  wait in Ollama's queue behind the abandoned answer.
+- **One circuit breaker per model** (`llm:qwen2.5:3b`, `llm:qwen2.5:1.5b`). After repeated timeouts the 3b breaker
+  opens and messages go straight to the 1.5b for 20 s, instead of waiting 60 s every time.
+- `agent` mode = the same AI chain without the rules; `guided` mode = rules first (fastest on a CPU).
+- Without any model the assistant still works in guided mode ("basic mode", rules only):
 "comedy shows tomorrow in Pune" -> list, "book the 2nd one" -> "how many seats?" -> "2" -> seats held -> "yes" -> booked.
 
 This is a common production pattern: **route simple, frequent requests through deterministic code and use the LLM

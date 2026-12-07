@@ -18,3 +18,4 @@ services:
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-gpt-4o-mini}
       OPENAI_MODELS: ${OPENAI_MODELS:-gpt-4o-mini}
+      AI_FALLBACK_MODEL: ${AI_FALLBACK_MODEL:-}
