@@ -1,5 +1,5 @@
 # The API gateway = nginx + our routing table. Tiny image (~20 MB), starts in milliseconds.
-FROM nginx:1.29-alpine
+FROM nginx:1.31-alpine
 # The official image runs envsubst on /etc/nginx/templates/*.template at start-up -> /etc/nginx/conf.d/
 COPY default.conf.template /etc/nginx/templates/default.conf.template
 # NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 -> the image puts the container's DNS server into $NGINX_LOCAL_RESOLVERS
