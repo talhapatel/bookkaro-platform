@@ -1,0 +1,7 @@
+# Caddy = a web server that gets and renews HTTPS certificates by itself.
+# {$DOMAIN} comes from .env (e.g. bookkaro-talha.duckdns.org). Everything goes to the API gateway.
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy gateway:80
+	header Strict-Transport-Security "max-age=31536000"
+}

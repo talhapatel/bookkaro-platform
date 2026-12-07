@@ -1,0 +1,53 @@
+# =====================================================================================
+# Add-on for a PUBLIC demo server (e.g. a free Oracle Cloud VM - docs/DEPLOY_FREE.md).
+# Use with:  ./run.sh --ai-groq --public
+#
+# Adds ONE public entry point in front of the API gateway (the gateway itself stays on 127.0.0.1:3000):
+#   DOMAIN set in .env  -> profile "https":  Caddy on ports 80/443 with a free, auto-renewed Let's Encrypt certificate
+#   DOMAIN empty        -> profile "tunnel": Cloudflare quick tunnel, prints https://<random>.trycloudflare.com
+# and hardens the demo: the admin login is hidden in the UI and uses DEMO_ADMIN_PASSWORD from .env.
+# =====================================================================================
+services:
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_PUBLIC_DEMO: "true"           # hide the admin account on the login and help pages
+
+  identity-service:
+    environment:
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}   # run.sh refuses --public without it
+
+  payment-service:
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+
+  # ---- option 1: your own (free) domain name + automatic HTTPS
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-}
+    ports:
+      - "80:80"                            # Let's Encrypt checks the domain on port 80
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data                   # keeps the certificate across restarts (Let's Encrypt rate limits!)
+      - caddy_config:/config
+    depends_on:
+      - gateway
+
+  # ---- option 2: no domain, no open ports - Cloudflare gives you a random https URL
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "--url", "http://gateway:80"]
+    depends_on:
+      - gateway
+
+volumes:
+  caddy_data:
+  caddy_config:

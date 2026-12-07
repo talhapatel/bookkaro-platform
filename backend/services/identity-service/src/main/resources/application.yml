@@ -13,3 +13,5 @@ bookkaro:
   events:
     kafka:
       publishes: identity-events                  # the topic this service OWNS (only it writes there)
+  demo:
+    admin-password: ${DEMO_ADMIN_PASSWORD:Admin@1234}   # set a secret one on a public demo server

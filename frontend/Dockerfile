@@ -4,6 +4,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
+# true = public demo build: the admin login is not shown (see deploy/compose.public.yml)
+ARG VITE_PUBLIC_DEMO=false
+ENV VITE_PUBLIC_DEMO=${VITE_PUBLIC_DEMO}
 RUN npm run build
 
 FROM nginx:alpine

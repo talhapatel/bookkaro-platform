@@ -3,6 +3,7 @@ package com.hungrycoders.bookkaro.identity.demo;
 import com.hungrycoders.bookkaro.common.cluster.ClusterLock;
 import com.hungrycoders.bookkaro.common.security.Role;
 import com.hungrycoders.bookkaro.identity.service.AuthService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -18,16 +19,20 @@ class DemoUsersSeeder implements ApplicationRunner {
 
     private final AuthService auth;
     private final ClusterLock clusterLock;
+    private final String adminPassword;
 
-    DemoUsersSeeder(AuthService auth, ClusterLock clusterLock) {
+    /** On a PUBLIC demo server set DEMO_ADMIN_PASSWORD, so visitors cannot log in as admin with the documented one. */
+    DemoUsersSeeder(AuthService auth, ClusterLock clusterLock,
+                    @Value("${bookkaro.demo.admin-password:Admin@1234}") String adminPassword) {
         this.auth = auth;
         this.clusterLock = clusterLock;
+        this.adminPassword = adminPassword;
     }
 
     @Override
     public void run(ApplicationArguments args) {
         clusterLock.runExclusively("demo-users-seeder", () -> {
-            auth.createIfMissing("BookKaro Admin", "admin@bookkaro.dev", "+91 90000 00001", "Admin@1234", Role.ADMIN);
+            auth.createIfMissing("BookKaro Admin", "admin@bookkaro.dev", "+91 90000 00001", adminPassword, Role.ADMIN);
             auth.createIfMissing("Demo User", "demo@bookkaro.dev", "+91 90000 00002", "Demo@1234", Role.CUSTOMER);
             auth.createIfMissing("Priya Sharma", "priya@bookkaro.dev", "+91 90000 00003", "Priya@1234", Role.CUSTOMER);
         });

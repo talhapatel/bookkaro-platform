@@ -44,6 +44,8 @@ First run ~8-20 min (downloads + builds 6 services), afterwards ~1-2 min.
 Stop: `./run.sh stop` · fresh start: `./run.sh reset && ./run.sh` · logs: `./run.sh logs [booking-service]`.
 Details and fixes: [docs/RUNNING_LOCALLY.md](docs/RUNNING_LOCALLY.md). On Kubernetes: `scripts/k8s-up.sh` → http://localhost:30080 ([docs/KUBERNETES.md](docs/KUBERNETES.md)).
 
+**Free public demo URL:** one script on an Oracle Cloud Always Free VM, HTTPS included → [docs/DEPLOY_FREE.md](docs/DEPLOY_FREE.md).
+
 ### Dummy data (created automatically, each service seeds its own)
 
 | | |
@@ -94,6 +96,7 @@ bookkaro-platform/
 ├── frontend/                 React app: app/, features/<area>/, shared/ (api, components, hooks, hoc)
 ├── k8s/                      Kubernetes: base + overlays (local, local-ai, ghcr) + Gateway API example
 ├── infra/                    database-per-service bootstrap
+├── deploy/                   public demo: oracle-setup.sh, compose.public.yml (Caddy HTTPS / Cloudflare tunnel)
 ├── scripts/                  smoke-test.sh, k8s-up.sh, k8s-down.sh
 ├── .github/                  CI/CD pipeline + Dependabot
 └── docs/                     ← start here to learn
@@ -121,6 +124,7 @@ learn one, know them all: [docs/CODE_STRUCTURE.md](docs/CODE_STRUCTURE.md).
 | [PAYMENTS.md](docs/PAYMENTS.md) | real payment sandboxes (Razorpay, Stripe), signatures, webhooks, reconciliation |
 | [KUBERNETES.md](docs/KUBERNETES.md) | Kubernetes from zero, BookKaro on a local cluster, 10 hands-on experiments |
 | [CI_CD.md](docs/CI_CD.md) | the pipeline job by job, GHCR publishing, deploying the images, next steps (Argo CD) |
+| [DEPLOY_FREE.md](docs/DEPLOY_FREE.md) | a free public demo with HTTPS on Oracle Cloud Always Free, in one command |
 | [TESTING_AND_CI.md](docs/TESTING_AND_CI.md) | testing microservices: per-service tests with fakes, Testcontainers, end-to-end |
 | [OBSERVABILITY.md](docs/OBSERVABILITY.md) | logs, metrics, traces across services with OpenTelemetry + Grafana |
 | ⭐ [INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) | 2-minute pitch, Q&A by topic, "design BookMyShow", STAR stories |

@@ -75,7 +75,12 @@ block force-pushes. Now nothing reaches `main` without passing everything.
 `.github/dependabot.yml` opens weekly PRs for Maven (all modules), npm, the Docker base images (backend, frontend,
 gateway) and the GitHub Actions themselves. CI tests each PR - merge when green.
 
-## 6. Next steps (how real teams continue)
+## 6. The free public demo
+
+A live demo doesn't need Kubernetes: [DEPLOY_FREE.md](DEPLOY_FREE.md) runs the Compose stack on a free Oracle Cloud VM
+with HTTPS. Updating it = push to GitHub, then `bash deploy/oracle-setup.sh` on the server.
+
+## 7. Next steps (how real teams continue)
 
 | Step | Tooling | Idea |
 |---|---|---|
@@ -86,7 +91,7 @@ gateway) and the GitHub Actions themselves. CI tests each PR - merge when green.
 | Block on vulnerabilities | Trivy `exit-code: "1"` | fail the build on fixable HIGH/CRITICAL CVEs |
 | Supply-chain security | SBOM + image signing (cosign) | prove which source an image came from |
 
-## 7. Interview answer
+## 8. Interview answer
 
 *"Each service has its own CI job: unit, architecture and Testcontainers integration tests. An end-to-end job
 starts the whole system with Docker Compose and runs a smoke test through the gateway. Green main builds one image

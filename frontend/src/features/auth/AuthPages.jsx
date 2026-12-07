@@ -1,12 +1,8 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { Alert } from '../../shared/components/ui'
+import { DEMO_ACCOUNTS } from '../help/helpContent'
 import { useAuth } from './AuthContext'
-
-const DEMO_ACCOUNTS = [
-  { label: 'Demo customer', email: 'demo@bookkaro.dev', password: 'Demo@1234' },
-  { label: 'Admin', email: 'admin@bookkaro.dev', password: 'Admin@1234' },
-]
 
 function AuthShell({ title, subtitle, children }) {
   return (

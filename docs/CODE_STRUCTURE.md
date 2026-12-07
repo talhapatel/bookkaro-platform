@@ -10,6 +10,7 @@ bookkaro-platform/
 ├── docker-compose.yml        gateway, frontend, 6 services, Postgres, Redis, Kafka (+ compose.ai*.yml, compose.observability.yml)
 ├── gateway/                  API gateway: nginx routing table (default.conf.template) + Dockerfile
 ├── infra/postgres/           create-databases.sql: one database per service
+├── deploy/                   free public demo: oracle-setup.sh, compose.public.yml, Caddyfile
 ├── backend/                  Java 21 / Spring Boot 4 - a Maven multi-module build
 │   ├── pom.xml               parent: the module list + shared versions
 │   ├── Dockerfile            ONE Dockerfile for every service (--build-arg SERVICE=booking-service)

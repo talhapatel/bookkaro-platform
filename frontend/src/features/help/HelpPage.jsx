@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { askAssistant } from '../assistant/AssistantWidget'
-import { DEMO_ACCOUNTS, LOCAL_URLS, SCENARIOS, SCREEN_CONCEPTS, TEST_PAYMENTS } from './helpContent'
+import { DEMO_ACCOUNTS, LOCAL_URLS, PUBLIC_DEMO, SCENARIOS, SCREEN_CONCEPTS, TEST_PAYMENTS } from './helpContent'
 
 const TABS = [
   { id: 'start', label: 'Quick start' },
@@ -72,10 +72,20 @@ function QuickStart() {
           <li>Choose a showtime, tap seats, try coupon <b>FIRST50</b>.</li>
           <li>Pay with the sandbox card - watch the bell 🔔 for your e-ticket.</li>
           <li>Open the ✨ chat: ask "What can I watch tonight?" or "Book 2 seats for RRR tomorrow".</li>
-          <li>Sign in as admin and open <b>Admin</b>: add cinemas, edit movies and posters, schedule shows, upload RAG documents.</li>
+          {!PUBLIC_DEMO && <li>Sign in as admin and open <b>Admin</b>: add cinemas, edit movies and posters, schedule shows, upload RAG documents.</li>}
           <li>Chat feels slow? Pick a smaller model in the chat header.</li>
         </ol>
       </section>
+      {PUBLIC_DEMO ? (
+        <section className="card p-5">
+          <h2 className="font-bold text-ink">4. Run it yourself</h2>
+          <p className="mt-3 text-sm text-slate-700">
+            This is a live demo of an open learning project. The code, the docs and the admin console are yours to explore
+            locally: <a className="text-brand-600 hover:underline" href="https://github.com/talhapatel/bookkaro-platform" target="_blank" rel="noreferrer">github.com/talhapatel/bookkaro-platform</a>
+            {' '}→ <code>./run.sh</code>. Demo data may be reset at any time.
+          </p>
+        </section>
+      ) : (
       <section className="card p-5">
         <h2 className="font-bold text-ink">4. Useful local links</h2>
         <ul className="mt-3 space-y-1 text-sm">
@@ -90,6 +100,7 @@ function QuickStart() {
           Start: <code>./run.sh</code> · with free AI: <code>./run.sh --ai-groq</code> (or <code>--ai-native</code>, <code>--ai</code>) · with Grafana: <code>./run.sh --obs</code> · fresh demo data: <code>./run.sh reset && ./run.sh</code>
         </p>
       </section>
+      )}
     </div>
   )
 }

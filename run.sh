@@ -10,6 +10,7 @@
 #   ./run.sh --obs        + Grafana / traces / metrics (~1.5 GB first time)
 #   ./run.sh --full       --ai + --obs
 #   ./run.sh --clean ...  first remove old BookKaro containers + anything blocking our ports
+#   ./run.sh --public     PUBLIC demo server: HTTPS URL via Caddy (DOMAIN in .env) or a Cloudflare tunnel (docs/DEPLOY_FREE.md)
 #
 #   ./run.sh stop         stop everything (data is kept)
 #   ./run.sh reset        stop + DELETE all BookKaro data (fresh demo data next start)
@@ -29,16 +30,17 @@ export UI_PORT GRAFANA_PORT
 SERVICES=(identity-service catalog-service booking-service payment-service notification-service assistant-service)
 
 FILES=(-f docker-compose.yml)
-ALL_FILES=(-f docker-compose.yml -f compose.ai.yml -f compose.ai-external.yml -f compose.observability.yml)
-CLEAN=false; WITH_AI=false; WITH_OBS=false; AI_EXTERNAL=""
+ALL_FILES=(-f docker-compose.yml -f compose.ai.yml -f compose.ai-external.yml -f compose.observability.yml -f deploy/compose.public.yml)
+ALL_PROFILES=(--profile tools --profile https --profile tunnel)
+CLEAN=false; WITH_AI=false; WITH_OBS=false; AI_EXTERNAL=""; PUBLIC=false
 bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 ok()   { printf '\033[32m✔\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m!\033[0m %s\n' "$*"; }
 die()  { printf '\033[31m✘ %s\033[0m\n' "$*"; exit 1; }
 
 case "${1:-}" in
-  stop)   docker compose "${ALL_FILES[@]}" --profile tools stop; ok "Stopped (data kept). Start again: ./run.sh"; exit 0 ;;
-  reset)  docker compose "${ALL_FILES[@]}" --profile tools down -v --remove-orphans; ok "Everything removed incl. data."; exit 0 ;;
+  stop)   docker compose "${ALL_FILES[@]}" "${ALL_PROFILES[@]}" stop; ok "Stopped (data kept). Start again: ./run.sh"; exit 0 ;;
+  reset)  docker compose "${ALL_FILES[@]}" "${ALL_PROFILES[@]}" down -v --remove-orphans; ok "Everything removed incl. data."; exit 0 ;;
   logs)   shift; docker compose "${ALL_FILES[@]}" logs -f "${@:-${SERVICES[@]}}"; exit 0 ;;
   status) docker compose "${ALL_FILES[@]}" ps; exit 0 ;;
 esac
@@ -49,7 +51,8 @@ for arg in "$@"; do
     --obs)   WITH_OBS=true ;;
     --full)  WITH_AI=true; WITH_OBS=true ;;
     --clean) CLEAN=true ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    --public) PUBLIC=true ;;
+    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
     *) die "Unknown option $arg (try --help)" ;;
   esac
 done
@@ -93,7 +96,19 @@ if [ -n "$AI_EXTERNAL" ]; then
 fi
 $WITH_OBS && FILES+=(-f compose.observability.yml)
 
-MODE="lean"; if $WITH_AI; then MODE="$MODE +AI (Docker)"; fi; if [ -n "$AI_EXTERNAL" ]; then MODE="$MODE +AI ($AI_EXTERNAL)"; fi; if $WITH_OBS; then MODE="$MODE +observability"; fi
+# ---------------------------------------------------------------- public demo server (docs/DEPLOY_FREE.md)
+if $PUBLIC; then
+  [ -n "${DEMO_ADMIN_PASSWORD:-}" ] || die "--public needs DEMO_ADMIN_PASSWORD in .env (deploy/oracle-setup.sh creates one)."
+  [ "${JWT_SECRET:-}" ] || die "--public needs your own JWT_SECRET in .env (deploy/oracle-setup.sh creates one)."
+  FILES+=(-f deploy/compose.public.yml)
+  if [ -n "${DOMAIN:-}" ]; then
+    export COMPOSE_PROFILES=https PUBLIC_URL="https://${DOMAIN}"
+  else
+    export COMPOSE_PROFILES=tunnel
+  fi
+fi
+
+MODE="lean"; if $PUBLIC; then MODE="public"; fi; if $WITH_AI; then MODE="$MODE +AI (Docker)"; fi; if [ -n "$AI_EXTERNAL" ]; then MODE="$MODE +AI ($AI_EXTERNAL)"; fi; if $WITH_OBS; then MODE="$MODE +observability"; fi
 bold "BookKaro - starting ($MODE)"
 
 if ! $WITH_AI && [ -z "$AI_EXTERNAL" ] && [ "${AI_CHAT_PROVIDER:-none}" = "ollama" ]; then
@@ -115,7 +130,7 @@ fi
 # ---------------------------------------------------------------- 2. clean old containers
 if $CLEAN; then
   bold "Cleaning old BookKaro containers"
-  docker compose "${ALL_FILES[@]}" --profile tools down --remove-orphans >/dev/null 2>&1 || true
+  docker compose "${ALL_FILES[@]}" "${ALL_PROFILES[@]}" down --remove-orphans >/dev/null 2>&1 || true
 fi
 
 # ---------------------------------------------------------------- 3. ports free?
@@ -170,10 +185,22 @@ done
 echo
 healthy || die "Services not healthy after 6 min. Check: ./run.sh status  and  ./run.sh logs"
 
+PUBLIC_LINK=""
+if $PUBLIC && [ -n "${DOMAIN:-}" ]; then
+  PUBLIC_LINK="https://${DOMAIN}   (the certificate can take a minute the first time)"
+elif $PUBLIC; then
+  for _ in $(seq 1 30); do
+    PUBLIC_LINK=$(docker compose "${FILES[@]}" logs tunnel 2>/dev/null | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1)
+    [ -n "$PUBLIC_LINK" ] && break; sleep 2
+  done
+  PUBLIC_LINK="${PUBLIC_LINK:-not ready yet - run: docker logs bookkaro-tunnel-1 2>&1 | grep trycloudflare}   (changes when the tunnel restarts)"
+fi
+
 ELAPSED=$(( $(date +%s) - START ))
 ok "BookKaro is up in $((ELAPSED / 60))m $((ELAPSED % 60))s"
 cat <<MSG
 
+$( if $PUBLIC; then echo "  🌍 PUBLIC URL ...... ${PUBLIC_LINK}"; fi )
   🎬 Web app ......... http://localhost:${UI_PORT}
   🚪 API gateway ..... http://localhost:${UI_PORT}/api/v1/...   (routes to the 6 services)
   📘 Swagger UI ...... http://localhost:${UI_PORT}/swagger/booking/swagger-ui.html   (identity|catalog|booking|payment|notification|assistant)

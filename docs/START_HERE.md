@@ -23,7 +23,7 @@ cd bookkaro-platform
 
 Open **http://localhost:3000** and sign in with `demo@bookkaro.dev` / `Demo@1234` (admin: `admin@bookkaro.dev` / `Admin@1234`).
 
-Want the AI assistant? Get a free key at https://console.groq.com/keys, put `GROQ_API_KEY=gsk_...` in a `.env` file
+Want a public demo link? [DEPLOY_FREE.md](DEPLOY_FREE.md) (free, one script). Want the AI assistant? Get a free key at https://console.groq.com/keys, put `GROQ_API_KEY=gsk_...` in a `.env` file
 and run `./run.sh --ai-groq`. Other options: [RUNNING_LOCALLY.md](RUNNING_LOCALLY.md).
 
 What just started (`./run.sh status`):

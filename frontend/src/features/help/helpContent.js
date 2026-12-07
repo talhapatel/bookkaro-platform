@@ -1,10 +1,18 @@
 // Content of the Help page. Kept as plain data so it is easy to extend: add a scenario = add an object.
 
-export const DEMO_ACCOUNTS = [
-  { role: 'Customer', email: 'demo@bookkaro.dev', password: 'Demo@1234' },
-  { role: 'Customer 2 (for race tests)', email: 'priya@bookkaro.dev', password: 'Priya@1234' },
-  { role: 'Admin', email: 'admin@bookkaro.dev', password: 'Admin@1234' },
+/**
+ * Built for a PUBLIC demo (VITE_PUBLIC_DEMO=true, see deploy/compose.public.yml)? Then the admin login is not shown:
+ * anyone could otherwise change the catalog of your live demo. The server then uses DEMO_ADMIN_PASSWORD from .env.
+ */
+export const PUBLIC_DEMO = import.meta.env.VITE_PUBLIC_DEMO === 'true'
+
+const ALL_DEMO_ACCOUNTS = [
+  { role: 'Customer', label: 'Demo customer', email: 'demo@bookkaro.dev', password: 'Demo@1234' },
+  { role: 'Customer 2 (for race tests)', label: 'Customer 2', email: 'priya@bookkaro.dev', password: 'Priya@1234' },
+  { role: 'Admin', label: 'Admin', email: 'admin@bookkaro.dev', password: 'Admin@1234', admin: true },
 ]
+
+export const DEMO_ACCOUNTS = ALL_DEMO_ACCOUNTS.filter((account) => !(PUBLIC_DEMO && account.admin))
 
 export const TEST_PAYMENTS = [
   { what: 'Card - success', value: '4111 1111 1111 1111' },
