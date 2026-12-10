@@ -17,7 +17,7 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -q -DskipTests -pl services/${SER
     && cp services/${SERVICE}/target/${SERVICE}.jar /app.jar
 
 # ---------- runtime stage: small JRE image, non-root user ----------
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:24-jre
 WORKDIR /app
 # Fixed numeric UID: Kubernetes "runAsNonRoot" can only verify numeric users.
 RUN groupadd --system --gid 10001 bookkaro && useradd --system --uid 10001 --gid bookkaro bookkaro
