@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BookKaro deploy handbook</title>
+<meta name="claude:search" content="A step-by-step, beginner-friendly handbook for taking the BookKaro app from zero to a live website: running it on a Mac, pushing to GitHub, creating a free Oracle Cloud server, a free DuckDNS domain with HTTPS, installing Kubernetes and Argo CD, daily releases, maintenance and troubleshooting. Each step has a why, copyable commands, a check and a fix, with tick boxes and progress per phase. Also a deployment guide, runbook or tutorial.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* VOICE everyday (learning), patient, exact
+   IDEA a travel handbook: one line of stops from "nothing" to "live on the internet", each stop a page of baby steps
+   PICTURE the route strip at the top: 9 stops coloured by where you are (Mac, GitHub, server), filling as you tick steps
+   COLOUR white ground, near-black ink; blue = your Mac, orange = GitHub, green = the server, red for problems
+   TYPE Schibsted Grotesk + JetBrains Mono for commands
+   LAYOUT laptop: route strip full width, phase list left + steps right; phone: route scrolls sideways, steps stack */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1216);--ink:light-dark(#15181d,#e8eaee);--soft:light-dark(#5b6270,#a3a9b5);--panel:light-dark(#f4f5f7,#181c22);--line:light-dark(#dfe2e7,#2a3039);--mac:#1d6fd8;--gh:#e8590c;--srv:#0f9d58;--bad:#d62839;--code:#0d1117;--codeink:#e6edf3}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(4vw,16px)}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 8px;font-weight:800}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;letter-spacing:-.02em;margin:0 0 6px;font-weight:800}
+h3{font-size:19px;line-height:1.3;margin:0}
+p{margin:0 0 10px}
+a{color:inherit}
+.lead{color:var(--soft);font-size:17px;max-width:70ch}
+code{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:14px;background:var(--panel);border:1px solid var(--line);padding:0 5px;border-radius:5px;overflow-wrap:anywhere}
+header{padding-block:clamp(24px,4vw,48px) 8px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 18px;color:var(--soft);font-size:15px;margin-top:6px}
+.route{position:relative;margin:22px 0 8px;overflow-x:auto;padding:6px 2px 10px}
+.route ol{display:grid;grid-template-columns:repeat(9,minmax(92px,1fr));list-style:none;margin:0;padding:0;position:relative}
+.route ol::before{content:"";position:absolute;left:4%;right:4%;top:21px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--mac) 0 22%,var(--gh) 22% 44%,var(--srv) 44% 100%)}
+.route li{text-align:center;position:relative}
+.route button{background:none;border:0;color:var(--ink);font:inherit;cursor:pointer;padding:0 4px;width:100%;min-height:44px}
+.dot{display:flex;align-items:center;justify-content:center;width:50px;height:50px;margin:0 auto 6px;border-radius:50%;background:var(--bg);border:6px solid;font-weight:800;position:relative}
+.dot svg{position:absolute;inset:-6px;width:50px;height:50px;transform:rotate(-90deg)}
+.route .name{font-size:14px;font-weight:700;line-height:1.2;display:block}
+.route .pct{font-size:13px;color:var(--soft)}
+.route button[aria-current=step] .dot{box-shadow:0 0 0 4px var(--bg),0 0 0 7px var(--ink)}
+.route button:focus-visible{outline:3px solid var(--mac);outline-offset:2px}
+.main{display:grid;grid-template-columns:270px minmax(0,1fr);gap:32px;padding-block:20px 40px;align-items:start}
+nav.side{position:sticky;top:12px;display:grid;gap:4px}
+nav.side button{display:flex;gap:10px;align-items:center;text-align:left;border:1px solid transparent;background:none;color:var(--ink);font:inherit;padding:8px 10px;border-radius:10px;cursor:pointer;min-height:44px}
+nav.side button[aria-current=step]{background:var(--panel);border-color:var(--line);font-weight:700}
+nav.side i{flex:none;width:12px;height:12px;border-radius:50%}
+nav.side small{margin-left:auto;color:var(--soft);font-size:13px;white-space:nowrap}
+.tools{display:grid;gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.tools .btn{border:1.5px solid var(--line);justify-content:center;font-weight:600;color:var(--soft)}
+input[type=search]{font:inherit;font-size:16px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:100%}
+.btn{border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
+.btn.main2{background:var(--ink);color:var(--bg)}
+.phead{border-left:8px solid;padding:4px 0 4px 16px;margin-bottom:18px}
+.phead .where{font-size:14px;color:var(--soft);font-weight:600}
+.step{border:1px solid var(--line);border-radius:14px;margin-bottom:14px;background:var(--bg);overflow:hidden}
+.step.done{opacity:.72}
+.step summary{list-style:none;display:flex;gap:12px;align-items:center;padding:14px 16px;cursor:pointer;min-height:56px}
+.step summary::-webkit-details-marker{display:none}
+.step summary .n{flex:none;width:32px;height:32px;border-radius:50%;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:15px}
+.step summary .tick{margin-left:auto;flex:none;display:flex;align-items:center;gap:6px;font-size:14px;color:var(--soft)}
+.step summary .tick input{width:22px;height:22px;accent-color:var(--srv)}
+.step .body{padding:0 18px 16px 60px}
+.why{color:var(--soft)}
+.do{margin:10px 0}
+.lbl{font-weight:700;font-size:14px;margin:12px 0 4px;display:flex;gap:6px;align-items:center}
+.lbl::before{content:"";width:8px;height:8px;border-radius:2px;background:currentColor}
+.lbl.ok{color:var(--srv)}.lbl.bad{color:var(--bad)}.lbl.run{color:var(--mac)}
+.cmd{position:relative;background:var(--code);color:var(--codeink);border-radius:10px;margin:6px 0}
+.cmd pre{margin:0;padding:12px 76px 12px 14px;overflow-x:auto;font:14px/1.55 "JetBrains Mono",ui-monospace,Menlo,monospace}
+.cmd .where{position:absolute;left:14px;top:-9px;background:var(--bg);color:var(--soft);font-size:12px;font-weight:700;padding:0 6px;border-radius:4px;border:1px solid var(--line)}
+.cmd .where+pre{padding-top:16px}
+.cmd button{position:absolute;right:8px;top:8px;border:1px solid #3a4250;background:#161b22;color:#e6edf3;border-radius:6px;padding:4px 10px;font:600 13px "Schibsted Grotesk",sans-serif;cursor:pointer;min-height:32px}
+.cmd .c{color:#8b949e}
+ul.list{margin:4px 0 8px;padding-left:20px}
+ul.list li{margin-bottom:3px}
+.note{background:var(--panel);border-radius:10px;padding:10px 14px;margin:8px 0;font-size:15px}
+.fix{border:1px solid color-mix(in srgb,var(--bad) 40%,transparent);background:color-mix(in srgb,var(--bad) 7%,var(--bg));border-radius:10px;padding:10px 14px;font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--soft);font-weight:700}
+.scroll{overflow-x:auto}
+.pager{display:flex;justify-content:space-between;gap:10px;margin-top:18px;flex-wrap:wrap}
+.hidden{display:none!important}
+.map{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.map div{border-radius:12px;padding:12px 14px;color:#fff}
+.map b{display:block;font-size:17px}
+.map span{font-size:14px;opacity:.95}
+footer{border-top:1px solid var(--line);color:var(--soft);font-size:14px;padding-block:22px}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}nav.side{position:static;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.step .body{padding-left:18px}}
+@media(max-width:600px){.map{grid-template-columns:minmax(0,1fr)}th,td{padding:6px 4px;font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 0}.stack td::before{content:attr(data-l);display:block;font-size:13px;color:var(--soft);font-weight:700}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>BookKaro deploy handbook</h1>
+  <p class="lead">From an empty Mac to <b>https://bookkaro-talha.duckdns.org</b>, one baby step at a time. Each step says why, what to type, how to check it worked, and what to do if it didn't. Tick steps as you go; your progress is kept in this browser.</p>
+  <div class="facts"><span>⏱ About 2–3 hours the first time</span><span>💷 £0: every account and tool is free</span><span>💻 You need a Mac with Terminal and ~10 GB free disk</span></div>
+  <div class="route" aria-label="The route: nine stops"><ol id="route"></ol></div>
+</div></header>
+
+<div class="wrap main">
+  <nav class="side" id="side" aria-label="Phases"></nav>
+  <main id="phase" aria-live="polite"></main>
+</div>
+
+<footer><div class="wrap">BookKaro learning project. The domain, IP address and names here are this project's own: replace them with yours if you fork it. Companion page: <code>docs/how-bookkaro-goes-live.html</code> (the journey of one change, animated). Full guide: <code>docs/PRODUCTION_DEPLOY.md</code>.</div></footer>
+
+<script>
+{
+const C = {mac:'var(--mac)', gh:'var(--gh)', srv:'var(--srv)', all:'var(--ink)'};
+const DOMAIN = 'bookkaro-talha.duckdns.org', IP = '141.147.83.244', REPO = 'https://github.com/talhapatel/bookkaro-platform';
+// step: [title, why, commands [where, text], check, fix, extra html]
+const P = [
+{id:'start', name:'Before you start', where:'Read first', z:'all', intro:'What you are building, and the four free accounts you will need.', steps:[
+ ['Understand the big picture','You will run the app on your Mac, keep the code on GitHub, and run the live copy on a free Oracle server that anyone can open with a web address. GitHub\'s robots test and pack your code; a tool on the server (Argo CD) installs whatever GitHub says. You never copy files to the server by hand.',[],'You can say in one sentence: "I push to GitHub, robots test it, the server installs it."','',`<div class="map"><div style="background:var(--mac)"><b>Your Mac</b><span>write code, test it with ./run.sh</span></div><div style="background:var(--gh)"><b>GitHub</b><span>stores code, runs tests, builds images</span></div><div style="background:var(--srv)"><b>Oracle server</b><span>runs the live site for everyone</span></div></div>`],
+ ['Create the free accounts','Four websites, all free, none needs a paid plan.',[],'You can log in to all four.','Oracle asks for a card only to check you are a real person; Always Free resources cost nothing.',`<ul class="list"><li><b>GitHub</b> (github.com) — keeps your code and runs the robots.</li><li><b>Oracle Cloud</b> (oracle.com/cloud/free) — the free server. Pick your <b>home region</b> carefully: it can't be changed later.</li><li><b>Groq</b> (console.groq.com) — free AI for the assistant. Create an API key; it starts with <code>gsk_</code>.</li><li><b>DuckDNS</b> (duckdns.org) — the free web address. Sign in with GitHub or Google.</li></ul>`],
+ ['Learn three Terminal basics','All commands in this handbook are typed into Terminal (Mac: press ⌘ Space, type Terminal, Enter). Grey lines starting with # are explanations, not commands.',[['Mac','pwd          # where am I?\nls           # what is in this folder?\ncd folder    # go into a folder (cd .. goes back up)']],'You can move into a folder and list it.','Stuck in a program? Press Ctrl+C. In the nano editor: Ctrl+O, Enter saves; Ctrl+X exits.']
+]},
+{id:'mac', name:'Run it on your Mac', where:'Your Mac', z:'mac', intro:'Get the whole app running on your own computer first. If it works here, it will work on the server.', steps:[
+ ['Install Homebrew and Git','Homebrew installs developer tools on a Mac. Git saves and shares versions of code.',[['Mac','/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"\nbrew install git\ngit --version']],'<code>git --version</code> prints a version number.','"command not found: brew": close Terminal, open it again, or run the two "Next steps" lines Homebrew printed.'],
+ ['Install Docker Desktop and give it memory','Docker runs each part of the app in its own box (container). BookKaro starts about 13 of them.',[['Mac','brew install --cask docker\nopen -a Docker']],'The whale icon in the menu bar stops moving. Then Docker Desktop → Settings → Resources: Memory at least <b>8 GB</b> → Apply.','"Docker is not running": open Docker Desktop and wait about a minute.'],
+ ['Get the code','Download your own copy of the project. If you are not Talha, first press Fork on the GitHub page and use your own address below.',[['Mac','mkdir -p ~/Documents/GitHub && cd ~/Documents/GitHub\ngit clone '+REPO+'.git\ncd bookkaro-platform\nls']],'You see folders like backend, frontend, k8s, docs.',''],
+ ['Add your Groq key','The AI assistant uses Groq\'s free cloud AI. Secrets go in a file called <code>.env</code>, which Git never uploads.',[['Mac','cp .env.example .env\nopen -e .env      # opens it in TextEdit\n# add a line:  GROQ_API_KEY=gsk_your_key_here   then save']],'<code>grep GROQ .env</code> shows your line (don\'t share it).','No key yet? Skip this: the app runs, the assistant just uses simple rules.'],
+ ['Start everything','One command checks your ports, builds 6 services, starts them and waits until they answer. The first time takes 10–25 minutes (downloads); then 1–2 minutes.',[['Mac','./run.sh\n# optional: AI on your own computer instead of Groq\n./run.sh --ollama']],'It ends with ✔ BookKaro is up and a list of links.','"port is already allocated": <code>./run.sh --clean</code>. A service stopped: <code>./run.sh logs booking-service</code>.'],
+ ['Play with the app','Check it really works before going further.',[],'You can book a seat with the test card.','',`<ul class="list"><li>App: <b>http://localhost:3000</b> — log in <code>demo@bookkaro.dev</code> / <code>Demo@1234</code> (admin: <code>admin@bookkaro.dev</code> / <code>Admin@1234</code>)</li><li>Test card <code>4111 1111 1111 1111</code> succeeds, <code>4000 0000 0000 0002</code> is declined</li><li>Grafana <b>http://localhost:3001</b> · Kafka UI <b>http://localhost:8090</b></li></ul>`],
+ ['Stop, restart, clean up','You will use these every day.',[['Mac','./run.sh stop      # stop, keep data\n./run.sh           # start again\n./run.sh logs      # watch what the services say (Ctrl+C to leave)\n./run.sh reset     # delete everything, fresh demo data next start']],'','']
+]},
+{id:'github', name:'Put it on GitHub', where:'GitHub', z:'gh', intro:'Every change goes through GitHub. Its robots (GitHub Actions) test the code and pack it into images for the server.', steps:[
+ ['Tell Git who you are','Every save (commit) is signed with a name and email.',[['Mac','git config --global user.name "Your Name"\ngit config --global user.email "you@example.com"']],'<code>git config --global --list</code> shows both.',''],
+ ['Make a change and save it','A commit is a checkpoint with a message. Nothing leaves your Mac yet.',[['Mac','git status                 # what changed?\ngit add -A                 # pick all changes\ngit commit -m "Explain what you changed"']],'<code>git log --oneline -3</code> shows your commit on top.','Never commit <code>.env</code>. It is in <code>.gitignore</code>, so <code>git add -A</code> skips it.'],
+ ['Push to GitHub','Upload your commits. This wakes up the robots.',[['Mac','git push']],'GitHub → your repo → <b>Actions</b> tab shows a new run (yellow dot = running).','"rejected … fetch first": the robot pushed a commit. Run <code>git pull --rebase</code>, then <code>git push</code>. Asked for a password? GitHub wants a token or the GitHub Desktop app, not your password.'],
+ ['Wait for the robots (green)','About 20–30 minutes. They test each service, the website, the server files and the whole system together, then build 8 images for Intel and ARM chips.',[],'Every job has a green tick, and the last one, <b>GitOps</b>, adds a commit called <code>deploy: oracle -&gt; abc1234</code>.','Red cross? Click it, open the red step, read the last lines. Fix, commit, push again. The live site is never touched by a failed run.',`<div class="scroll"><table class="stack"><thead><tr><th>Job</th><th>What it checks</th></tr></thead><tbody><tr><td data-l="Job">Backend ×6</td><td data-l="Checks">each service's tests with a real database</td></tr><tr><td data-l="Job">Frontend</td><td data-l="Checks">lint, unit tests, production build</td></tr><tr><td data-l="Job">Kubernetes</td><td data-l="Checks">server setup files have no mistakes</td></tr><tr><td data-l="Job">End-to-end</td><td data-l="Checks">starts everything, books, pays, cancels, refunds</td></tr><tr><td data-l="Job">Docker image ×8</td><td data-l="Checks">builds, scans for security holes, uploads</td></tr><tr><td data-l="Job">GitOps</td><td data-l="Checks">writes the new version into k8s/overlays/oracle</td></tr></tbody></table></div>`],
+ ['Make the 8 images public (once)','The server downloads the images without a password, so they must be public. Only needed after the very first green run.',[],'Each package page says <b>Public</b>.','',`<p>GitHub → your profile picture → <b>Your profile</b> → <b>Packages</b>. For each <code>bookkaro-…</code> (identity, catalog, booking, payment, notification, assistant services, frontend, gateway): <b>Package settings</b> → Danger Zone → <b>Change visibility</b> → Public → type the name to confirm.</p>`],
+ ['Get the robot\'s commit','GitHub now has one commit more than your Mac. Pull it, or your next push will be rejected.',[['Mac','git pull']],'<code>git log --oneline -2</code> shows <code>deploy: oracle -&gt; …</code>.','']
+]},
+{id:'server', name:'Get a free server', where:'Oracle Cloud', z:'srv', intro:'An always-on Linux computer in Oracle\'s data centre, free forever on the Always Free plan.', steps:[
+ ['Create the server (instance)','Oracle Cloud console → ☰ menu → Compute → Instances → <b>Create instance</b>.',[],'The instance shows <b>Running</b> and a <b>Public IP address</b> (ours: '+IP+'). Write it down.','"Out of capacity" for Ampere: try again later or another availability domain. Any error about estimates or cost: make sure every choice is labelled <b>Always Free</b>.',`<ul class="list"><li>Name: <code>bookkaro</code></li><li>Image: <b>Oracle Linux 9</b> (the user name will be <code>opc</code>)</li><li>Shape: <b>Ampere · VM.Standard.A1.Flex</b>, the most OCPUs and memory the Always Free label allows</li><li>Networking: keep the defaults, <b>Assign a public IPv4 address</b> = yes</li><li>SSH keys: <b>Generate a key pair for me</b> → <b>Save private key</b> (a file like <code>ssh-key-2026-12-07.key</code>). Without it you can never log in.</li></ul>`],
+ ['Open the web doors (ports 80 and 443)','Oracle blocks everything except SSH by default. Websites need 80 (http) and 443 (https).',[],'The Security List shows a rule for 80,443 from 0.0.0.0/0.','Site never loads but the server works? This rule is missing or on another subnet.',`<p>Instance page → click the <b>Subnet</b> link → <b>Security Lists</b> → <b>Default Security List</b> → <b>Add Ingress Rules</b>: Source CIDR <code>0.0.0.0/0</code>, IP Protocol TCP, Destination Port Range <code>80,443</code> → Add.</p>`],
+ ['Store the key safely','SSH refuses a key that others could read. Keep it in your hidden .ssh folder.',[['Mac','mkdir -p ~/.ssh\nmv ~/Downloads/ssh-key-*.key ~/.ssh/oracle.key\nchmod 600 ~/.ssh/oracle.key']],'<code>ls -l ~/.ssh/oracle.key</code> shows <code>-rw-------</code>.','Lost the key? You can add a new one through Oracle\'s Cloud Shell; ask for help rather than recreating the server.'],
+ ['Make a shortcut and log in','After this, <code>ssh bookkaro</code> is all you type.',[['Mac','cat >> ~/.ssh/config <<\'EOF\'\nHost bookkaro\n  HostName '+IP+'\n  User opc\n  IdentityFile ~/.ssh/oracle.key\nEOF\n\nssh bookkaro'],['Server','exit    # leave the server, back to your Mac']],'The prompt changes to <code>[opc@bookkaro ~]$</code>. You are on the server.','"Permission denied (publickey)": wrong key or wrong user. Oracle Linux uses <code>opc</code>; check the IdentityFile path.']
+]},
+{id:'domain', name:'Free web address', where:'DuckDNS', z:'srv', intro:'A name people can remember instead of an IP address, with a real https padlock later.', steps:[
+ ['Create the name','DuckDNS gives free names ending in .duckdns.org.',[],'The DuckDNS page lists <b>bookkaro-talha</b> with your IP next to it.','"Domain taken": choose another name, then also change it in <code>k8s/components/https-domain/kustomization.yaml</code> (3 places).',`<p>duckdns.org → sign in → type <code>bookkaro-talha</code> → <b>add domain</b>. In <b>current ip</b> type <code>${IP}</code> → <b>update ip</b>.</p>`],
+ ['Check the name points to the server','The internet\'s phone book (DNS) can take a few minutes to learn the new name.',[['Mac','dig +short '+DOMAIN+'\n# or: nslookup '+DOMAIN]],'It prints <code>'+IP+'</code>.','Nothing printed? Wait 5 minutes and try again.'],
+ ['How the padlock works (no action)','The repo already asks for HTTPS on this name. When the server is installed, a tool called cert-manager proves to Let\'s Encrypt (a free certificate company) that you own the name, gets a certificate and renews it every ~60 days. http:// visitors are sent to https:// automatically.',[],'','',`<p class="note">Files: <code>k8s/components/https-domain/</code>, <code>gitops/apps/cert-manager.yaml</code>, <code>gitops/cert-manager-config/cluster-issuer.yaml</code>.</p>`]
+]},
+{id:'install', name:'Install on the server', where:'Oracle server', z:'srv', intro:'One script installs Kubernetes, Argo CD, the password safe and the app. Run it once.', steps:[
+ ['Log in and get the code','The server needs its own copy of the repo for the setup script.',[['Mac','ssh bookkaro'],['Server','sudo dnf install -y git\ngit clone '+REPO+'.git    # already there? run: cd ~/bookkaro-platform && git pull\ncd ~/bookkaro-platform']],'<code>ls deploy/k3s</code> shows bootstrap.sh.',''],
+ ['Give it the Groq key','The setup copies this key into OpenBao (the password safe) once. Use a key you have never shared anywhere.',[['Server','nano .env\n# write:  GROQ_API_KEY=gsk_your_new_key\n# save: Ctrl+O, Enter   exit: Ctrl+X']],'<code>grep -c GROQ .env</code> prints 1.','Skip it and the script asks you for the key instead.'],
+ ['Run the setup script','About 15 minutes. It stops any old version, opens the firewall for Kubernetes, installs k3s (Kubernetes), Helm and Argo CD, then hands over to Git: Argo CD installs OpenBao, External Secrets, cert-manager and BookKaro. It also creates OpenBao\'s keys and random passwords.',[['Server','bash deploy/k3s/bootstrap.sh']],'It ends with a green line and prints https://'+DOMAIN+'/.','It stopped with an error? Run the same command again (it skips finished steps). Still failing: copy the last 20 lines and ask.'],
+ ['Back up the safe\'s key (important!)','<code>~/.bookkaro/openbao-init.json</code> holds the master key to every password. If the server is lost without it, the passwords are gone too.',[['Mac','scp bookkaro:~/.bookkaro/openbao-init.json ~/Documents/bookkaro-openbao-init.json\nchmod 600 ~/Documents/bookkaro-openbao-init.json']],'The file is on your Mac. Never commit or share it.',''],
+ ['Tell the app its public address','Payment pages need the real address to send people back to.',[['Server','bash deploy/k3s/bao.sh kv patch secret/bookkaro/app PUBLIC_URL=https://'+DOMAIN+'\nkubectl -n bookkaro annotate externalsecret bookkaro-secrets force-sync=$(date +%s) --overwrite\nkubectl -n bookkaro rollout restart deploy/payment-service']],'',''],
+ ['Check everything is healthy','Argo CD shows each app; Kubernetes shows each pod (running copy).',[['Server','kubectl get applications -n argocd        # all: Synced  Healthy\nkubectl -n bookkaro get pods               # all: Running, READY 1/1\nkubectl -n bookkaro get certificate        # bookkaro-tls  READY True\nfree -h                                    # memory left']],'Everything Synced/Healthy/Running and the certificate READY True.','Pods stay "Pending" or "ImagePullBackOff": see Fix problems. Certificate not ready after 5 min: <code>kubectl -n bookkaro describe challenge</code>.'],
+ ['Open your live site','🎉 This is the moment.',[['Server','bash deploy/k3s/bao.sh kv get -field=DEMO_ADMIN_PASSWORD secret/bookkaro/app    # admin password']],'https://'+DOMAIN+' opens with a padlock. The footer says <b>Live version abc1234 · deployed … ago</b>.','The admin login is hidden on the public site on purpose; use the password above with admin@bookkaro.dev.']
+]},
+{id:'daily', name:'Ship a change', where:'Every day', z:'all', intro:'After setup this is all you do. No server login needed.', steps:[
+ ['Change and test on your Mac','Always try it locally first.',[['Mac','./run.sh\n# change code, check http://localhost:3000']],'It works locally.',''],
+ ['Commit and push','',[['Mac','git pull                     # get the robot\'s latest commit first\ngit add -A\ngit commit -m "What I changed"\ngit push']],'GitHub → Actions shows the run.',''],
+ ['Wait for green, then for Argo CD','CI takes ~25 minutes. Its last job writes the new version into Git; Argo CD on the server notices within 2 minutes and swaps the pods one by one (no downtime).',[],'All jobs green and a new <code>deploy: oracle -&gt; …</code> commit.',''],
+ ['Prove your change is live','The footer of the site shows the commit that is running and when it was deployed. Compare it with the commit you pushed (not the robot\'s).',[['Mac','git log --oneline -5     # your commit id, e.g. bcb562b']],'Footer: <b>Live version bcb562b · deployed 2 minutes ago</b>. Same id = your change is live.','Old id still there 10 minutes after green? See "Argo CD shows OutOfSync" in Fix problems.']
+]},
+{id:'care', name:'Look after it', where:'Maintenance', z:'all', intro:'Watching, undoing, changing passwords and keeping backups.', steps:[
+ ['Undo a bad release (rollback)','Git is the truth. Put the old version back in Git and the server follows.',[['Mac','git pull\ngit log --oneline            # find the bad "deploy: oracle -> …" commit\ngit revert <that-commit-id>\ngit push']],'Within ~2 minutes the footer shows the previous commit id.','No rebuild needed: the old images are still in the warehouse.'],
+ ['Read logs and see what is running','',[['Server','kubectl -n bookkaro get pods\nkubectl -n bookkaro logs deploy/booking-service --tail=100\nkubectl -n bookkaro logs deploy/booking-service -f      # live, Ctrl+C to stop\nkubectl -n bookkaro describe pod <pod-name>             # why is it unhappy? (Events at the bottom)\nkubectl top pods -A                                     # memory per pod']],'',''],
+ ['Open the dashboards safely','Argo CD, OpenBao and Grafana are never on the internet. You reach them through your SSH connection.',[['Mac','ssh -L 8080:localhost:8080 -L 8200:localhost:8200 -L 3001:localhost:3001 bookkaro'],['Server','bash deploy/k3s/dashboards.sh']],'On your Mac: Argo CD http://localhost:8080 (user admin, password printed), OpenBao http://localhost:8200, Grafana http://localhost:3001.',''],
+ ['Change a password or API key','Secrets never go through Git. Change them in OpenBao, then restart what uses them.',[['Server','bash deploy/k3s/bao.sh kv get secret/bookkaro/assistant\nbash deploy/k3s/bao.sh kv patch secret/bookkaro/assistant OPENAI_API_KEY=gsk_new_key\nkubectl -n bookkaro annotate externalsecret assistant-settings force-sync=$(date +%s) --overwrite\nkubectl -n bookkaro rollout restart deploy/assistant-service']],'The assistant answers again.','Don\'t change DB_PASSWORD this way: the database keeps its original password.'],
+ ['Back up the database to your Mac','A nightly backup runs on the server; also keep a copy off the server.',[['Mac','ssh bookkaro "kubectl -n bookkaro exec postgres-0 -- pg_dumpall -U bookkaro" | gzip > ~/Documents/bookkaro-$(date +%F).sql.gz'],['Server','kubectl -n bookkaro get cronjob,jobs                                   # the nightly backups\nkubectl -n bookkaro create job --from=cronjob/postgres-backup backup-now # one now']],'A .sql.gz file appears in Documents.',''],
+ ['Restart or start over','',[['Server','kubectl -n bookkaro rollout restart deploy          # restart all services\nsudo systemctl restart k3s                          # restart Kubernetes\n/usr/local/bin/k3s-uninstall.sh                     # remove EVERYTHING (data too), then run bootstrap.sh again']],'','Before uninstalling: back up the database and openbao-init.json.']
+]},
+{id:'fix', name:'Fix problems', where:'Troubleshooting', z:'all', intro:'The errors people really hit with this project, and the fix for each.', table:[
+ ['ssh: Permission denied (publickey)','Wrong key or user','Use <code>ssh bookkaro</code> (step "Make a shortcut"); key needs <code>chmod 600</code>; user is <code>opc</code> on Oracle Linux.'],
+ ['bootstrap.sh: error: no matching resources found','Kubernetes was still starting','Run <code>bash deploy/k3s/bootstrap.sh</code> again (fixed in the current script).'],
+ ['CI: Unable to resolve action … trivy-action','An action version was deleted','Use a version that exists (we use <code>v0.36.0</code>) in <code>.github/workflows/ci.yml</code>.'],
+ ['CI end-to-end: IndexError / empty movies','Tests started before demo data was ready','Fixed: <code>scripts/smoke-test.sh</code> waits up to 3 minutes.'],
+ ['Pod: ImagePullBackOff','Server can\'t download the image','Make the 8 packages Public on GitHub; check the image tag exists.'],
+ ['Pod: CrashLoopBackOff / OOMKilled','App fails to start / out of memory','<code>kubectl -n bookkaro logs deploy/&lt;name&gt; --previous</code>; <code>free -h</code>.'],
+ ['Pod: CreateContainerConfigError','A Secret is missing','OpenBao sealed or not set up: <code>bash deploy/k3s/openbao-init.sh</code>.'],
+ ['Argo CD shows OutOfSync / Degraded','It can\'t apply something','Open the Argo CD dashboard; the red resource says why.'],
+ ['Certificate not READY','Let\'s Encrypt can\'t reach you','DuckDNS IP correct? Port 80 open in the Security List? <code>kubectl -n bookkaro describe challenge</code>.'],
+ ['Site loads on http but not https','Certificate still being issued','Wait 2–3 minutes after the first start.'],
+ ['git push: rejected (fetch first)','The robot pushed a commit','<code>git pull --rebase</code> then <code>git push</code>.'],
+ ['./run.sh: port is already allocated','Something else uses the port','<code>./run.sh --clean</code>, or set <code>UI_PORT=3005</code>.'],
+ ['Assistant says "basic mode"','No AI key','Mac: <code>GROQ_API_KEY</code> in <code>.env</code>. Server: OpenBao (Look after it → Change a key).']
+]}
+];
+
+let store = {};
+try { store = JSON.parse(localStorage.getItem('bk-handbook') || '{}'); } catch { store = {}; }
+const save = () => { try { localStorage.setItem('bk-handbook', JSON.stringify(store)); } catch { /* private mode */ } };
+let cur = 0;
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const count = p => p.steps ? p.steps.length : 0;
+const doneIn = (p) => p.steps ? p.steps.filter((s,i)=>store[p.id+'-'+i]).length : 0;
+const pct = p => count(p) ? Math.round(doneIn(p)/count(p)*100) : 0;
+
+function cmdBlock([where, text]){
+  const lines = esc(text).split('\n').map(l => l.replace(/(\s|^)(#.*)$/, '$1<span class="c">$2</span>')).join('\n');
+  return `<div class="cmd"><span class="where">${where === 'Mac' ? '💻 on your Mac' : '🖥 on the server'}</span><pre>${lines}</pre><button type="button" data-copy="${encodeURIComponent(text)}">Copy</button></div>`;
+}
+function route(){
+  document.getElementById('route').innerHTML = P.map((p,i) => {
+    const c = C[p.z], k = pct(p), r = 19, L = 2*Math.PI*r;
+    return `<li><button type="button" data-p="${i}" ${i===cur?'aria-current="step"':''}><span class="dot" style="border-color:${c}">${i+1}${count(p)?`<svg viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="${r}" fill="none" stroke="var(--srv)" stroke-width="4" stroke-dasharray="${L*k/100} ${L}"/></svg>`:''}</span><span class="name">${p.name}</span><span class="pct">${count(p)?k+'% done':'reference'}</span></button></li>`;
+  }).join('');
+  document.getElementById('side').innerHTML = P.map((p,i)=>`<button type="button" data-p="${i}" ${i===cur?'aria-current="step"':''}><i style="background:${C[p.z]}"></i>${i+1}. ${p.name}<small>${count(p)?doneIn(p)+'/'+count(p):''}</small></button>`).join('') +
+   `<div class="tools"><input type="search" id="find" placeholder="Find a command or error…" aria-label="Search all steps"><button class="btn" type="button" id="resetp">Clear my ticks</button></div>`;
+  document.getElementById('find').oninput = e => search(e.target.value);
+  document.getElementById('resetp').onclick = () => { store = {}; save(); render(); };
+}
+function stepHtml(p, s, i){
+  const [t, why, cmds, check, fix, extra] = s, key = p.id+'-'+i, done = !!store[key];
+  return `<details class="step${done?' done':''}" ${done?'':'open'} data-key="${key}">
+    <summary><span class="n" style="background:${C[p.z]}">${i+1}</span><h3>${t}</h3><label class="tick" onclick="event.stopPropagation()"><input type="checkbox" data-tick="${key}" ${done?'checked':''}> done</label></summary>
+    <div class="body">${why?`<p class="why">${why}</p>`:''}${extra||''}
+      ${cmds.length?`<div class="lbl run">Type this</div>${cmds.map(cmdBlock).join('')}`:''}
+      ${check?`<div class="lbl ok">It worked if…</div><p>${check}</p>`:''}
+      ${fix?`<div class="lbl bad">If it didn\'t</div><div class="fix">${fix}</div>`:''}
+    </div></details>`;
+}
+function render(){
+  route();
+  const p = P[cur], c = C[p.z];
+  let body = `<div class="phead" style="border-color:${c}"><div class="where">Phase ${cur+1} of ${P.length} · ${p.where}</div><h2>${p.name}</h2><p class="lead" style="margin:0">${p.intro}</p></div>`;
+  if (p.steps) body += p.steps.map((s,i)=>stepHtml(p,s,i)).join('');
+  if (p.table) body += `<div class="scroll"><table class="stack"><thead><tr><th>You see</th><th>Why</th><th>Fix</th></tr></thead><tbody>${p.table.map(r=>`<tr><td data-l="You see"><code>${esc(r[0])}</code></td><td data-l="Why">${r[1]}</td><td data-l="Fix">${r[2]}</td></tr>`).join('')}</tbody></table></div>`;
+  body += `<div class="pager">${cur>0?`<button class="btn" type="button" data-go="${cur-1}">← ${P[cur-1].name}</button>`:'<span></span>'}${cur<P.length-1?`<button class="btn main2" type="button" data-go="${cur+1}">Next: ${P[cur+1].name} →</button>`:''}</div>`;
+  document.getElementById('phase').innerHTML = body;
+}
+function search(q){
+  q = q.trim().toLowerCase();
+  if (!q){ render(); return; }
+  const hits = [];
+  P.forEach((p,pi) => {
+    (p.steps||[]).forEach((s,i) => { if ((s[0]+' '+s[1]+' '+s[2].map(c=>c[1]).join(' ')+' '+s[3]+' '+s[4]).toLowerCase().includes(q)) hits.push(`<div style="margin-bottom:6px"><b>${pi+1}. ${p.name}</b></div>`+stepHtml(p,s,i)); });
+    (p.table||[]).forEach(r => { if (r.join(' ').toLowerCase().includes(q)) hits.push(`<div class="fix" style="margin-bottom:10px"><b>${esc(r[0])}</b><br>${r[1]} → ${r[2]}</div>`); });
+  });
+  document.getElementById('phase').innerHTML = `<div class="phead" style="border-color:var(--ink)"><div class="where">Search</div><h2>${hits.length} result${hits.length===1?'':'s'} for “${esc(q)}”</h2></div>` + (hits.join('') || '<p>Nothing found. Try "ssh", "push", "logs" or "certificate".</p>');
+}
+document.addEventListener('click', e => {
+  const go = e.target.closest('[data-p],[data-go]');
+  if (go){ cur = +(go.dataset.p ?? go.dataset.go); render(); document.getElementById('phase').scrollIntoView({block:'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}); return; }
+  const cp = e.target.closest('[data-copy]');
+  if (cp){ const text = decodeURIComponent(cp.dataset.copy);
+    const doneMsg = () => { cp.textContent = 'Copied ✓'; setTimeout(()=>cp.textContent='Copy',1500); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(doneMsg, () => { cp.textContent = 'Select & copy'; });
+    else cp.textContent = 'Select & copy'; }
+});
+document.addEventListener('change', e => {
+  const k = e.target.dataset && e.target.dataset.tick; if (!k) return;
+  if (e.target.checked) store[k] = 1; else delete store[k]; save();
+  const d = e.target.closest('details'); d.classList.toggle('done', e.target.checked); if (e.target.checked) d.open = false;
+  route();
+});
+render();
+}
+</script>
+</body>
+</html>
