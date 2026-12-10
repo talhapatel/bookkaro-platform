@@ -165,7 +165,7 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
       - name: Scan for critical vulnerabilities
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0   # immutable release; older tags were rewritten in the March 2026 Trivy attack
         with:
           image-ref: bookkaro-${{ matrix.name }}:ci
           severity: CRITICAL,HIGH
