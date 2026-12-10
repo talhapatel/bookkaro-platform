@@ -1,4 +1,4 @@
-# The application: 6 microservices, gateway, frontend, Postgres, Kafka, Redis, observability.
+# The application: 6 microservices, gateway, frontend, Postgres, Kafka, Redis (monitoring: Grafana Cloud, outside).
 # Source = k8s/overlays/oracle. CI changes the image tags there; Argo CD notices the commit and rolls it out.
 apiVersion: argoproj.io/v1alpha1
 kind: Application

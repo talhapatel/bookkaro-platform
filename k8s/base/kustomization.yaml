@@ -17,7 +17,6 @@ resources:
   - data/postgres.yaml
   - data/redis.yaml
   - data/kafka.yaml
-  - observability/lgtm.yaml
   - services/identity-service.yaml
   - services/catalog-service.yaml
   - services/booking-service.yaml

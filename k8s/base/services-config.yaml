@@ -19,10 +19,12 @@ data:
   BOOKING_SERVICE_URL: http://booking-service:8083
   PAYMENT_SERVICE_URL: http://payment-service:8084
   PUBLIC_URL: http://localhost:3000                      # replaced by OpenBao's PUBLIC_URL on the server (Stripe returns here)
-  MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://observability:4318/v1/traces
-  OTEL_EXPORT: "true"
-  OTEL_METRICS_ENDPOINT: http://observability:4318/v1/metrics
-  TRACING_SAMPLING: "1.0"
+  # MONITORING LIVES OUTSIDE THE SERVER (Grafana Cloud, free): a dashboard on the same machine dies with it, and
+  # Grafana's all-in-one pod used ~1 GB of a 12 GB server. Until deploy/k3s/grafana-cloud.sh has put the address
+  # and key into OpenBao (bookkaro-secrets comes after this ConfigMap in envFrom, so it wins), export nothing.
+  # Trace ids are still created and printed in every log line.
+  OTEL_EXPORT: "false"
+  TRACING_SAMPLING: "0.0"
 ---
 # Settings only the assistant-service needs. On the server the real AI settings come from OpenBao
 # (overlays/oracle/secrets.yaml, "assistant-settings"), which override these.

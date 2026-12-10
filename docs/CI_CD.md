@@ -8,20 +8,22 @@
 
 ```
 push / pull request
- ├─ backend (6 jobs in parallel, one per service)   mvn -pl services/<svc> -am verify
+ changes                                             scripts/ci-changes.sh: WHICH of the 8 images did this commit touch?
+ │                                                   (everything below runs only for those)
+ ├─ backend (one job per CHANGED service)           mvn -pl services/<svc> -am verify
  │     unit + ArchUnit + Testcontainers integration tests (real Postgres in Docker)
- ├─ frontend                                         npm ci · lint · test · build
+ ├─ frontend (only if frontend/ changed)            npm ci · lint · test · build
  ├─ k8s                                              kustomize build k8s/overlays/oracle | kubeconform; gitops/ checked
  └─ e2e  (after backend + frontend)                  docker compose up (ALL services) + scripts/smoke-test.sh
         │
         ▼ all green
- images (8 jobs: 6 services + frontend + gateway)    docker build · Trivy vulnerability scan
+ images (one job per CHANGED image)                 docker build (+ CDS training run) · Trivy vulnerability scan
         │ only on main
         ▼
  publish to GitHub Container Registry                amd64 + arm64: ghcr.io/<owner>/bookkaro-<name>:<short sha> and :main
         │
         ▼
- gitops                                              writes <short sha> into k8s/overlays/oracle, commits "[skip ci]"
+ gitops                                              writes <short sha> for the CHANGED images only, commits "[skip ci]"
         │
         ▼  (on the server, not in CI)
  Argo CD sees the commit within 2 minutes and rolls the new images out
@@ -29,13 +31,14 @@ push / pull request
 
 | Job | Why it exists | Key details |
 |---|---|---|
-| **backend** (matrix of 6) | each service is tested on its own, in parallel - like separate teams' pipelines | `-am` also builds `common` + `contracts`; `fail-fast: false` so one red service does not hide the others; test reports uploaded on failure |
+| **changes** | a one-line frontend fix must not rebuild and **restart** six Java services | compares each image's files with the commit it was **last deployed from** (its `newTag`), so a pipeline cancelled by a newer push loses nothing. Shared backend code (`common`, `contracts`, `pom.xml`, `Dockerfile`) or `ci.yml` itself rebuilds all services; "Run workflow" by hand rebuilds everything |
+| **backend** (one per changed service) | each service is tested on its own, in parallel - like separate teams' pipelines | `-am` also builds `common` + `contracts`; `fail-fast: false` so one red service does not hide the others; test reports uploaded on failure |
 | **frontend** | broken UI never reaches main | ESLint (incl. React hooks rules), Vitest, production build |
 | **k8s** | YAML mistakes are caught before a deploy | renders the server overlay, validates each object against the Kubernetes 1.33 schema |
 | **e2e** | proves the services work **together** (gateway routes, Kafka saga, service tokens) | the same `docker compose up` students run; prints logs on failure |
-| **images** (matrix of 8) | the deployable artifact = a Docker image per component | one Dockerfile with `SERVICE` build arg for all services; layer cache in GitHub (`type=gha`); Trivy scan |
+| **images** (one per changed image) | the deployable artifact = a Docker image per component | one Dockerfile with `SERVICE` build arg for all services; a **CDS training run** saves the loaded classes so the service starts ~30-40% faster; layer cache in GitHub (`type=gha`); Trivy scan |
 | **publish** (steps in images) | CD: `main` always has fresh images | built for Intel/AMD **and** ARM (the Oracle server); `GITHUB_TOKEN` (`packages: write`) - no secret to create |
-| **gitops** | tells the server which version to run, without logging in to it | edits the 8 `newTag:` lines, commits `deploy: oracle -> <sha> [skip ci]` |
+| **gitops** | tells the server which version to run, without logging in to it | edits only the changed images' `newTag:` lines, commits `deploy: oracle -> <sha> (booking-service, frontend) [skip ci]` |
 
 Other settings worth knowing:
 - `concurrency` cancels an older run when you push again to the same branch.
@@ -128,8 +131,9 @@ server, pulls Git, sees the new tags and rolls them out. CI never logs in to the
 that commit. The 8 packages must be **public** on GitHub (profile → Packages → package → Settings → Change
 visibility) so the server can download them. Full guide: [PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md#4-gitops-with-argo-cd).
 
-The app's footer shows **Live version abc1234 · deployed … ago**: the commit you pushed and when its container
-started, so you can see your change is live.
+The app's footer shows **Live version abc1234 · deployed … ago**: the commit the **frontend** image was built from
+and when its container started. Since only changed images are redeployed, a backend-only change does not move the
+footer: check `k8s/overlays/oracle/kustomization.yaml` (each image's `newTag`) or the "deploy: oracle -> …" commit.
 
 ## 5. Protecting `main`
 

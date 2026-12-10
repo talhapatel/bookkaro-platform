@@ -85,7 +85,7 @@ Java 21 + Spring Boot, built with Maven. One folder per service, plus two shared
 |---|---|---|---|---|
 | `backend/pom.xml` | The Maven "parent" file: lists every module and the shared library versions. | Builds all services with the same versions of Spring Boot and friends. | 💻 🤖 🖥 everywhere | Each service drifts to different versions; nothing builds together. |
 | `backend/mvnw, mvnw.cmd, .mvn/wrapper/` | The Maven Wrapper: a tiny script that downloads the right Maven version. | You can build without installing Maven yourself (./mvnw test). | 💻 your Mac | You must install exactly the right Maven by hand. |
-| `backend/Dockerfile` | The recipe that packs ANY of the six services into an image (which one: --build-arg SERVICE=booking-service). | One recipe instead of six. It compiles on the build machine and produces a small image that runs as a non-root user. | 💻 🤖 🖥 everywhere | No images: nothing can run in Docker or on the server. |
+| `backend/Dockerfile` | The recipe that packs ANY of the six services into an image (which one: --build-arg SERVICE=booking-service). | One recipe instead of six. It compiles on the build machine and produces a small image that runs as a non-root user. A training run saves the loaded classes (CDS), so the service starts about a third faster. | 💻 🤖 🖥 everywhere | No images: nothing can run in Docker or on the server. |
 | `backend/.dockerignore` | Files Docker must not copy into the build (target/, .idea). | Faster builds, smaller images, no stale build output inside. | 💻 🤖 🖥 everywhere | Slow builds that may include old compiled files. |
 | `backend/common/` | Shared technical code every service uses: security (JWT), error format, outbox + Kafka, service-to-service client, rate limits, metrics. bookkaro-common.yml holds shared settings. | Write the hard plumbing once; each service focuses on its business. | 💻 🤖 🖥 everywhere | Six copies of the same security and messaging code, each slightly different. |
 | `backend/contracts/` | The language between services: event classes (BookingConfirmed…) and HTTP client interfaces. | Both sides of a conversation use the same definition, so a change breaks the build instead of production. | 💻 🤖 🖥 everywhere | Services misunderstand each other's messages at runtime. |
@@ -128,6 +128,7 @@ Small helpers.
 | File | What it is | Why we need it | Where | Without it |
 |---|---|---|---|---|
 | `infra/postgres/create-databases.sql` | Creates the six databases (identity_db, booking_db…) in the one Postgres on your Mac. | Database per service, without running six Postgres servers. | 💻 your Mac | Services can't connect: their database doesn't exist. |
+| `scripts/ci-changes.sh` | Tells CI which of the 8 images a commit touched, by comparing each image's files with the version the server runs. | A frontend fix rebuilds and restarts only the frontend, not six Java services. | 🤖 GitHub CI | Every push restarts everything: slow deploys and a CPU storm on a small server. |
 | `scripts/smoke-test.sh` | The end-to-end test: browses, books, pays, races 20 people for one seat, cancels, refunds, checks notifications and the AI. | Proves the services work TOGETHER. CI runs it on every push; you can run it too. | 🤖 GitHub CI | Each service could pass alone while the whole system is broken. |
 
 ### .github/workflows/ci.yml - the robots
@@ -151,7 +152,6 @@ Kustomize: a base written once, plus an overlay for our server.
 | `k8s/base/services/<name>-service.yaml` | For each service: a Service (its fixed name), a Deployment (run it, how much memory, health checks, rolling updates) and for booking/catalog an autoscaler. | Kubernetes knows how to run, check, scale and update each service with zero downtime. | 🖥 the server | The service doesn't run on the server. |
 | `k8s/base/data/postgres.yaml, kafka.yaml, redis.yaml` | The database, message line and cache. Postgres and Kafka are StatefulSets with their own disk. | The data stores the services need, with data that survives restarts. | 🖥 the server | Services have nowhere to store data or send events. |
 | `k8s/base/app/frontend.yaml, gateway.yaml` | The website and the front door. | What the browser actually talks to. | 🖥 the server | No website. |
-| `k8s/base/observability/lgtm.yaml` | Grafana with logs, traces and metrics in one container. | See how the live system behaves. | 🖥 the server | You are blind when something is slow. |
 | `k8s/overlays/oracle/kustomization.yaml` | Our server's version of the app: which images (from GHCR, pinned to a commit id), plus the extras below. CI rewrites the 8 newTag: lines. | The one folder Argo CD deploys. Changing a tag here = deploying that version. | 🖥 the server | Argo CD has nothing to deploy. |
 | `k8s/overlays/oracle/secrets.yaml` | Two ExternalSecrets: "make Secret bookkaro-secrets from OpenBao bookkaro/app" and the same for the AI settings. | Passwords come from the safe, never from Git. | 🖥 the server | Pods can't start: no passwords. |
 | `k8s/overlays/oracle/ingress.yaml` | The door from the internet to the gateway (Traefik). | People can open the site. | 🖥 the server | The site is unreachable from the internet. |
@@ -185,7 +185,8 @@ Shell scripts you run yourself on the server.
 | `deploy/k3s/argocd-values.yaml` | Settings for Argo CD: small memory, no extra features, a health rule for app-of-apps. | Argo CD fits on our small server. | 🖥 the server | Argo CD uses more memory than needed. |
 | `deploy/k3s/openbao-init.sh` | First-time setup of the safe: creates its keys, unlocks it, adds the access rules and random passwords. | Called by bootstrap.sh. Saves the master key to ~/.bookkaro/openbao-init.json (back it up!). | 🖥 the server | The safe stays empty and locked. |
 | `deploy/k3s/bao.sh` | Run OpenBao commands as admin without typing the token: bao.sh kv get secret/bookkaro/app. | Read or change a password safely. | 🖥 the server | You would handle the root token by hand. |
-| `deploy/k3s/dashboards.sh` | Opens Argo CD, OpenBao and Grafana on the server's localhost for your SSH tunnel. | See the admin screens without putting them on the internet. | 🖥 the server | No easy way to see the dashboards. |
+| `deploy/k3s/grafana-cloud.sh` | Connects the services to Grafana Cloud (free): asks for the token, checks it, stores it in OpenBao, restarts the services one by one. | Monitoring that lives outside the server keeps working when the server dies. | 🖥 the server | No traces or metrics on the live site. |
+| `deploy/k3s/dashboards.sh` | Opens Argo CD and OpenBao on the server's localhost for your SSH tunnel. | See the admin screens without putting them on the internet. | 🖥 the server | No easy way to see the dashboards. |
 
 ### docs/ - learning material
 

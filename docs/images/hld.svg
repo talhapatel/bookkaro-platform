@@ -91,21 +91,18 @@
 <text x="618" y="640" font-size="13" fill="#5b6270" class="lbl">events</text>
 <line x1="890" y1="610" x2="890" y2="664" stroke="#15181d" stroke-width="2" marker-end="url(#arr)"/>
 <text x="898" y="640" font-size="13" fill="#5b6270" class="lbl">cache</text>
-<rect x="40" y="796" width="178" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
-<text x="129.0" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">Argo CD</text>
-<text x="129.0" y="842" text-anchor="middle" font-size="13" fill="#5b6270">deploys from Git</text>
-<rect x="230" y="796" width="178" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
-<text x="319.0" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">OpenBao + ESO</text>
-<text x="319.0" y="842" text-anchor="middle" font-size="13" fill="#5b6270">passwords</text>
-<rect x="420" y="796" width="178" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
-<text x="509.0" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">cert-manager</text>
-<text x="509.0" y="842" text-anchor="middle" font-size="13" fill="#5b6270">https certificates</text>
-<rect x="610" y="796" width="178" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
-<text x="699.0" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">Grafana</text>
-<text x="699.0" y="842" text-anchor="middle" font-size="13" fill="#5b6270">logs · metrics · traces</text>
-<rect x="800" y="796" width="178" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
-<text x="889.0" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">Backup CronJob</text>
-<text x="889.0" y="842" text-anchor="middle" font-size="13" fill="#5b6270">nightly pg_dump</text>
+<rect x="40" y="796" width="222" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
+<text x="151.0" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">Argo CD</text>
+<text x="151.0" y="842" text-anchor="middle" font-size="13" fill="#5b6270">deploys from Git</text>
+<rect x="274" y="796" width="222" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
+<text x="385.0" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">OpenBao + ESO</text>
+<text x="385.0" y="842" text-anchor="middle" font-size="13" fill="#5b6270">passwords</text>
+<rect x="508" y="796" width="222" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
+<text x="619.0" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">cert-manager</text>
+<text x="619.0" y="842" text-anchor="middle" font-size="13" fill="#5b6270">https certificates</text>
+<rect x="742" y="796" width="222" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
+<text x="853.0" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">Backup CronJob</text>
+<text x="853.0" y="842" text-anchor="middle" font-size="13" fill="#5b6270">nightly pg_dump</text>
 <text x="40" y="788" font-size="13" font-weight="700" fill="#5b6270">Platform (keeps it running, not in the request path)</text>
 <rect x="1040" y="478" width="145" height="80" rx="10" fill="#ffffff" stroke="#868e96" stroke-width="2.5" stroke-dasharray="7 5"/>
 <text x="1112.5" y="514.0" text-anchor="middle" font-size="16" font-weight="700" fill="#15181d">Groq AI</text>
@@ -115,5 +112,12 @@
 <text x="1112.5" y="626.0" text-anchor="middle" font-size="16" font-weight="700" fill="#15181d">Razorpay</text>
 <text x="1112.5" y="647.0" text-anchor="middle" font-size="14" fill="#5b6270">/ Stripe sandbox</text>
 <path d="M690 564 L690 584 L1030 584 L1030 630 L1040 630" fill="none" stroke="#15181d" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arr)"/>
-<text x="1112" y="700" text-anchor="middle" font-size="13" fill="#5b6270">outside services</text>
+<text x="1112" y="466" text-anchor="middle" font-size="13" font-weight="700" fill="#5b6270">outside the server</text>
+<rect x="1040" y="702" width="145" height="80" rx="10" fill="#ffffff" stroke="#868e96" stroke-width="2.5" stroke-dasharray="7 5"/>
+<text x="1112.5" y="738.0" text-anchor="middle" font-size="16" font-weight="700" fill="#15181d">Grafana Cloud</text>
+<text x="1112.5" y="759.0" text-anchor="middle" font-size="14" fill="#5b6270">traces · metrics</text>
+<path d="M926 610 L1010 610 L1010 742 L1040 742" fill="none" stroke="#15181d" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arr)"/>
+<rect x="1040" y="800" width="145" height="80" rx="10" fill="#ffffff" stroke="#868e96" stroke-width="2.5" stroke-dasharray="7 5"/>
+<text x="1112.5" y="836.0" text-anchor="middle" font-size="16" font-weight="700" fill="#15181d">Uptime check</text>
+<text x="1112.5" y="857.0" text-anchor="middle" font-size="14" fill="#5b6270">GitHub, every 30 min</text>
 </svg>

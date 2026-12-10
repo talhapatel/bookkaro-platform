@@ -1,4 +1,6 @@
 # CI/CD for bookkaro-platform (explained step by step in docs/CI_CD.md)
+#   changes   -> decides WHICH of the 8 images this commit touches (scripts/ci-changes.sh); everything below
+#                works only on those, so a frontend fix rebuilds and restarts only the frontend
 #   CI (every push + pull request):
 #     backend   -> per service, in parallel: unit + architecture + Testcontainers integration tests (mvn verify)
 #     frontend  -> lint + unit tests + production build
@@ -7,7 +9,8 @@
 #     images    -> builds the 8 Docker images (6 services, frontend, gateway) and scans them for vulnerabilities
 #   CD (only on main, after everything above is green):
 #     images    -> PUBLISHES them to GitHub Container Registry for Intel AND ARM: ghcr.io/<owner>/bookkaro-<name>:<sha> and :main
-#     gitops    -> writes the new <sha> into k8s/overlays/oracle and commits it; Argo CD on the server deploys it
+#     gitops    -> writes the new <sha> into k8s/overlays/oracle for the CHANGED images only and commits it;
+#                  Argo CD on the server deploys it
 #                  (docs/PRODUCTION_DEPLOY.md)
 name: bookkaro-platform CI
 
@@ -28,14 +31,36 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: What changed?
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      images: ${{ steps.pick.outputs.images }}       # JSON list, e.g. ["booking-service","frontend"]
+      services: ${{ steps.pick.outputs.services }}   # the backend services among them
+      frontend: ${{ steps.pick.outputs.frontend }}
+      e2e: ${{ steps.pick.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0       # full history: we compare with the commit each image was last deployed from
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: bash scripts/ci-changes.sh
+
   backend:
     name: Backend ${{ matrix.service }}
+    needs: [changes]
+    if: needs.changes.outputs.services != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false         # one red service must not hide the results of the others
       matrix:
-        service: [identity-service, catalog-service, booking-service, payment-service, notification-service, assistant-service]
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
     defaults:
       run:
         working-directory: backend
@@ -64,6 +89,8 @@ jobs:
 
   frontend:
     name: Frontend (React)
+    needs: [changes]
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -100,7 +127,9 @@ jobs:
 
   e2e:
     name: End-to-end (all services)
-    needs: [backend, frontend]
+    needs: [changes, backend, frontend]
+    # runs when something that ships changed, even if backend/frontend were skipped (nothing of theirs changed)
+    if: ${{ !cancelled() && needs.changes.outputs.e2e == 'true' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -122,24 +151,20 @@ jobs:
 
   images:
     name: Docker image ${{ matrix.name }}
-    needs: [backend, frontend, k8s, e2e]
+    needs: [changes, backend, frontend, k8s, e2e]
+    if: ${{ !cancelled() && needs.changes.outputs.images != '[]' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45      # the ARM image's CDS training run is emulated (QEMU): a few minutes
     permissions:
       contents: read
       packages: write          # allows pushing to ghcr.io with the built-in GITHUB_TOKEN (no secret to create)
     strategy:
       matrix:
-        include:     # one Dockerfile builds all six services (build arg SERVICE); frontend and gateway have their own
-          - { name: identity-service,     context: backend, service: identity-service }
-          - { name: catalog-service,      context: backend, service: catalog-service }
-          - { name: booking-service,      context: backend, service: booking-service }
-          - { name: payment-service,      context: backend, service: payment-service }
-          - { name: notification-service, context: backend, service: notification-service }
-          - { name: assistant-service,    context: backend, service: assistant-service }
-          - { name: frontend,             context: frontend, service: "" }
-          - { name: gateway,              context: gateway, service: "" }
+        name: ${{ fromJSON(needs.changes.outputs.images) }}   # only the images whose files changed
     env:
+      # one Dockerfile in backend/ builds all six services (build arg SERVICE); frontend and gateway have their own
+      CONTEXT: ${{ endsWith(matrix.name, '-service') && 'backend' || matrix.name }}
+      SERVICE: ${{ endsWith(matrix.name, '-service') && matrix.name || '' }}
       # ghcr.io names must be lowercase
       IMAGE: ghcr.io/${{ github.repository_owner }}/bookkaro-${{ matrix.name }}
       PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
@@ -152,9 +177,9 @@ jobs:
       - name: Build ${{ matrix.name }} image
         uses: docker/build-push-action@v6
         with:
-          context: ${{ matrix.context }}
+          context: ${{ env.CONTEXT }}
           build-args: |
-            SERVICE=${{ matrix.service }}
+            SERVICE=${{ env.SERVICE }}
             VITE_PUBLIC_DEMO=true
             BUILD_SHA=${{ github.sha }}
             BUILD_TIME=${{ github.event.head_commit.timestamp }}
@@ -186,9 +211,9 @@ jobs:
         if: env.PUBLISH == 'true'
         uses: docker/build-push-action@v6
         with:
-          context: ${{ matrix.context }}
+          context: ${{ env.CONTEXT }}
           build-args: |
-            SERVICE=${{ matrix.service }}
+            SERVICE=${{ env.SERVICE }}
             VITE_PUBLIC_DEMO=true
             BUILD_SHA=${{ github.sha }}
             BUILD_TIME=${{ github.event.head_commit.timestamp }}
@@ -205,8 +230,8 @@ jobs:
   # Rollback = git revert of this commit.
   gitops:
     name: GitOps - pin the new images in k8s/overlays/oracle
-    needs: [images]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [changes, images]
+    if: ${{ !cancelled() && needs.images.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:
@@ -214,16 +239,23 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write          # to commit the new tags
+    env:
+      IMAGES: ${{ needs.changes.outputs.images }}   # e.g. ["booking-service","frontend"]
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Set every image to this commit
+      - name: Point ONLY the rebuilt images at this commit (the others keep running their version)
         working-directory: k8s/overlays/oracle
         run: |
-          # Only the "newTag:" lines change (sed keeps the file's comments, "kustomize edit" would drop them).
-          sed -i -E "s|^(    newTag: ).*|\1${GITHUB_SHA::7}|" kustomization.yaml
-          git diff --stat
+          # Only the newTag line under "- name: bookkaro-<image>" changes (keeps the file's comments,
+          # "kustomize edit" would drop them).
+          for name in $(echo "$IMAGES" | jq -r '.[]'); do
+            awk -v n="bookkaro-$name" -v t="${GITHUB_SHA::7}" \
+              '$0 ~ ("name: " n "$") {f=1} f && /newTag:/ {sub(/newTag: .*/, "newTag: " t); f=0} {print}' \
+              kustomization.yaml > kustomization.tmp && mv kustomization.tmp kustomization.yaml
+          done
+          git diff
       - name: Commit and push (skipped if nothing changed)
         run: |
           git config user.name "github-actions[bot]"
@@ -231,9 +263,9 @@ jobs:
           git add k8s/overlays/oracle/kustomization.yaml
           git diff --cached --quiet && { echo "Already pinned"; exit 0; }
           # [skip ci]: this commit only changes the deployed version, it must not start another pipeline
-          git commit -m "deploy: oracle -> ${GITHUB_SHA::7} [skip ci]"
+          git commit -m "deploy: oracle -> ${GITHUB_SHA::7} ($(echo "$IMAGES" | jq -r 'join(", ")')) [skip ci]"
           for attempt in 1 2 3; do
             git push origin HEAD:main && break
             git pull --rebase origin main
           done
-          echo "Argo CD will deploy ${GITHUB_SHA::7} within ~2 minutes" >> "$GITHUB_STEP_SUMMARY"
+          echo "Argo CD will deploy ${GITHUB_SHA::7} ($IMAGES) within ~2 minutes" >> "$GITHUB_STEP_SUMMARY"

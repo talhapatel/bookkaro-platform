@@ -48,8 +48,9 @@ flowchart LR
   APP -->|"pull images"| REG
 ```
 
-The platform tools in the bottom strip of the HLD (Argo CD, OpenBao, cert-manager, Grafana) are **not in the request
-path** - they deploy, hold passwords, renew certificates and watch. Step-by-step deploy guide:
+The platform tools in the bottom strip of the HLD (Argo CD, OpenBao, cert-manager, backups) are **not in the request
+path** - they deploy, hold passwords, renew certificates and save data. Monitoring (Grafana Cloud) and the uptime
+check sit **outside** the server on purpose: they must keep working when it dies. Step-by-step deploy guide:
 [bookkaro-deploy-handbook.html](bookkaro-deploy-handbook.html).
 
 > **How would a big company run this?** Same boxes, but many copies across 3 data centres, a CDN and firewall in

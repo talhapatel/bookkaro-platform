@@ -19,7 +19,8 @@ Every box was checked against the real config:
 | Own database each, Kafka, Redis | `k8s/base/data` | ✅ |
 | Services also **call each other** | `backend/contracts/*Client.java` → `/internal/...` endpoints (e.g. payment asks booking the price) | ✅ added to the picture ("ask = HTTP /internal") |
 | Nightly backup | `k8s/overlays/oracle/backup.yaml` | ✅ added to the picture |
-| Argo CD, OpenBao + External Secrets, cert-manager, Grafana | `gitops/`, `k8s/base/observability` | ✅ not in the request path |
+| Argo CD, OpenBao + External Secrets, cert-manager | `gitops/` | ✅ not in the request path |
+| Monitoring | Grafana Cloud, **outside** the VM (`deploy/k3s/grafana-cloud.sh`) | ✅ survives the server |
 
 So yes: **browser → DNS → ingress → API gateway → microservice → its own DB (+ Kafka, Redis)** is right.
 
@@ -62,11 +63,12 @@ features and fix reliability.
 | Attacks | nginx rate limit | WAF + DDoS shield + bot rules | stop abuse before it costs money |
 | Entry | Traefik ingress | cloud load balancer + ingress | survive a zone failure |
 | Service copies | 1 each (gateway 2) | 3–50 each, autoscaled | no single point of failure, handle peaks |
-| Deploy | Argo CD, rolling update | Argo CD/Spinnaker + **canary** + auto-rollback | bad version hits few users |
+| Deploy | Argo CD, rolling update, **only changed services** | Argo CD/Spinnaker + **canary** + auto-rollback | bad version hits few users |
 | Database | 1 Postgres, 6 databases | managed Postgres per service, standby + replicas | no data loss, fast failover |
 | Kafka / Redis | 1 broker / 1 node | 3+ brokers, Redis cluster | a broker can die safely |
 | Secrets | OpenBao + External Secrets | Vault / cloud KMS + rotation | same idea ✅ |
-| Observability | Grafana LGTM on the same VM | separate monitoring stack + alerts + on-call | see problems even when the app is down |
+| Observability | **Grafana Cloud** (free), outside the VM | separate monitoring stack + alerts + on-call | see problems even when the app is down |
+| Startup time | CDS archive in each image (~30-40% faster) | CDS/AOT cache or GraalVM native images | fast scale-up and fast recovery |
 | Uptime check | **GitHub Actions every 30 min** (new) | probes from many countries every minute | know before customers tell you |
 | Backups | nightly dump on the VM, **+ Object Storage** (new) | point-in-time recovery, other region, tested restores | backups on the same disk die with it |
 | Disaster recovery | rebuild from git + backup | second region, RPO/RTO targets | survive losing a whole region |
@@ -123,6 +125,46 @@ Oracle Object Storage** when `BACKUP_UPLOAD_URL` is set. One-time setup (all Alw
   $1 to be safe).
 - Make the IP permanent: Compute → Instance → Attached VNICs → IPv4 addresses → edit → **Reserved public IP**.
   Then DuckDNS never needs updating.
+
+### 3d. Monitoring outside the server (Grafana Cloud, free)
+
+The all-in-one Grafana pod is gone from the server: it used about 1 GB of 12 GB and died together with the server
+it was meant to watch. The services now send traces and metrics to **Grafana Cloud** (its free tier is far more
+than this app sends).
+
+1. Sign up at grafana.com (free, no card) → it creates a "stack" for you. Pick a region near you (e.g. UK/EU).
+2. In the stack: **Connections → Add new connection → OpenTelemetry (OTLP)** (or the **OpenTelemetry** card →
+   Configure). Copy the **OTLP endpoint** (ends in `/otlp`) and the **Instance ID** (a number), then
+   **Generate now** a token. It is shown once.
+3. On the server, in the repo folder:
+   ```bash
+   git pull
+   bash deploy/k3s/grafana-cloud.sh https://otlp-gateway-prod-....grafana.net/otlp <instance-id>
+   # paste the token when asked (hidden). It checks the key, stores everything in OpenBao and restarts the
+   # services one at a time.
+   ```
+4. After 5-10 minutes: Grafana Cloud → **Explore** → *Tempo* (search traces by service) or *Prometheus*
+   (`http_server_requests_seconds_count`). One booking shows as one trace across gateway → booking → payment.
+
+Until you do this, nothing is exported (no errors either); every log line still carries its trace id. Locally,
+`docker compose` still runs Grafana on http://localhost:3001 for learning.
+
+### 3e. Lessons from the outage of 10 Dec 2026
+
+What happened: the VM had 1 CPU / 6 GB, ran out of memory and froze. After resizing, a deploy restarted all six
+Java services at once; with the old copies still waiting, **12 JVMs shared 2 CPUs**, none started within the
+3-minute startup probe, Kubernetes killed and restarted them, forever (`CrashLoopBackOff`).
+
+What we changed, and the production idea behind each:
+
+| Change | Idea |
+|---|---|
+| Server 2 OCPUs / 12 GB / 100 GB disk | **capacity planning**: reserve headroom for deploys, not just for steady state |
+| CPU *requests* lowered to what the services really need at rest | requests are a **reservation** for the scheduler; limits/bursts are separate |
+| Startup probe 3 → 10 minutes | probes must match the **worst** case (cold start under load), or they cause the outage |
+| CI deploys only changed images (`scripts/ci-changes.sh`) | **small blast radius**: one change → one service restarts |
+| CDS archive in every Java image | **fast start** = fast recovery and fast scaling |
+| Monitoring in Grafana Cloud, uptime check in GitHub | **observe from outside** what you want to keep alive |
 
 ## 4. When the site is down (runbook)
 

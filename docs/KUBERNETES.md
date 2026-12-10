@@ -165,7 +165,7 @@ Run these on the server and watch with `kubectl -n bookkaro get pods -w` in a se
 
 ```
 k8s/
-├── base/                       the whole platform, written once: services/ (6), app/ (gateway, frontend), data/, observability/
+├── base/                       the whole platform, written once: services/ (6), app/ (gateway, frontend), data/
 ├── overlays/oracle/            our server: GHCR images pinned to a commit, secrets from OpenBao, Ingress, tunnel, backups
 └── components/https-domain/    an optional piece: domain name, certificate and http→https redirect
 ```

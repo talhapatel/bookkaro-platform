@@ -10,6 +10,7 @@
 #   service discovery        Kubernetes Services + cluster DNS (booking-service.bookkaro.svc.cluster.local)
 #   way in                   Traefik Ingress on the server's IP (ingress.yaml) + Cloudflare tunnel for HTTPS (tunnel.yaml)
 #   backups                  nightly pg_dump CronJob (backup.yaml)
+#   monitoring               NOT on this server: Grafana Cloud (free), set up in OpenBao (docs/PRODUCTION_EXPLAINED.md 3d)
 #
 # HTTPS on https://bookkaro-talha.duckdns.org: the component at the bottom (k8s/components/https-domain).
 # =====================================================================================================
@@ -63,12 +64,6 @@ patches:
         value:
           secretRef:
             name: assistant-settings
-  # One node with ~12 GB: give the observability stack a smaller ceiling.
-  - target: { kind: Deployment, name: observability }
-    patch: |-
-      - op: replace
-        path: /spec/template/spec/containers/0/resources/limits/memory
-        value: 1Gi
 
 # Our free domain https://bookkaro-talha.duckdns.org with a Let's Encrypt certificate (cert-manager app in gitops/apps).
 components:
