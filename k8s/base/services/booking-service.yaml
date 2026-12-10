@@ -90,7 +90,7 @@ spec:
                 seconds: 5
           resources:
             requests:              # what the scheduler RESERVES on a node for this pod
-              cpu: 100m
+              cpu: 50m             # small on purpose: fits a 2-CPU free server; Java still bursts above it
               memory: 384Mi
             limits:
               memory: 768Mi        # above this the container is killed (OOMKilled). No CPU limit on purpose: it throttles the JVM.

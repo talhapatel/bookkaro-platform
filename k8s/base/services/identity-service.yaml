@@ -83,7 +83,7 @@ spec:
                 seconds: 5
           resources:
             requests:
-              cpu: 100m
+              cpu: 50m             # small on purpose: fits a 2-CPU free server; Java still bursts above it
               memory: 384Mi
             limits:
               memory: 768Mi
