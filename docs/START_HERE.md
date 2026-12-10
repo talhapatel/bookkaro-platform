@@ -82,7 +82,7 @@ starts fast.
 
 1. **Play** (15 min) - click the **?** in the header. Do scenarios 1-5: book a ticket, pay with the declined card then
    UPI, race for a seat, cancel for a refund. Each scenario says which system design concept you just saw.
-2. **See the architecture** (15 min) - read [ARCHITECTURE.md](ARCHITECTURE.md) sections 1-2: the six services and why they are cut that way.
+2. **See the architecture** (15 min) - read [ARCHITECTURE.md](ARCHITECTURE.md) sections 0-2: the HLD picture, the six services and why they are cut that way. Then [PRODUCTION_EXPLAINED.md](PRODUCTION_EXPLAINED.md) for how it would run at real scale.
 3. **Watch the events** (10 min) - open Kafka UI at http://localhost:8090, book and pay again, and watch
    `payment-events` → `booking-events` (that is the saga!).
 4. **Follow one request in the code** (20 min) - [CODE_STRUCTURE.md §4](CODE_STRUCTURE.md#4-follow-one-request-through-the-code-pay-for-my-booking)

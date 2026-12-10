@@ -19,6 +19,7 @@ Java microservices, Kafka, React, Gen AI, Docker, Kubernetes and CI/CD - every d
 **One request, step by step:** **1** browser → DuckDNS turns the name into the server's IP → **2** Ingress (Traefik) handles
 HTTPS → **3** API gateway (nginx) reads the URL and picks the service → **4** that microservice does the work → **5** it
 reads/writes its **own** database and tells others through Kafka. Full walkthrough: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#0-high-level-design-hld---the-whole-system-in-one-picture).
+How a big company would run the same design (CDN, 3 zones, replicas, autoscaling, DR): [docs/PRODUCTION_EXPLAINED.md](docs/PRODUCTION_EXPLAINED.md).
 
 > **New here? Read [docs/START_HERE.md](docs/START_HERE.md)** - run it, play, then read the code in the right order.
 
@@ -127,6 +128,7 @@ learn one, know them all: [docs/CODE_STRUCTURE.md](docs/CODE_STRUCTURE.md).
 |---|---|
 | ⭐ [START_HERE.md](docs/START_HERE.md) | run it, fix problems, first hour, reading order, tests, IDE setup, 2-week plan, exercises |
 | ⭐ [FILES_EXPLAINED.md](docs/FILES_EXPLAINED.md) | Docker, Kubernetes and deployment from zero, and **what every file is for** |
+| [PRODUCTION_EXPLAINED.md](docs/PRODUCTION_EXPLAINED.md) | how real production works vs ours, uptime monitor, off-server backups, **runbook when the site is down** |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | the 6 services, **why these boundaries**, the **database schema of each**, how they work together (saga) |
 | [MICROSERVICES.md](docs/MICROSERVICES.md) | every building block: API gateway, **service discovery (why no Eureka)**, clients, circuit breakers, outbox, saga, security, config, tests |
 | [KAFKA.md](docs/KAFKA.md) | Kafka from zero with BookKaro's real use cases: topics, keys, consumer groups, guarantees, failures |

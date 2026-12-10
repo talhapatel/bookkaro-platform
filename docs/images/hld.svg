@@ -71,7 +71,7 @@
 <line x1="788" y1="564" x2="788" y2="610" stroke="#15181d" stroke-width="2"/>
 <line x1="926" y1="564" x2="926" y2="610" stroke="#15181d" stroke-width="2"/>
 <line x1="236" y1="610" x2="926" y2="610" stroke="#15181d" stroke-width="2"/>
-<text x="244" y="600" font-size="13" fill="#5b6270" class="lbl">own database each · talk through Kafka events</text>
+<text x="244" y="600" font-size="13" fill="#5b6270" class="lbl">own DB each · tell = Kafka events · ask = HTTP /internal/…</text>
 <text x="40" y="652" font-size="14" font-weight="700" fill="#0f9d58">5 · Data</text>
 <rect x="40" y="664" width="400" height="104" rx="10" fill="#e9f7ef" stroke="#0f9d58" stroke-width="2.5"/>
 <text x="240.0" y="692.0" text-anchor="middle" font-size="17" font-weight="700" fill="#15181d">PostgreSQL</text>
@@ -91,18 +91,21 @@
 <text x="618" y="640" font-size="13" fill="#5b6270" class="lbl">events</text>
 <line x1="890" y1="610" x2="890" y2="664" stroke="#15181d" stroke-width="2" marker-end="url(#arr)"/>
 <text x="898" y="640" font-size="13" fill="#5b6270" class="lbl">cache</text>
-<rect x="40" y="796" width="215" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
-<text x="147.5" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">Argo CD</text>
-<text x="147.5" y="842" text-anchor="middle" font-size="13" fill="#5b6270">deploys from Git</text>
-<rect x="267" y="796" width="255" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
-<text x="394.5" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">OpenBao + External Secrets</text>
-<text x="394.5" y="842" text-anchor="middle" font-size="13" fill="#5b6270">passwords</text>
-<rect x="534" y="796" width="215" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
-<text x="641.5" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">cert-manager</text>
-<text x="641.5" y="842" text-anchor="middle" font-size="13" fill="#5b6270">https certificates</text>
-<rect x="761" y="796" width="215" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
-<text x="868.5" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">Grafana</text>
-<text x="868.5" y="842" text-anchor="middle" font-size="13" fill="#5b6270">monitoring</text>
+<rect x="40" y="796" width="178" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
+<text x="129.0" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">Argo CD</text>
+<text x="129.0" y="842" text-anchor="middle" font-size="13" fill="#5b6270">deploys from Git</text>
+<rect x="230" y="796" width="178" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
+<text x="319.0" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">OpenBao + ESO</text>
+<text x="319.0" y="842" text-anchor="middle" font-size="13" fill="#5b6270">passwords</text>
+<rect x="420" y="796" width="178" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
+<text x="509.0" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">cert-manager</text>
+<text x="509.0" y="842" text-anchor="middle" font-size="13" fill="#5b6270">https certificates</text>
+<rect x="610" y="796" width="178" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
+<text x="699.0" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">Grafana</text>
+<text x="699.0" y="842" text-anchor="middle" font-size="13" fill="#5b6270">logs · metrics · traces</text>
+<rect x="800" y="796" width="178" height="62" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
+<text x="889.0" y="822" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">Backup CronJob</text>
+<text x="889.0" y="842" text-anchor="middle" font-size="13" fill="#5b6270">nightly pg_dump</text>
 <text x="40" y="788" font-size="13" font-weight="700" fill="#5b6270">Platform (keeps it running, not in the request path)</text>
 <rect x="1040" y="478" width="145" height="80" rx="10" fill="#ffffff" stroke="#868e96" stroke-width="2.5" stroke-dasharray="7 5"/>
 <text x="1112.5" y="514.0" text-anchor="middle" font-size="16" font-weight="700" fill="#15181d">Groq AI</text>

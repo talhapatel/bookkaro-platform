@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1060" width="1200" height="1060" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="How a real production application is built: users, DNS, CDN and WAF, load balancer, Kubernetes across three zones, API gateway, autoscaled microservices, replicated databases, Kafka, cache, observability and disaster recovery">
+<defs><marker id="parr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#15181d"/></marker></defs>
+<style>.plbl{paint-order:stroke;stroke:#fff;stroke-width:4px}</style>
+<rect width="1200" height="1060" fill="#ffffff"/>
+<rect x="430" y="14" width="340" height="58" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="2.5"/>
+<text x="600.0" y="39.5" text-anchor="middle" font-size="16" font-weight="700" fill="#15181d">Millions of users</text>
+<text x="600.0" y="58.5" text-anchor="middle" font-size="13" fill="#5b6270">web · Android · iOS</text>
+<rect x="60" y="104" width="300" height="62" rx="10" fill="#f3f0ff" stroke="#7048e8" stroke-width="2.5"/>
+<text x="210.0" y="131.5" text-anchor="middle" font-size="16" font-weight="700" fill="#15181d">DNS (Route 53 / Cloudflare)</text>
+<text x="210.0" y="150.5" text-anchor="middle" font-size="13" fill="#5b6270">name → nearest healthy region</text>
+<rect x="430" y="104" width="340" height="62" rx="10" fill="#f3f0ff" stroke="#7048e8" stroke-width="2.5"/>
+<text x="600.0" y="131.5" text-anchor="middle" font-size="16" font-weight="700" fill="#15181d">CDN + WAF + DDoS shield</text>
+<text x="600.0" y="150.5" text-anchor="middle" font-size="13" fill="#5b6270">React files &amp; posters from a city near you</text>
+<rect x="840" y="104" width="300" height="62" rx="10" fill="#f3f0ff" stroke="#7048e8" stroke-width="2.5" stroke-dasharray="7 5"/>
+<text x="990.0" y="131.5" text-anchor="middle" font-size="16" font-weight="700" fill="#15181d">Waiting room</text>
+<text x="990.0" y="150.5" text-anchor="middle" font-size="13" fill="#5b6270">queues fans on big ticket drops</text>
+<line x1="500" y1="72" x2="260" y2="104" stroke="#15181d" stroke-width="2" marker-end="url(#parr)"/>
+<text x="330" y="88" font-size="12.5" fill="#5b6270" class="plbl">1 look up</text>
+<line x1="600" y1="72" x2="600" y2="104" stroke="#15181d" stroke-width="2" marker-end="url(#parr)"/>
+<line x1="770" y1="135" x2="840" y2="135" stroke="#15181d" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#parr)"/>
+<text x="612" y="94" font-size="14" font-weight="700" fill="#7048e8" class="plbl">2</text>
+<rect x="20" y="196" width="1000" height="676" rx="16" fill="#f3faf6" stroke="#0f9d58" stroke-width="2"/>
+<text x="40" y="222" font-size="14" font-weight="700" fill="#0f9d58" class="plbl">Cloud region (e.g. Mumbai) · spread over 3 availability zones = 3 separate data centres</text>
+<rect x="36" y="236" width="316" height="540" rx="10" fill="#ffffff" fill-opacity="0.55" stroke="#b8e0c8" stroke-dasharray="4 4"/>
+<text x="344" y="254" text-anchor="end" font-size="12" fill="#0f9d58">zone A</text>
+<rect x="362" y="236" width="316" height="540" rx="10" fill="#ffffff" fill-opacity="0.55" stroke="#b8e0c8" stroke-dasharray="4 4"/>
+<text x="670" y="254" text-anchor="end" font-size="12" fill="#0f9d58">zone B</text>
+<rect x="688" y="236" width="316" height="540" rx="10" fill="#ffffff" fill-opacity="0.55" stroke="#b8e0c8" stroke-dasharray="4 4"/>
+<text x="996" y="254" text-anchor="end" font-size="12" fill="#0f9d58">zone C</text>
+<rect x="300" y="262" width="440" height="58" rx="10" fill="#fff4ec" stroke="#e8590c" stroke-width="2.5"/>
+<text x="520.0" y="287.5" text-anchor="middle" font-size="16" font-weight="700" fill="#15181d">3 · Load balancer (managed)</text>
+<text x="520.0" y="306.5" text-anchor="middle" font-size="13" fill="#5b6270">health checks · sends traffic only to healthy zones</text>
+<line x1="600" y1="166" x2="600" y2="262" stroke="#15181d" stroke-width="2" marker-end="url(#parr)"/>
+<rect x="300" y="346" width="440" height="58" rx="10" fill="#fff4ec" stroke="#e8590c" stroke-width="2.5"/>
+<text x="520.0" y="371.5" text-anchor="middle" font-size="16" font-weight="700" fill="#15181d">4 · Ingress + API gateway</text>
+<text x="520.0" y="390.5" text-anchor="middle" font-size="13" fill="#5b6270">TLS · check JWT · rate limit · route /api/v1/…</text>
+<line x1="520" y1="320" x2="520" y2="346" stroke="#15181d" stroke-width="2" marker-end="url(#parr)"/>
+<text x="50" y="436" font-size="14" font-weight="700" fill="#1d6fd8" class="plbl">5 · Microservices on Kubernetes (EKS / GKE / AKS) · each runs 3–50 copies, autoscaled (HPA)</text>
+<rect x="54" y="440" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="1.5" opacity="0.6"/>
+<rect x="49" y="445" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="1.5" opacity="0.6"/>
+<rect x="44" y="450" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="2.5"/>
+<text x="116.0" y="481.5" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">identity</text>
+<text x="116.0" y="500.5" text-anchor="middle" font-size="13" fill="#5b6270">×3 pods, many zones</text>
+<line x1="330" y1="404" x2="116" y2="450" stroke="#15181d" stroke-width="2" marker-end="url(#parr)"/>
+<rect x="214" y="440" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="1.5" opacity="0.6"/>
+<rect x="209" y="445" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="1.5" opacity="0.6"/>
+<rect x="204" y="450" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="2.5"/>
+<text x="276.0" y="481.5" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">catalog</text>
+<text x="276.0" y="500.5" text-anchor="middle" font-size="13" fill="#5b6270">×10 pods, many zones</text>
+<line x1="330" y1="404" x2="276" y2="450" stroke="#15181d" stroke-width="2" marker-end="url(#parr)"/>
+<rect x="374" y="440" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="1.5" opacity="0.6"/>
+<rect x="369" y="445" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="1.5" opacity="0.6"/>
+<rect x="364" y="450" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="2.5"/>
+<text x="436.0" y="481.5" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">booking</text>
+<text x="436.0" y="500.5" text-anchor="middle" font-size="13" fill="#5b6270">×20 pods, many zones</text>
+<line x1="436" y1="404" x2="436" y2="450" stroke="#15181d" stroke-width="2" marker-end="url(#parr)"/>
+<rect x="534" y="440" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="1.5" opacity="0.6"/>
+<rect x="529" y="445" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="1.5" opacity="0.6"/>
+<rect x="524" y="450" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="2.5"/>
+<text x="596.0" y="481.5" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">payment</text>
+<text x="596.0" y="500.5" text-anchor="middle" font-size="13" fill="#5b6270">×6 pods, many zones</text>
+<line x1="596" y1="404" x2="596" y2="450" stroke="#15181d" stroke-width="2" marker-end="url(#parr)"/>
+<rect x="694" y="440" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="1.5" opacity="0.6"/>
+<rect x="689" y="445" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="1.5" opacity="0.6"/>
+<rect x="684" y="450" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="2.5"/>
+<text x="756.0" y="481.5" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">notification</text>
+<text x="756.0" y="500.5" text-anchor="middle" font-size="13" fill="#5b6270">×4 pods, many zones</text>
+<line x1="710" y1="404" x2="756" y2="450" stroke="#15181d" stroke-width="2" marker-end="url(#parr)"/>
+<rect x="854" y="440" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="1.5" opacity="0.6"/>
+<rect x="849" y="445" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="1.5" opacity="0.6"/>
+<rect x="844" y="450" width="144" height="70" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="2.5"/>
+<text x="916.0" y="481.5" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">search</text>
+<text x="916.0" y="500.5" text-anchor="middle" font-size="13" fill="#5b6270">×6 pods, many zones</text>
+<line x1="710" y1="404" x2="916" y2="450" stroke="#15181d" stroke-width="2" marker-end="url(#parr)"/>
+<line x1="116" y1="520" x2="116" y2="536" stroke="#15181d" stroke-width="2"/>
+<line x1="276" y1="520" x2="276" y2="536" stroke="#15181d" stroke-width="2"/>
+<line x1="436" y1="520" x2="436" y2="536" stroke="#15181d" stroke-width="2"/>
+<line x1="596" y1="520" x2="596" y2="536" stroke="#15181d" stroke-width="2"/>
+<line x1="756" y1="520" x2="756" y2="536" stroke="#15181d" stroke-width="2"/>
+<line x1="916" y1="520" x2="916" y2="536" stroke="#15181d" stroke-width="2"/>
+<line x1="116" y1="536" x2="916" y2="536" stroke="#15181d" stroke-width="2"/>
+<text x="50" y="560" font-size="14" font-weight="700" fill="#0f9d58" class="plbl">6 · Data, copied across zones so one fire loses nothing</text>
+<rect x="44" y="572" width="300" height="104" rx="10" fill="#e9f7ef" stroke="#0f9d58" stroke-width="2.5"/>
+<text x="194.0" y="601.5" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">PostgreSQL per service</text>
+<text x="194.0" y="620.5" text-anchor="middle" font-size="13" fill="#5b6270">primary (zone A) → standby (zone B)</text>
+<text x="194.0" y="639.5" text-anchor="middle" font-size="13" fill="#5b6270">auto-failover in ~30 s</text>
+<text x="194.0" y="658.5" text-anchor="middle" font-size="13" fill="#5b6270">+ read replicas for browsing</text>
+<rect x="360" y="572" width="200" height="104" rx="10" fill="#e9f7ef" stroke="#0f9d58" stroke-width="2.5"/>
+<text x="460.0" y="611.0" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">Kafka cluster</text>
+<text x="460.0" y="630.0" text-anchor="middle" font-size="13" fill="#5b6270">3 brokers, 1 per zone</text>
+<text x="460.0" y="649.0" text-anchor="middle" font-size="13" fill="#5b6270">every message kept 3×</text>
+<rect x="576" y="572" width="200" height="104" rx="10" fill="#e9f7ef" stroke="#0f9d58" stroke-width="2.5"/>
+<text x="676.0" y="611.0" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">Redis cluster</text>
+<text x="676.0" y="630.0" text-anchor="middle" font-size="13" fill="#5b6270">cache · seat holds</text>
+<text x="676.0" y="649.0" text-anchor="middle" font-size="13" fill="#5b6270">sessions · rate limits</text>
+<rect x="792" y="572" width="214" height="104" rx="10" fill="#e9f7ef" stroke="#0f9d58" stroke-width="2.5"/>
+<text x="899.0" y="611.0" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">Search + object store</text>
+<text x="899.0" y="630.0" text-anchor="middle" font-size="13" fill="#5b6270">OpenSearch: find movies</text>
+<text x="899.0" y="649.0" text-anchor="middle" font-size="13" fill="#5b6270">S3: posters, tickets, backups</text>
+<line x1="300" y1="536" x2="300" y2="572" stroke="#15181d" stroke-width="2" marker-end="url(#parr)"/>
+<line x1="460" y1="536" x2="460" y2="572" stroke="#15181d" stroke-width="2" marker-end="url(#parr)"/>
+<line x1="676" y1="536" x2="676" y2="572" stroke="#15181d" stroke-width="2" marker-end="url(#parr)"/>
+<line x1="899" y1="536" x2="899" y2="572" stroke="#15181d" stroke-width="2" marker-end="url(#parr)"/>
+<text x="50" y="708" font-size="14" font-weight="700" fill="#1d6fd8" class="plbl">Also in the cluster</text>
+<rect x="44" y="716" width="300" height="54" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="2.5"/>
+<text x="194.0" y="739.5" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">Background workers</text>
+<text x="194.0" y="758.5" text-anchor="middle" font-size="13" fill="#5b6270">read Kafka: ticket PDF · email · SMS</text>
+<rect x="360" y="716" width="312" height="54" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="2.5" stroke-dasharray="7 5"/>
+<text x="516.0" y="739.5" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">Service mesh (optional)</text>
+<text x="516.0" y="758.5" text-anchor="middle" font-size="13" fill="#5b6270">mTLS · retries · traffic split</text>
+<rect x="688" y="716" width="318" height="54" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="2.5"/>
+<text x="847.0" y="739.5" text-anchor="middle" font-size="15" font-weight="700" fill="#15181d">Autoscaler</text>
+<text x="847.0" y="758.5" text-anchor="middle" font-size="13" fill="#5b6270">more pods + more servers at peak</text>
+<text x="40" y="800" font-size="14" font-weight="700" fill="#5b6270" class="plbl">7 · Keeps it running (not in the request path)</text>
+<rect x="40" y="808" width="233" height="50" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
+<text x="156.5" y="829" text-anchor="middle" font-size="14" font-weight="700" fill="#15181d">CI/CD + GitOps</text>
+<text x="156.5" y="847" text-anchor="middle" font-size="12.5" fill="#5b6270">canary: 5% of users first</text>
+<rect x="283" y="808" width="233" height="50" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
+<text x="399.5" y="829" text-anchor="middle" font-size="14" font-weight="700" fill="#15181d">Secrets</text>
+<text x="399.5" y="847" text-anchor="middle" font-size="12.5" fill="#5b6270">Vault / cloud KMS</text>
+<rect x="526" y="808" width="233" height="50" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
+<text x="642.5" y="829" text-anchor="middle" font-size="14" font-weight="700" fill="#15181d">Observability</text>
+<text x="642.5" y="847" text-anchor="middle" font-size="12.5" fill="#5b6270">metrics · logs · traces</text>
+<rect x="769" y="808" width="233" height="50" rx="8" fill="#ffffff" stroke="#5b6270" stroke-width="1.5"/>
+<text x="885.5" y="829" text-anchor="middle" font-size="14" font-weight="700" fill="#15181d">Alerts → on-call</text>
+<text x="885.5" y="847" text-anchor="middle" font-size="12.5" fill="#5b6270">phone rings at 3 am</text>
+<text x="1040" y="300" font-size="14" font-weight="700" fill="#868e96" class="plbl">Outside services</text>
+<rect x="1036" y="312" width="150" height="76" rx="10" fill="#ffffff" stroke="#868e96" stroke-width="2.5" stroke-dasharray="7 5"/>
+<text x="1111.0" y="346.5" text-anchor="middle" font-size="14" font-weight="700" fill="#15181d">Payment gateways</text>
+<text x="1111.0" y="365.5" text-anchor="middle" font-size="13" fill="#5b6270">Razorpay · Stripe · UPI</text>
+<rect x="1036" y="404" width="150" height="76" rx="10" fill="#ffffff" stroke="#868e96" stroke-width="2.5" stroke-dasharray="7 5"/>
+<text x="1111.0" y="438.5" text-anchor="middle" font-size="14" font-weight="700" fill="#15181d">SMS / email / push</text>
+<text x="1111.0" y="457.5" text-anchor="middle" font-size="13" fill="#5b6270">Twilio · SES · FCM</text>
+<rect x="1036" y="496" width="150" height="76" rx="10" fill="#ffffff" stroke="#868e96" stroke-width="2.5" stroke-dasharray="7 5"/>
+<text x="1111.0" y="530.5" text-anchor="middle" font-size="14" font-weight="700" fill="#15181d">Cinema partners</text>
+<text x="1111.0" y="549.5" text-anchor="middle" font-size="13" fill="#5b6270">seat-map APIs</text>
+<rect x="1036" y="588" width="150" height="76" rx="10" fill="#ffffff" stroke="#868e96" stroke-width="2.5" stroke-dasharray="7 5"/>
+<text x="1111.0" y="622.5" text-anchor="middle" font-size="14" font-weight="700" fill="#15181d">AI / LLM API</text>
+<text x="1111.0" y="641.5" text-anchor="middle" font-size="13" fill="#5b6270">assistant</text>
+<line x1="988" y1="470" x2="1036" y2="470" stroke="#15181d" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#parr)"/>
+<rect x="60" y="900" width="520" height="120" rx="10" fill="#f8f9fa" stroke="#5b6270" stroke-width="2.5" stroke-dasharray="7 5"/>
+<text x="320.0" y="937.5" text-anchor="middle" font-size="16" font-weight="700" fill="#15181d">8 · Second region (disaster recovery)</text>
+<text x="320.0" y="956.5" text-anchor="middle" font-size="13" fill="#5b6270">database copies + nightly backups land here</text>
+<text x="320.0" y="975.5" text-anchor="middle" font-size="13" fill="#5b6270">if the whole Mumbai region fails, DNS points to Hyderabad</text>
+<text x="320.0" y="994.5" text-anchor="middle" font-size="13" fill="#5b6270">goals: lose at most 5 min of data (RPO), back in within 1 h (RTO)</text>
+<line x1="278" y1="864" x2="278" y2="900" stroke="#15181d" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#parr)"/>
+<text x="288" y="890" font-size="12.5" fill="#5b6270" class="plbl">replicate + backups</text>
+<rect x="620" y="900" width="520" height="120" rx="10" fill="#eef4fd" stroke="#1d6fd8" stroke-width="2.5"/>
+<text x="880.0" y="937.5" text-anchor="middle" font-size="16" font-weight="700" fill="#15181d">Promises we measure (SLOs)</text>
+<text x="880.0" y="956.5" text-anchor="middle" font-size="13" fill="#5b6270">99.95% of requests succeed (≈ 22 min down a month)</text>
+<text x="880.0" y="975.5" text-anchor="middle" font-size="13" fill="#5b6270">95% of pages load in under 300 ms</text>
+<text x="880.0" y="994.5" text-anchor="middle" font-size="13" fill="#5b6270">a failure in one service must not stop booking</text>
+</svg>

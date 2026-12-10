@@ -137,6 +137,7 @@ GitHub Actions reads this file on every push.
 | File | What it is | Why we need it | Where | Without it |
 |---|---|---|---|---|
 | `.github/workflows/ci.yml` | The pipeline: test each service, test the website, check the Kubernetes files, run the whole system end to end, build and scan 8 images for Intel and ARM, publish them, then write the new version into k8s/overlays/oracle. | Nobody deploys by hand: a green push becomes the live site, a red one changes nothing. | 🤖 GitHub CI | No tests on push, no images, no automatic deploy. |
+| `.github/workflows/uptime.yml` | Every 30 minutes GitHub opens the live site from outside: gateway health, the website, the catalog API and the HTTPS certificate's expiry date. | If the server dies, its own monitoring dies with it. An outside check emails you when the site is down. | 🤖 GitHub CI | You learn the site is down when a friend tells you. |
 
 ### k8s/ - how the app runs in Kubernetes (server)
 
@@ -155,7 +156,7 @@ Kustomize: a base written once, plus an overlay for our server.
 | `k8s/overlays/oracle/secrets.yaml` | Two ExternalSecrets: "make Secret bookkaro-secrets from OpenBao bookkaro/app" and the same for the AI settings. | Passwords come from the safe, never from Git. | 🖥 the server | Pods can't start: no passwords. |
 | `k8s/overlays/oracle/ingress.yaml` | The door from the internet to the gateway (Traefik). | People can open the site. | 🖥 the server | The site is unreachable from the internet. |
 | `k8s/overlays/oracle/tunnel.yaml` | A Cloudflare tunnel: a free backup https link. | A working link even without a domain. | 🖥 the server | Only the domain works. |
-| `k8s/overlays/oracle/backup.yaml` | A nightly job that dumps all databases, keeping 7 days. | You can restore data after a mistake. | 🖥 the server | No backups. |
+| `k8s/overlays/oracle/backup.yaml` | A nightly job that dumps all databases, keeping 7 days, and uploads each dump to Oracle Object Storage when BACKUP_UPLOAD_URL is set. | You can restore data after a mistake, even if the whole server is lost. | 🖥 the server | No backups. |
 | `k8s/components/https-domain/` | Adds bookkaro-talha.duckdns.org, the certificate request and the http→https redirect to the Ingress. | The padlock on the real domain. | 🖥 the server | No https on the domain. |
 
 ### gitops/ - what Argo CD installs, in which order
@@ -196,7 +197,7 @@ Read in this order: START_HERE, FILES_EXPLAINED, ARCHITECTURE, then by topic.
 | `docs/FILES_EXPLAINED.md` | This page: the ideas from zero and every file. | Nothing is magic. | 📖 reading | - |
 | `docs/bookkaro-deploy-handbook.html` | Interactive baby-step guide from an empty Mac to the live site, with every command. | Deploy it yourself, step by step. | 📖 reading | - |
 | `docs/how-bookkaro-goes-live.html` | Interactive map of one change travelling to the live site, with what-if scenarios. | Understand the release flow by playing with it. | 📖 reading | - |
-| `docs/ARCHITECTURE.md, MICROSERVICES.md, KAFKA.md, …` | Topic guides: architecture, microservice patterns, Kafka, payments, Gen AI, React, observability, Kubernetes, CI/CD, production deploy, live notifications, design patterns, decisions (ADRs), interview guide, the monolith-to-microservices story. | Depth on each subject, linked to the code. | 📖 reading | - |
+| `docs/ARCHITECTURE.md, MICROSERVICES.md, KAFKA.md, …` | Topic guides: architecture (with the HLD picture), how real production works (PRODUCTION_EXPLAINED), microservice patterns, Kafka, payments, Gen AI, React, observability, Kubernetes, CI/CD, production deploy, live notifications, design patterns, decisions (ADRs), interview guide, the monolith-to-microservices story. | Depth on each subject, linked to the code. | 📖 reading | - |
 | `docs/api.http` | Every API call, runnable from IntelliJ or VS Code. | Try the API without the website. | 📖 reading | - |
 | `docs/images/` | Screenshots used in the README. |  | 📖 reading | - |
 

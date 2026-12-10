@@ -1,6 +1,8 @@
 # Nightly database backup: one compressed dump of ALL databases, last 7 days kept on their own volume.
 # Restore one:  kubectl -n bookkaro exec -i postgres-0 -- sh -c 'gunzip | psql -U bookkaro -d postgres' < dump.sql.gz
-# (A real company also copies the file off the server, e.g. to Object Storage - Oracle gives 20 GB free.)
+# Off-server copy (what real production does - a backup on the same disk dies with the disk):
+#   if BACKUP_UPLOAD_URL is set in OpenBao, each dump is ALSO uploaded to Oracle Object Storage (20 GB free).
+#   Setup (once): docs/PRODUCTION_EXPLAINED.md, section "Backups that survive the server". Not set = local copy only.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -29,7 +31,7 @@ spec:
           securityContext:
             runAsUser: 999
             fsGroup: 999
-          containers:
+          initContainers:                  # step 1: dump the databases to the volume
             - name: pg-dump
               image: pgvector/pgvector:pg17
               command: ["sh", "-c"]
@@ -38,6 +40,7 @@ spec:
                   set -e
                   file=/backups/bookkaro-$(date +%Y%m%d-%H%M).sql.gz
                   pg_dumpall -h postgres -U bookkaro | gzip > "$file"
+                  basename "$file" > /backups/LATEST
                   find /backups -name 'bookkaro-*.sql.gz' -mtime +7 -delete
                   ls -lh /backups
               env:
@@ -49,6 +52,27 @@ spec:
               volumeMounts:
                 - name: backups
                   mountPath: /backups
+          containers:                      # step 2: copy the new dump off the server (skipped when not configured)
+            - name: upload
+              image: curlimages/curl:8.11.1
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -e
+                  name=$(cat /backups/LATEST)
+                  if [ -z "$BACKUP_UPLOAD_URL" ]; then echo "BACKUP_UPLOAD_URL not set: $name kept on this server only"; exit 0; fi
+                  curl -sS --fail --retry 3 -X PUT --data-binary @"/backups/$name" "${BACKUP_UPLOAD_URL}${name}"
+                  echo "uploaded $name off the server"
+              env:
+                - name: BACKUP_UPLOAD_URL     # an Oracle "pre-authenticated request" URL ending in /o/ (write-only)
+                  valueFrom: { secretKeyRef: { name: bookkaro-secrets, key: BACKUP_UPLOAD_URL, optional: true } }
+              resources:
+                requests: { cpu: 20m, memory: 32Mi }
+                limits: { memory: 128Mi }
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+                  readOnly: true
           volumes:
             - name: backups
               persistentVolumeClaim:

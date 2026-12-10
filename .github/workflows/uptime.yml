@@ -1,0 +1,58 @@
+# Uptime monitor: checks the LIVE site from OUTSIDE the server, every 30 minutes.
+#
+# Why: a health check that runs on the server dies together with the server. Real production always has an
+# outside "prober" (Pingdom, UptimeRobot, Datadog Synthetics...). This is the free version of that idea.
+#
+# When a check fails this run turns red and GitHub emails you (the person who last changed this file).
+# Run it by hand: GitHub -> Actions -> "uptime" -> Run workflow.
+# Another address? Repo Settings -> Secrets and variables -> Actions -> Variables -> SITE_URL.
+# Note: GitHub pauses scheduled workflows in a repo with no commits for 60 days; re-enable it on the Actions tab.
+name: uptime
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE: ${{ vars.SITE_URL || 'https://bookkaro-talha.duckdns.org' }}
+    steps:
+      - name: Is the site up? (DNS -> HTTPS -> ingress -> gateway -> frontend -> catalog API)
+        run: |
+          fail=0
+          check() {  # check <name> <path>: retries 3 times, so one slow answer is not an alarm
+            for _ in 1 2 3; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE$2" || true)
+              [ "$code" = "200" ] && { echo "OK    $1 ($2)"; return 0; }
+              sleep 10
+            done
+            echo "::error::DOWN  $1 ($2) answered '$code'"; fail=1
+          }
+          check "gateway"           /gateway/health
+          check "website"           /
+          check "API (catalog)"     /api/v1/cities
+          curl -s --max-time 20 "$SITE/version.json" && echo
+          exit $fail
+
+      - name: Does the HTTPS certificate have at least 14 days left?
+        run: |
+          host=$(echo "$SITE" | sed -E 's#https?://([^/:]+).*#\1#')
+          end=$(echo | openssl s_client -servername "$host" -connect "$host:443" 2>/dev/null | openssl x509 -noout -enddate | cut -d= -f2)
+          [ -n "$end" ] || { echo "::error::could not read the certificate"; exit 1; }
+          days=$(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 ))
+          echo "certificate valid until $end ($days days)"
+          [ "$days" -ge 14 ] || { echo "::error::certificate expires in $days days - is cert-manager running?"; exit 1; }
+
+      - name: What to do when this is red
+        if: failure()
+        run: |
+          echo "1. Oracle console -> Compute -> Instances: is the VM Running? Stopped -> Start. Frozen -> Reboot."
+          echo "2. Public IP still the one in DuckDNS?  3. ssh in: kubectl -n bookkaro get pods"
+          echo "Full runbook: docs/PRODUCTION_EXPLAINED.md (section 'When the site is down')"

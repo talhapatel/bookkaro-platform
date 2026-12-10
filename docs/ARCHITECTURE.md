@@ -52,6 +52,9 @@ The platform tools in the bottom strip of the HLD (Argo CD, OpenBao, cert-manage
 path** - they deploy, hold passwords, renew certificates and watch. Step-by-step deploy guide:
 [bookkaro-deploy-handbook.html](bookkaro-deploy-handbook.html).
 
+> **How would a big company run this?** Same boxes, but many copies across 3 data centres, a CDN and firewall in
+> front, replicated databases and a second region for disasters: [PRODUCTION_EXPLAINED.md](PRODUCTION_EXPLAINED.md).
+
 ## 1. The big picture (zoomed in: services and data, local view)
 
 ```
