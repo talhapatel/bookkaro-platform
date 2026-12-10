@@ -32,7 +32,7 @@ spring:
       embedding:
         options:
           model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
-    openai:                                   # OpenAI itself, or a FREE OpenAI-compatible API (./run.sh --ai-groq / --ai-gemini)
+    openai:                                   # OpenAI itself, or a FREE OpenAI-compatible API (Groq on the public server)
       api-key: ${OPENAI_API_KEY:not-set}
       base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
       chat:

@@ -270,7 +270,7 @@ Compensation example: hold expired → `BookingConfirmationFailed` → payment-s
 - `X-Request-Id`: created by the gateway, logged by every service (`[booking-service] [<id>]` in each log line), and
   forwarded on service-to-service calls by `ServiceClient`.
 - **Distributed tracing** (OpenTelemetry): one trace shows gateway → assistant → booking → Postgres with timings.
-  `./run.sh --obs` → Grafana → Tempo.
+  `./run.sh` → Grafana (http://localhost:3001) → Tempo.
 - **Metrics** per service (`application` tag = service name): latency percentiles, outbox backlog, events delivered,
   circuit breaker state. See [OBSERVABILITY.md](OBSERVABILITY.md).
 - **Health**: `/actuator/health/liveness` and `/readiness` drive Kubernetes restarts and traffic.

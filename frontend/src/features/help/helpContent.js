@@ -1,8 +1,8 @@
 // Content of the Help page. Kept as plain data so it is easy to extend: add a scenario = add an object.
 
 /**
- * Built for a PUBLIC demo (VITE_PUBLIC_DEMO=true, see deploy/compose.public.yml)? Then the admin login is not shown:
- * anyone could otherwise change the catalog of your live demo. The server then uses DEMO_ADMIN_PASSWORD from .env.
+ * Built for the PUBLIC demo (VITE_PUBLIC_DEMO=true, set by CI for the published image)? Then the admin login is not
+ * shown: anyone could otherwise change the catalog of your live demo. The server's admin password lives in OpenBao.
  */
 export const PUBLIC_DEMO = import.meta.env.VITE_PUBLIC_DEMO === 'true'
 
@@ -27,7 +27,7 @@ export const LOCAL_URLS = [
   { name: 'App', url: 'http://localhost:3000' },
   { name: 'API docs (Swagger, per service)', url: 'http://localhost:3000/swagger/booking/swagger-ui.html' },
   { name: 'Kafka UI - watch events', url: 'http://localhost:8090' },
-  { name: 'Grafana (./run.sh --obs)', url: 'http://localhost:3001' },
+  { name: 'Grafana - traces, metrics, logs', url: 'http://localhost:3001' },
   { name: 'MCP endpoint', url: 'http://localhost:3000/api/v1/mcp' },
   { name: 'AI status', url: 'http://localhost:3000/api/v1/assistant/status' },
 ]
@@ -150,7 +150,7 @@ export const SCENARIOS = [
     id: 'ai-book',
     title: '7. Book through the AI chat',
     level: 'Gen AI',
-    needs: './run.sh --ai-groq (free) or --ai',
+    needs: './run.sh --ai (or the public demo)',
     steps: ['Open ✨ and ask the question below', 'Pick a show when asked, say how many seats', 'Press "Confirm & pay" on the yellow card (or reply "yes")'],
     ask: 'Book 2 seats for RRR tomorrow evening',
     observe: 'The model calls findShowtimes then holdSeats (see "tools:" under the answer). It can only HOLD - the payment runs when YOU confirm.',
@@ -160,7 +160,7 @@ export const SCENARIOS = [
     id: 'ai-cancel',
     title: '8. Cancel through the AI chat',
     level: 'Gen AI',
-    needs: './run.sh --ai-groq (free) or --ai',
+    needs: './run.sh --ai (or the public demo)',
     steps: ['After scenario 7, ask the question below', 'Read the refund on the card, then confirm or keep the booking'],
     ask: 'Cancel my latest booking - how much will I get back?',
     observe: 'myBookings -> requestCancellation tools, refund computed by the SAME TieredRefundPolicy the website uses.',
@@ -220,7 +220,7 @@ export const SCENARIOS = [
     id: 'model-picker',
     title: '15. Choose a faster AI model',
     level: 'Gen AI',
-    needs: './run.sh --ai-groq (free) or --ai',
+    needs: './run.sh --ai (or the public demo)',
     steps: ['Open ✨ and pick a model in the header (e.g. qwen2.5:1.5b)', 'Ask the same question with 1.5b and with 3b', 'Admin -> AI & RAG -> Models: download another one (e.g. qwen2.5:7b)'],
     observe: 'Small models answer in a few seconds but skip tools more often; bigger ones book more reliably. Also switch Mode: "guided" (rules + Java, fast) vs "agent" (the AI calls tools itself).',
     concept: 'Model choice is a cost/latency/quality trade-off; routing simple requests through deterministic code (guided) vs a tool-calling agent.',
@@ -229,7 +229,7 @@ export const SCENARIOS = [
     id: 'observe',
     title: '16. Follow one request through the system',
     level: 'Ops',
-    needs: './run.sh --obs',
+    needs: './run.sh (Grafana + Kafka UI are included)',
     steps: ['Book a ticket', 'Grafana -> Explore -> Tempo: open the trace', 'Kafka UI -> topics payment-events, booking-events'],
     observe: 'One trace across gateway -> payment-service -> booking-service -> Postgres; the events as JSON in Kafka.',
     concept: 'Distributed tracing, metrics and correlation ids - how you debug microservices.',

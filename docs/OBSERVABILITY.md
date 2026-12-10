@@ -11,8 +11,8 @@
 ## Try it
 
 ```bash
-./run.sh --obs
-# open http://localhost:3001  (Grafana, no login)
+./run.sh
+# open http://localhost:3001  (Grafana, no login - always part of the stack)
 ```
 
 Make a booking in the UI, then in Grafana:

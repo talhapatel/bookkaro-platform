@@ -83,8 +83,8 @@ gateway) and the GitHub Actions themselves. CI tests each PR - merge when green.
 
 ## 6. The free public demo
 
-A live demo doesn't need Kubernetes: [DEPLOY_FREE.md](DEPLOY_FREE.md) runs the Compose stack on a free Oracle Cloud VM
-with HTTPS. Updating it = push to GitHub, then `bash deploy/oracle-setup.sh` on the server.
+The demo server runs the published images on k3s, deployed by Argo CD from `k8s/overlays/oracle`. Updating it = push
+to `main`; CI pins the new images and Argo CD rolls them out. See [PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md).
 
 ## 7. Next steps (how real teams continue)
 

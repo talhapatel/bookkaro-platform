@@ -5,7 +5,7 @@
 #   - cap Ollama at 4 CPUs and 6 GB RAM                                      OLLAMA_CPUS / OLLAMA_MEMORY
 #   - answer one question at a time, keep only one model in memory
 #   - skip the embedding model (RAG uses keyword search)                     AI_EMBEDDING_PROVIDER=ollama to enable
-# Faster + lighter options:  ./run.sh --ai-native (Ollama app on your Mac, uses the GPU)  or  ./run.sh --ai-groq (free cloud API)
+# The public server uses a free cloud model (Groq) instead, configured in OpenBao (docs/PRODUCTION_DEPLOY.md).
 services:
   ollama:
     image: ollama/ollama:latest

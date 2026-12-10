@@ -2,18 +2,17 @@
 
 > New to this? Read the student version first: [PRODUCTION_DEPLOY_SIMPLE.md](PRODUCTION_DEPLOY_SIMPLE.md).
 
-The first demo ([DEPLOY_FREE.md](DEPLOY_FREE.md)) runs everything with Docker Compose and a `.env` file. That is
-the right way to start, but it is not how companies run services. This guide moves the **same free Oracle VM** to
-the setup you meet at work:
+On your laptop, Docker Compose and a `.env` file are the right way to start (`./run.sh`). That is not how companies
+run services, though. The public demo on the free Oracle VM uses the setup you meet at work:
 
-| | Compose demo | Production-style (this guide) |
+| | Laptop (Docker Compose) | Public server (this guide) |
 |---|---|---|
 | Runs on | Docker Compose | **Kubernetes** (k3s, a certified lightweight distribution) |
 | Service discovery | Docker DNS | **Kubernetes Services + CoreDNS**, traffic only to *ready* pods |
 | Images | built on the server | built once by **CI**, pulled from **GHCR**, pinned to a **commit SHA** |
 | Secrets | `.env` file on the server | **OpenBao** (open-source Vault) → **External Secrets Operator** → Kubernetes Secrets |
 | Deploying | SSH in, run a script | **GitOps**: push to `main`, **Argo CD** deploys; rollback = `git revert` |
-| Way in | Cloudflare tunnel or Caddy | **Traefik Ingress** (+ Cloudflare tunnel, or Let's Encrypt with cert-manager) |
+| Way in | localhost:3000 | **Traefik Ingress** (+ Cloudflare tunnel, or Let's Encrypt with cert-manager) |
 | Health | Compose health checks | startup / liveness / readiness probes, rolling updates with zero downtime, HPA |
 | Backups | none | nightly `pg_dumpall` CronJob, 7 days kept |
 | Cost | £0 | **£0** (all open source, Oracle Always Free) |
@@ -222,8 +221,9 @@ kubectl -n bookkaro get pods -w
 free -h                                      # whole stack: roughly 7-8 GB
 ```
 
-The app answers on **http://\<server-ip\>/** (Oracle's Security List must allow port 80, see
-[DEPLOY_FREE.md](DEPLOY_FREE.md) step 3) and on the HTTPS tunnel address the script printed.
+The app answers on **http://\<server-ip\>/** and on the HTTPS tunnel address the script printed. For the IP
+address, Oracle's **Security List** must allow port 80: Oracle console → your VM → Subnet → Security List → Add
+Ingress Rule → source `0.0.0.0/0`, TCP, port `80,443`.
 
 ### Open the dashboards (nothing admin-related is exposed to the internet)
 
@@ -246,11 +246,11 @@ Argo CD on http://localhost:8080, OpenBao on http://localhost:8200, Grafana on h
 5. `bash deploy/k3s/bao.sh kv patch secret/bookkaro/app PUBLIC_URL=https://your.domain`
 6. Commit, push. cert-manager gets a Let's Encrypt certificate and renews it every ~60 days.
 
-### Going back to Compose
+### Starting from scratch
 
 ```bash
-sudo systemctl stop k3s && ./run.sh --ai-groq --public        # the Compose data is still in its Docker volumes
-# remove k3s completely: /usr/local/bin/k3s-uninstall.sh   (deletes the cluster's data, including OpenBao)
+/usr/local/bin/k3s-uninstall.sh     # removes the cluster AND its data (OpenBao too); ~/.bookkaro stays
+bash deploy/k3s/bootstrap.sh        # a fresh install
 ```
 
 ---

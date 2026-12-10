@@ -23,8 +23,9 @@ cd bookkaro-platform
 
 Open **http://localhost:3000** and sign in with `demo@bookkaro.dev` / `Demo@1234` (admin: `admin@bookkaro.dev` / `Admin@1234`).
 
-Want a public demo link? [DEPLOY_FREE.md](DEPLOY_FREE.md) (free, one script). Want the AI assistant? Get a free key at https://console.groq.com/keys, put `GROQ_API_KEY=gsk_...` in a `.env` file
-and run `./run.sh --ai-groq`. Other options: [RUNNING_LOCALLY.md](RUNNING_LOCALLY.md).
+Want the AI assistant? `./run.sh --ai` (a small model on your computer). Grafana (http://localhost:3001) and
+Kafka UI (http://localhost:8090) are always on. Want the public demo, run like production?
+[PRODUCTION_DEPLOY_SIMPLE.md](PRODUCTION_DEPLOY_SIMPLE.md). More: [RUNNING_LOCALLY.md](RUNNING_LOCALLY.md).
 
 What just started (`./run.sh status`):
 
@@ -38,7 +39,7 @@ gateway (nginx :3000) ─► frontend + identity, catalog, booking, payment, not
 1. **Play** (15 min) - click the **?** in the header. Do scenarios 1-5: book a ticket, pay with the declined card then
    UPI, race for a seat, cancel for a refund. Each scenario says which system design concept you just saw.
 2. **See the architecture** (15 min) - read [ARCHITECTURE.md](ARCHITECTURE.md) sections 1-2: the six services and why they are cut that way.
-3. **Watch the events** (10 min) - `docker compose --profile tools up -d kafka-ui`, open http://localhost:8090, book and
+3. **Watch the events** (10 min) - open Kafka UI at http://localhost:8090 (started by `./run.sh`), book and
    pay again, and watch `payment-events` → `booking-events` (that is the saga!).
 4. **Follow one request in the code** (20 min) - [CODE_STRUCTURE.md §4](CODE_STRUCTURE.md#4-follow-one-request-through-the-code-pay-for-my-booking)
    "Pay for my booking": open each file it names.
@@ -76,7 +77,7 @@ cd .. && scripts/smoke-test.sh                      # end-to-end against the run
 
 1. Open the `backend` folder in IntelliJ as a Maven project (it finds all modules).
 2. Start only the infrastructure in Docker:
-   `docker compose -f docker-compose.yml -f compose.dev-ports.yml up -d postgres db-init redis kafka`
+   `docker compose up -d postgres db-init redis kafka`
 3. Run e.g. `BookingServiceApplication` with environment variables
    `DB_PORT=15432;REDIS_PORT=16379;KAFKA_BOOTSTRAP=localhost:19094`. Start the other services the same way
    (each has its own `...ServiceApplication` and port 8081-8086).

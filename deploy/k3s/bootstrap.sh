@@ -22,9 +22,10 @@ ok()   { printf '\033[32m✔\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m!\033[0m %s\n' "$*"; }
 
 # ---------------------------------------------------------------- 1. the old Compose demo
-if command -v docker >/dev/null 2>&1 && sudo docker ps --format '{{.Names}}' 2>/dev/null | grep -q '^bookkaro-'; then
-  say "Stopping the Docker Compose version (its data stays in Docker volumes; ./run.sh starts it again)"
-  sg docker -c "./run.sh stop" || sudo docker compose -p bookkaro stop
+if command -v docker >/dev/null 2>&1 && [ -n "$(sudo docker ps -q --filter label=com.docker.compose.project=bookkaro)" ]; then
+  say "Stopping the old Docker Compose demo (its data stays in Docker volumes)"
+  sudo docker ps -q --filter label=com.docker.compose.project=bookkaro | xargs sudo docker update --restart=no >/dev/null
+  sudo docker ps -q --filter label=com.docker.compose.project=bookkaro | xargs sudo docker stop >/dev/null
 fi
 
 # ---------------------------------------------------------------- 2. firewall

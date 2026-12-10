@@ -7,14 +7,16 @@
 #                                                   │ each service: its OWN database (one Postgres server)
 #                                                   └ events between services: Kafka   · cache: Redis
 #
-#   Easiest:   ./run.sh                 (checks ports, builds, starts, waits, prints URLs)
-#   Add-ons:   ./run.sh --ai | --ai-groq | --ai-gemini | --ai-native   (Gen AI)  -> compose.ai*.yml
-#              ./run.sh --obs                                          (Grafana) -> compose.observability.yml
-#   Plain:     docker compose up -d --build
+#   ./run.sh          everything below (checks ports, builds, starts, waits, prints URLs)
+#   ./run.sh --ai     + a local LLM (Ollama in Docker)  -> compose.ai.yml, the ONLY other compose file
+#   Plain:            docker compose up -d --build
 #
-# Only the gateway is published on your laptop (http://localhost:3000). Everything else talks on Docker's
-# internal network using SERVICE NAMES as host names (http://booking-service:8083) - that is service discovery.
-# Need the services or Postgres/Kafka from your IDE? add  -f compose.dev-ports.yml
+# THIS file has everything: the app, Grafana (traces/metrics/logs) and Kafka UI. Containers talk to each other on
+# Docker's network using SERVICE NAMES as host names (http://booking-service:8083) - that is service discovery.
+# Published on your laptop (127.0.0.1 only):
+#   3000 the app + API (gateway) · 3001 Grafana · 8090 Kafka UI
+#   8081-8086 each service directly (Swagger UI) · 15432 Postgres · 16379 Redis · 19094 Kafka  -> run a service
+#   from your IDE with DB_PORT=15432 REDIS_PORT=16379 KAFKA_BOOTSTRAP=localhost:19094 (docs/START_HERE.md)
 # =====================================================================================
 name: bookkaro
 
@@ -37,6 +39,10 @@ x-spring-service: &spring-service
     CATALOG_SERVICE_URL: http://catalog-service:8082
     BOOKING_SERVICE_URL: http://booking-service:8083
     PAYMENT_SERVICE_URL: http://payment-service:8084
+    # every service sends traces + metrics to Grafana's collector (one trace = one request across services)
+    MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://observability:4318/v1/traces
+    OTEL_EXPORT: "true"
+    OTEL_METRICS_ENDPOINT: http://observability:4318/v1/metrics
   mem_limit: 512m                 # 6 JVMs on a laptop: each gets a small, fixed budget
   depends_on:
     db-init:
@@ -54,6 +60,7 @@ services:
       POSTGRES_DB: postgres
       POSTGRES_USER: bookkaro
       POSTGRES_PASSWORD: ${DB_PASSWORD:-bookkaro}
+    ports: ["127.0.0.1:15432:5432"]       # for your IDE / a DB client (unusual port: no clash with a local Postgres)
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -76,6 +83,7 @@ services:
 
   redis:
     image: redis:7-alpine                  # shared cache (keys prefixed per service) + rate-limit counters
+    ports: ["127.0.0.1:16379:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
@@ -84,6 +92,7 @@ services:
 
   kafka:
     image: apache/kafka:3.9.0              # single-node KRaft broker (no ZooKeeper)
+    ports: ["127.0.0.1:19094:9094"]        # EXTERNAL listener, for your IDE: KAFKA_BOOTSTRAP=localhost:19094
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -110,11 +119,13 @@ services:
     <<: *spring-service
     build: { context: ./backend, args: { SERVICE: identity-service } }
     image: bookkaro-identity-service:local
+    ports: ["127.0.0.1:8081:8081"]
 
   catalog-service:
     <<: *spring-service
     build: { context: ./backend, args: { SERVICE: catalog-service } }
     image: bookkaro-catalog-service:local
+    ports: ["127.0.0.1:8082:8082"]
     environment:
       <<: *spring-env
       TMDB_API_KEY: ${TMDB_API_KEY:-}      # optional: real movie posters (free key from themoviedb.org)
@@ -123,11 +134,13 @@ services:
     <<: *spring-service
     build: { context: ./backend, args: { SERVICE: booking-service } }
     image: bookkaro-booking-service:local
+    ports: ["127.0.0.1:8083:8083"]
 
   payment-service:
     <<: *spring-service
     build: { context: ./backend, args: { SERVICE: payment-service } }
     image: bookkaro-payment-service:local
+    ports: ["127.0.0.1:8084:8084"]
     environment:
       <<: *spring-env
       # real payment sandboxes (optional; blank = only the built-in sandbox card/UPI are offered)
@@ -142,14 +155,16 @@ services:
     <<: *spring-service
     build: { context: ./backend, args: { SERVICE: notification-service } }
     image: bookkaro-notification-service:local
+    ports: ["127.0.0.1:8085:8085"]
 
   assistant-service:
     <<: *spring-service
     build: { context: ./backend, args: { SERVICE: assistant-service } }
     image: bookkaro-assistant-service:local
+    ports: ["127.0.0.1:8086:8086"]
     environment:
       <<: *spring-env
-      # AI is OFF in the lean stack (the assistant answers with rules). compose.ai*.yml switch it on.
+      # AI is OFF here (the assistant answers with rules). ./run.sh --ai (compose.ai.yml) switches Ollama on.
       AI_CHAT_PROVIDER: ${AI_CHAT_PROVIDER:-none}
       AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-none}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-not-set}
@@ -170,10 +185,17 @@ services:
     depends_on:
       - frontend
 
-  # ---------------------------------------------------------------- optional tools
+  # ---------------------------------------------------------------- see inside
+  observability:                           # Grafana + Prometheus + Tempo + Loki + OpenTelemetry collector, one container
+    image: grafana/otel-lgtm:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+
   kafka-ui:
     image: provectuslabs/kafka-ui:latest   # watch booking-events / payment-events live
-    profiles: ["tools"]
+    restart: unless-stopped
+    mem_limit: 512m
     environment:
       KAFKA_CLUSTERS_0_NAME: bookkaro
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092

@@ -30,7 +30,7 @@ server {
   listen 80;
   client_max_body_size 2m;
 
-  # Behind Caddy or a Cloudflare tunnel (public demo, deploy/compose.public.yml) every request arrives from the
+  # Behind Traefik or the Cloudflare tunnel (public server, k8s/overlays/oracle) every request arrives from the
   # proxy's private IP. Trust X-Forwarded-For from private networks only, so the rate limit counts per VISITOR.
   set_real_ip_from 10.0.0.0/8;
   set_real_ip_from 172.16.0.0/12;

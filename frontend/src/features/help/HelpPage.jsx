@@ -97,7 +97,7 @@ function QuickStart() {
           ))}
         </ul>
         <p className="mt-3 text-xs text-slate-500">
-          Start: <code>./run.sh</code> · with free AI: <code>./run.sh --ai-groq</code> (or <code>--ai-native</code>, <code>--ai</code>) · with Grafana: <code>./run.sh --obs</code> · fresh demo data: <code>./run.sh reset && ./run.sh</code>
+          Start: <code>./run.sh</code> (everything, Grafana and Kafka UI included) · with local AI: <code>./run.sh --ai</code> · fresh demo data: <code>./run.sh reset && ./run.sh</code>
         </p>
       </section>
       )}

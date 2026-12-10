@@ -36,8 +36,7 @@ spring.ai.model.embedding: ollama   # or openai, or none
 | `qwen2.5:3b` (default) | ~2 GB | OK for simple requests, sometimes skips a step | 8 GB RAM laptop |
 | `qwen2.5:7b` | ~4.7 GB | **Good** — recommended for the booking flow | 16 GB RAM |
 | `llama3.1:8b` | ~4.9 GB | Good | 16 GB RAM |
-| Groq `openai/gpt-oss-20b` (`./run.sh --ai-groq`) | none | Very good, ~1-3 s, **free tier** | your laptop struggles with local models |
-| Gemini Flash (`./run.sh --ai-gemini`) | none | Very good, **free tier** | alternative to Groq |
+| Groq `openai/gpt-oss-20b` (the public server, key in OpenBao) | none | Very good, ~1-3 s, **free tier** | the public demo |
 | OpenAI `gpt-4o-mini` (`AI_CHAT_PROVIDER=openai`) | none | Very good, fast, paid | you have an API key |
 
 **Pick the model per message.** The chat header has a model picker (`GET /api/v1/assistant/models`): when the
@@ -46,7 +45,6 @@ with each message and checked by `AiModelService` (only offered + downloaded mod
 Spring AI as `.options(ToolCallingChatOptions.builder().model(name))` — the other defaults (context size, keep-alive,
 tools) stay. Admins download more models in **Admin > AI & RAG** (it runs `ollama pull` in the background).
 
-Mac tip: install Ollama natively (uses the GPU) and set `OLLAMA_BASE_URL=http://host.docker.internal:11434`.
 
 ### "The AI is not working" — checklist
 
@@ -56,9 +54,9 @@ The same data is at `GET /api/v1/assistant/status` (`AiDiagnostics`):
 | Symptom | Cause | Fix |
 |---|---|---|
 | "basic mode" badge | started without AI | `./run.sh --ai` (or OpenAI key) |
-| "Model ... is not available yet" | first start still downloading ~2 GB | `docker compose logs -f ollama-init`, wait |
+| "Model ... is not available yet" | first start still downloading the model | `./run.sh logs ollama-init`, wait |
 | First answer takes 30-60 s | model loading into RAM | we now warm it up at start-up and keep it loaded (`keep-alive: 30m`) |
-| Answers slow on every question, Docker CPU ~1000 % | CPU inference (Docker has no GPU) | `./run.sh --ai-groq` (free), `--ai-native`, or pick a smaller model |
+| Answers slow on every question, Docker CPU ~1000 % | CPU inference (Docker has no GPU) | pick a smaller model in the chat header (`qwen2.5:0.5b`) |
 | Model says it booked but nothing happened | small model ignoring rules | only `holdSeats` + your **Confirm** can book — the card is the truth |
 
 ### What was refactored (and why) — a senior engineer's review

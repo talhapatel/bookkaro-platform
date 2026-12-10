@@ -4,15 +4,12 @@
 
 ```bash
 cd bookkaro-platform
-./run.sh            # gateway + 6 services + frontend + Postgres + Redis + Kafka → http://localhost:3000
-./run.sh --ai-groq  # + AI via Groq's FREE cloud API (fast, no load on your laptop)  ← recommended
-./run.sh --ai-native # + AI via the Ollama app on your Mac (uses the GPU)
-./run.sh --ai       # + AI via Ollama inside Docker (CPU only: slowest, capped at 4 CPUs)
-./run.sh --obs      # + Grafana (traces, metrics)            → http://localhost:3001
-./run.sh --full     # everything
+./run.sh            # everything → app http://localhost:3000 · Grafana :3001 · Kafka UI :8090
+./run.sh --ai       # the same + a local AI model (Ollama inside Docker, capped at 4 CPUs)
 ./run.sh --clean    # first stop old BookKaro containers and anything blocking our ports
 ```
 
+Only two Compose files exist: `docker-compose.yml` (everything) and `compose.ai.yml` (the local model, added by `--ai`).
 `./run.sh` checks Docker and your ports **before** starting, runs everything in the background (`-d`),
 waits until the gateway can reach catalog, booking and the assistant, then prints the URLs and how long it took.
 
@@ -34,8 +31,7 @@ After that, Docker **caches** all of it.
 
 | Mode | First run (downloads) | Next runs, no code change | After changing code |
 |---|---|---|---|
-| `./run.sh` (lean) | **~8–20 min** — ≈1.5 GB images + Maven/npm deps + 6 service images | **~1–2 min** | ~2–4 min (rebuilds changed services) |
-| `./run.sh --obs` | + ~2–5 min (Grafana LGTM image ≈1.5 GB) | + ~10 s | same |
+| `./run.sh` | **~10–25 min** — ≈3 GB images (incl. Grafana) + Maven/npm deps + 6 service images | **~1–2 min** | ~2–4 min (rebuilds changed services) |
 | `./run.sh --ai` | + ~3–8 min (Ollama ≈1 GB + qwen2.5:1.5b ≈1 GB) — runs **in the background**, the app is usable before | + ~10 s | same |
 
 Where the first-run time goes:
@@ -46,37 +42,24 @@ Where the first-run time goes:
 | `mvn package` inside Docker | downloads ~300 MB of dependencies (Spring Boot, Spring AI, Hibernate…) into a **cache mount**, reused next time |
 | `npm ci` | ~300 MB of node modules, cached in an image layer |
 | Services start | each service creates its tables with Flyway in its own database; catalog seeds ~240 shows, booking builds ~30 000 seats from the Kafka events (~30-60 s) |
-| Memory | 6 JVMs (≤ 512 MB each) + Kafka + Postgres: give Docker **6 GB** (10 GB with `--ai`) |
+| Memory | 6 JVMs (≤ 512 MB each) + Kafka + Postgres + Grafana: give Docker **8 GB** (12 GB with `--ai`) |
 
-## Choosing how to run the AI (all free)
+## The local AI (`./run.sh --ai`)
 
-Docker Desktop on a Mac or Windows laptop **cannot use the GPU**, so `./run.sh --ai` runs the model on your CPU.
-A 3B model then uses every core for 10-60 s per answer — that is the 1000 % CPU you see in Docker Desktop, and it can
-make the whole app feel unreachable. Pick the option that fits your machine:
+Docker Desktop on a Mac or Windows laptop **cannot use the GPU**, so the model runs on your CPU. To keep the laptop
+usable `compose.ai.yml` uses a small model (`qwen2.5:1.5b`, ~1 GB download), caps Ollama at 4 CPUs and 6 GB, and
+answers one question at a time. Expect 10-60 s per answer; the app is usable while the model downloads.
 
-| Option | Cost | Speed | Load on your laptop | Setup |
-|---|---|---|---|---|
-| **`./run.sh --ai-groq`** (recommended) | free tier, no card | ⚡ 1-3 s | none | free key at https://console.groq.com/keys → `GROQ_API_KEY=gsk_...` in `.env` |
-| `./run.sh --ai-gemini` | free tier | fast | none | key at https://aistudio.google.com/apikey → `GEMINI_API_KEY=...` in `.env` |
-| `./run.sh --ai-native` | free | 3-10 s (Apple GPU) | medium | install the Ollama app (https://ollama.com/download), `ollama pull qwen2.5:3b` |
-| `./run.sh --ai` | free | 10-60 s | **high** (capped: 4 CPUs, 6 GB) | nothing; downloads `qwen2.5:1.5b` (~1 GB) |
-
-Notes:
-- **Free tiers are rate limited** (requests per minute / per day, see the provider's console). Plenty for learning;
-  the app's own limit is 12 chat messages per user per minute.
-- With the cloud options the AI provider sees the chat text and the tool results (show times, your bookings in the
-  demo). Fine for this demo data; think about it before using real customer data.
-- Groq and Gemini speak the **OpenAI API**, so Spring AI uses the same OpenAI client with a different
-  `spring.ai.openai.base-url` — no code change. That is the power of Spring AI's `ChatModel` abstraction.
-- Models on Groq change over time; pick another with `GROQ_MODEL=...` (and `GROQ_MODELS=a,b` for the chat's picker).
-  Same for `GEMINI_MODEL`.
-- Still on Docker Ollama and it's slow? In the chat header pick `qwen2.5:0.5b`, or lower the cap in `.env`:
-  `OLLAMA_CPUS=2`, `OLLAMA_NUM_THREADS=2`. Embeddings are off by default (keyword RAG); `AI_EMBEDDING_PROVIDER=ollama` turns them on.
+- Slow? In the chat header pick `qwen2.5:0.5b`, or lower the cap in `.env`: `OLLAMA_CPUS=2`, `OLLAMA_NUM_THREADS=2`.
+- Better answers, more CPU: `OLLAMA_CHAT_MODEL=qwen2.5:3b` in `.env`.
+- Embeddings are off by default (keyword search for help articles); `AI_EMBEDDING_PROVIDER=ollama` turns them on.
+- The public demo uses a fast free cloud model (Groq) instead; its key lives in OpenBao
+  ([PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md)). Groq speaks the OpenAI API, so Spring AI uses the same client
+  with another base URL - no code change.
 
 Tips to make it faster:
-- Use `./run.sh` (lean) unless you're working on AI or observability.
-- For AI use `./run.sh --ai-groq` (free, nothing to download) or `./run.sh --ai-native` — see the table above.
-- Give Docker enough memory: **6 GB** lean, **10 GB** with local AI (Docker Desktop → Settings → Resources).
+- Use `./run.sh` without `--ai` unless you are working on the assistant.
+- Give Docker enough memory: **8 GB**, **12 GB** with local AI (Docker Desktop → Settings → Resources).
 - Don't `docker system prune -a` routinely — it deletes the caches that make the next start fast.
 
 ---
@@ -90,9 +73,8 @@ A port can be used by **one** program at a time. Something on your Mac was alrea
 2. A Postgres installed on your Mac (Homebrew, Postgres.app).
 3. Another project's Docker container.
 
-**Fixed now:** the new `docker-compose.yml` no longer publishes Postgres, Redis or Kafka to your Mac at all.
-They talk only on Docker's internal network, so they can't clash with anything. Only the **gateway** (3000:
-the app AND the API) is published, and it is configurable:
+**Fixed now:** `docker-compose.yml` publishes Postgres, Redis and Kafka on **unusual** ports (15432, 16379, 19094),
+only on 127.0.0.1, so they can't clash with a local install. The app itself is on 3000, and that is configurable:
 
 ```bash
 UI_PORT=3005 ./run.sh      # or put UI_PORT in .env
@@ -133,11 +115,11 @@ docker builder prune -f           # free build cache (next build is slower again
 | Symptom | Cause | Fix |
 |---|---|---|
 | `Docker is not running` | Docker Desktop closed | open Docker Desktop, wait for the whale icon to be steady |
-| a service keeps restarting / `exited (137)` | out of memory | raise Docker memory to 6–10 GB |
+| a service keeps restarting / `exited (137)` | out of memory | raise Docker memory to 8–12 GB |
 | page loads but "Cannot reach BookKaro" / 502 from the gateway | a service is still starting | wait for `./run.sh` to finish; `./run.sh status`; `./run.sh logs <service>` |
 | seat map empty right after the first start | booking-service is still reading `ShowScheduled` events | wait ~30 s and reload |
-| assistant says "basic mode" | no AI model configured / still downloading | `./run.sh --ai-groq`, or `./run.sh --ai` and wait for `ollama-init` to finish |
-| Docker CPU at 800-1000 %, app "cannot be reached" | the model is answering on the CPU | `./run.sh stop && ./run.sh --ai-groq` (or `--ai-native`); see "Choosing how to run the AI" |
+| assistant says "basic mode" | started without `--ai`, or the model is still downloading | `./run.sh --ai` and wait for `./run.sh logs ollama-init` to finish |
+| Docker CPU at 800-1000 %, app "cannot be reached" | the model is answering on the CPU | pick `qwen2.5:0.5b` in the chat, or `./run.sh` without `--ai`; see "The local AI" |
 | old data / weird state | volumes from earlier runs | `./run.sh reset && ./run.sh` |
 | Ctrl+C prints "Gracefully stopping…" | you ran `docker compose up` in the foreground | use `./run.sh` (background) and `./run.sh stop` |
 
@@ -146,7 +128,7 @@ docker builder prune -f           # free build cache (next build is slower again
 Open the `backend` folder as a Maven project. Start only the infrastructure in Docker:
 
 ```bash
-docker compose -f docker-compose.yml -f compose.dev-ports.yml up -d postgres db-init redis kafka
+docker compose up -d postgres db-init redis kafka
 ```
 
 Then run each service you need (`IdentityServiceApplication`, `CatalogServiceApplication`, ...) with these

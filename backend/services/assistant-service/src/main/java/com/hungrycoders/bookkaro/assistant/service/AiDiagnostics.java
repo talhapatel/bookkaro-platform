@@ -95,10 +95,10 @@ public class AiDiagnostics {
             return "Model " + model + " is not available yet at " + ollamaUrl
                     + ". First start downloads it (~2 GB): docker compose logs -f ollama-init";
         }
-        if (!modelReady) return "The API key is not set (OPENAI_API_KEY, or GROQ_API_KEY / GEMINI_API_KEY with ./run.sh).";
+        if (!modelReady) return "The API key is not set (OPENAI_API_KEY; on the public server it comes from OpenBao).";
         if (!warmedUp) return "Model found, loading it into memory...";
         return "ollama".equals(provider)
-                ? "Ready. On a CPU expect 10-60 s per answer; pick a smaller model above, or use ./run.sh --ai-groq (free, fast)."
+                ? "Ready. On a CPU expect 10-60 s per answer; pick a smaller model above if it is slow."
                 : "Ready.";
     }
 

@@ -210,8 +210,7 @@ public class AssistantService {
             }
         }
         String slow = "The AI did not answer within " + props.timeout().toSeconds() + " s"
-                + (fallbackModel == null ? "" : " (not even " + fallbackModel + ")") + ". Tip: pick a smaller model above, "
-                + "or use ./run.sh --ai-groq for a fast free AI.";
+                + (fallbackModel == null ? "" : " (not even " + fallbackModel + ")") + ". Tip: pick a smaller model above.";
         if ("agent".equals(mode)) {
             return new AssistantReply(conversation, slow, "ai", List.of(), List.of(), List.of(), List.of());
         }

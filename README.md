@@ -23,13 +23,12 @@ browser ─► API gateway (nginx :3000) ─► identity · catalog · booking �
 
 ## 1. Run it (one command)
 
-You only need **Docker Desktop** (give it **6 GB RAM**, 10 GB with local AI).
+You only need **Docker Desktop** (give it **8 GB RAM**, 12 GB with local AI).
 
 ```bash
 git clone https://github.com/talhapatel/bookkaro-platform.git && cd bookkaro-platform
-./run.sh            # all microservices + Postgres + Redis + Kafka + gateway
-./run.sh --ai-groq  # + AI via a FREE cloud API (GROQ_API_KEY in .env)  |  --ai-gemini  |  --ai-native  |  --ai (Ollama in Docker)
-./run.sh --obs      # + Grafana (traces across services, metrics)
+./run.sh            # everything: gateway, 6 services, Postgres, Redis, Kafka, Grafana, Kafka UI
+./run.sh --ai       # the same + a local AI model (Ollama in Docker)
 ./run.sh --clean    # if you get "port is already allocated"
 ```
 
@@ -37,19 +36,18 @@ git clone https://github.com/talhapatel/bookkaro-platform.git && cd bookkaro-pla
 |---|---|
 | Web app (and the whole API through the gateway) | http://localhost:3000 |
 | Swagger UI per service | http://localhost:3000/swagger/booking/swagger-ui.html (identity, catalog, booking, payment, notification, assistant) |
-| Grafana (with `--obs`) | http://localhost:3001 |
-| Kafka UI | `docker compose --profile tools up -d kafka-ui` → http://localhost:8090 |
+| Grafana (traces across services, metrics, logs) | http://localhost:3001 |
+| Kafka UI (watch the events) | http://localhost:8090 |
+
+Two Compose files, that's all: `docker-compose.yml` (everything) and `compose.ai.yml` (local AI, added by `--ai`).
 
 First run ~8-20 min (downloads + builds 6 services), afterwards ~1-2 min.
 Stop: `./run.sh stop` · fresh start: `./run.sh reset && ./run.sh` · logs: `./run.sh logs [booking-service]`.
 Details and fixes: [docs/RUNNING_LOCALLY.md](docs/RUNNING_LOCALLY.md). On Kubernetes: `scripts/k8s-up.sh` → http://localhost:30080 ([docs/KUBERNETES.md](docs/KUBERNETES.md)).
 
-**Free public demo URL**, two ways on an Oracle Cloud Always Free VM:
-
-| | How | Guide |
-|---|---|---|
-| Simple | Docker Compose, one script, HTTPS included | [docs/DEPLOY_FREE.md](docs/DEPLOY_FREE.md) |
-| **Like production** | **k3s Kubernetes + GitOps (Argo CD) + secrets in OpenBao (Vault)**: `git push` deploys, `git revert` rolls back | [docs/PRODUCTION_DEPLOY.md](docs/PRODUCTION_DEPLOY.md) · [simple version for students](docs/PRODUCTION_DEPLOY_SIMPLE.md) |
+**Free public demo, run like production** on an Oracle Cloud Always Free VM: **k3s Kubernetes + GitOps (Argo CD) +
+secrets in OpenBao (Vault)**. `git push` deploys, `git revert` rolls back →
+[docs/PRODUCTION_DEPLOY.md](docs/PRODUCTION_DEPLOY.md) · [simple version for students](docs/PRODUCTION_DEPLOY_SIMPLE.md)
 
 ```
 git push ─► CI: test, build images (amd64 + arm64) ─► GHCR ─► CI commits the new version to k8s/overlays/oracle
@@ -86,7 +84,7 @@ Oracle VM (k3s):  Argo CD pulls git ─► rolls out ─► gateway ─► 6 ser
    `PaymentSucceeded`, booking-service confirmed - a **saga over Kafka**.
 6. The bell 🔔 updates and a toast pops up **the moment** the booking is confirmed: notification-service only *listens
    to events* and pushes them to your open tab with **Server-Sent Events** ([REALTIME_NOTIFICATIONS.md](docs/REALTIME_NOTIFICATIONS.md)).
-7. Ask the ✨ assistant (`./run.sh --ai-groq`): *"Book 2 seats for RRR tomorrow evening"* → it holds the best seats and
+7. Ask the ✨ assistant (`./run.sh --ai`, or the public demo): *"Book 2 seats for RRR tomorrow evening"* → it holds the best seats and
    shows a card → **Confirm & pay**. The AI prepares, *you* confirm (**human in the loop**).
 8. As **admin**: schedule a show (overlap → 409), cancel a show → every booking is refunded automatically.
 
@@ -99,7 +97,8 @@ Bonus: `scripts/smoke-test.sh` fires 20 parallel requests at one seat — exactl
 ```
 bookkaro-platform/
 ├── run.sh                    one-command start (./run.sh --help)
-├── docker-compose.yml        gateway, frontend, 6 services, Postgres, Redis, Kafka (+ compose.*.yml add-ons)
+├── docker-compose.yml        everything: gateway, frontend, 6 services, Postgres, Redis, Kafka, Grafana, Kafka UI
+├── compose.ai.yml            + local AI (Ollama), used by ./run.sh --ai
 ├── gateway/                  API gateway: the URL → service routing table (nginx)
 ├── backend/                  Maven multi-module
 │   ├── common/               shared technical library (security, errors, outbox + Kafka, ServiceClient, metrics)
@@ -108,7 +107,7 @@ bookkaro-platform/
 ├── frontend/                 React app: app/, features/<area>/, shared/ (api, components, hooks, hoc)
 ├── k8s/                      Kubernetes: base + overlays (local, local-ai, ghcr, oracle = production-style) + components
 ├── infra/                    database-per-service bootstrap
-├── deploy/                   public demo: oracle-setup.sh (Compose) · k3s/ (bootstrap.sh, OpenBao setup, admin helpers)
+├── deploy/k3s/               the public server: bootstrap.sh (k3s + Argo CD), OpenBao setup, admin helpers
 ├── gitops/                   Argo CD "app of apps": OpenBao, External Secrets, platform glue, the app
 ├── scripts/                  smoke-test.sh, k8s-up.sh, k8s-down.sh
 ├── .github/                  CI/CD pipeline + Dependabot
@@ -140,7 +139,6 @@ learn one, know them all: [docs/CODE_STRUCTURE.md](docs/CODE_STRUCTURE.md).
 | [PAYMENTS.md](docs/PAYMENTS.md) | real payment sandboxes (Razorpay, Stripe), signatures, webhooks, reconciliation |
 | [KUBERNETES.md](docs/KUBERNETES.md) | Kubernetes from zero, BookKaro on a local cluster, 10 hands-on experiments |
 | [CI_CD.md](docs/CI_CD.md) | the pipeline job by job, GHCR publishing, deploying the images, next steps (Argo CD) |
-| [DEPLOY_FREE.md](docs/DEPLOY_FREE.md) | a free public demo with HTTPS on Oracle Cloud Always Free, in one command |
 | [TESTING_AND_CI.md](docs/TESTING_AND_CI.md) | testing microservices: per-service tests with fakes, Testcontainers, end-to-end |
 | [OBSERVABILITY.md](docs/OBSERVABILITY.md) | logs, metrics, traces across services with OpenTelemetry + Grafana |
 | ⭐ [INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) | 2-minute pitch, Q&A by topic, "design BookMyShow", STAR stories |
@@ -152,7 +150,7 @@ learn one, know them all: [docs/CODE_STRUCTURE.md](docs/CODE_STRUCTURE.md).
 ## 5. Developing from your IDE
 
 ```bash
-docker compose -f docker-compose.yml -f compose.dev-ports.yml up -d postgres db-init redis kafka
+docker compose up -d postgres db-init redis kafka              # only the infrastructure
 # IntelliJ: open backend/ as a Maven project, run e.g. BookingServiceApplication with
 #   DB_PORT=15432;REDIS_PORT=16379;KAFKA_BOOTSTRAP=localhost:19094      (ports 8081-8086, one per service)
 cd frontend && npm install && VITE_DIRECT=true npm run dev     # http://localhost:5173

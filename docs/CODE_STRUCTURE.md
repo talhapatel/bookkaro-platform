@@ -7,10 +7,12 @@ Six Spring Boot services that all look the same inside. Learn one, and you know 
 ```
 bookkaro-platform/
 ├── run.sh                    one command: start everything in Docker (./run.sh --help)
-├── docker-compose.yml        gateway, frontend, 6 services, Postgres, Redis, Kafka (+ compose.ai*.yml, compose.observability.yml)
+├── docker-compose.yml        everything: gateway, frontend, 6 services, Postgres, Redis, Kafka, Grafana, Kafka UI
+├── compose.ai.yml            + local AI (Ollama) for ./run.sh --ai
 ├── gateway/                  API gateway: nginx routing table (default.conf.template) + Dockerfile
 ├── infra/postgres/           create-databases.sql: one database per service
-├── deploy/                   free public demo: oracle-setup.sh, compose.public.yml, Caddyfile
+├── deploy/k3s/               public server: bootstrap.sh (k3s + Argo CD), OpenBao setup and helpers
+├── gitops/                   Argo CD apps: OpenBao, External Secrets, the app (k8s/overlays/oracle)
 ├── backend/                  Java 21 / Spring Boot 4 - a Maven multi-module build
 │   ├── pom.xml               parent: the module list + shared versions
 │   ├── Dockerfile            ONE Dockerfile for every service (--build-arg SERVICE=booking-service)
