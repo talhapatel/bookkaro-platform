@@ -7,12 +7,26 @@ json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 uuid() { python3 -c 'import uuid; print(uuid.uuid4())'; }
 step() { printf '\n\033[1;35m== %s\033[0m\n' "$*"; }
 
-step "Catalog"
+# The services answer before their demo data is ready: catalog seeds the shows, then booking builds each seat map
+# from the ShowScheduled events (Kafka). Wait for that data instead of failing on the first empty answer.
+# until_ok <seconds> <command...>: run the command every 2 s until it succeeds (prints its output) or time runs out.
+until_ok() {
+  local deadline=$((SECONDS + $1)); shift
+  until "$@" 2>/dev/null; do
+    [ "$SECONDS" -lt "$deadline" ] || { echo "timed out waiting for: $*" >&2; return 1; }
+    sleep 2
+  done
+}
+first_movie() { curl -sf "$B/movies?city=Mumbai&size=1" | json "d['content'][0]['id']"; }
+last_show()   { curl -sf "$B/movies/$1/showtimes?city=Mumbai" | json "[s['showId'] for v in d['venues'] for s in v['shows']][-1]"; }
+free_seats()  { curl -sf "$B/seat-maps/$1" | json "[s['id'] for r in d['rows'] for s in r['seats'] if s['status']=='AVAILABLE'][:2]" | tr -d ' ' | grep -v '^\[\]$'; }
+
+step "Catalog (waits up to 3 min for the demo data)"
 curl -sf "$B/cities" | json "', '.join(c['name'] for c in d)"
-MOVIE=$(curl -sf "$B/movies?city=Mumbai&size=1" | json "d['content'][0]['id']")
-SHOW=$(curl -sf "$B/movies/$MOVIE/showtimes?city=Mumbai" | json "[s['showId'] for v in d['venues'] for s in v['shows']][-1]")
+MOVIE=$(until_ok 180 first_movie)
+SHOW=$(until_ok 60 last_show "$MOVIE")
 echo "movie=$MOVIE show=$SHOW"
-SEATS=$(curl -sf "$B/seat-maps/$SHOW" | json "[s['id'] for r in d['rows'] for s in r['seats'] if s['status']=='AVAILABLE'][:2]" | tr -d ' ')
+SEATS=$(until_ok 120 free_seats "$SHOW")
 echo "seats=$SEATS"
 
 step "Login"
