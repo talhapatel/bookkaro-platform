@@ -30,28 +30,28 @@ resources:
 images:
   - name: bookkaro-identity-service
     newName: ghcr.io/talhapatel/bookkaro-identity-service
-    newTag: ea1c14c
+    newTag: 72b42a8
   - name: bookkaro-catalog-service
     newName: ghcr.io/talhapatel/bookkaro-catalog-service
-    newTag: ea1c14c
+    newTag: 72b42a8
   - name: bookkaro-booking-service
     newName: ghcr.io/talhapatel/bookkaro-booking-service
-    newTag: ea1c14c
+    newTag: 72b42a8
   - name: bookkaro-payment-service
     newName: ghcr.io/talhapatel/bookkaro-payment-service
-    newTag: ea1c14c
+    newTag: 72b42a8
   - name: bookkaro-notification-service
     newName: ghcr.io/talhapatel/bookkaro-notification-service
-    newTag: ea1c14c
+    newTag: 72b42a8
   - name: bookkaro-assistant-service
     newName: ghcr.io/talhapatel/bookkaro-assistant-service
-    newTag: ea1c14c
+    newTag: 72b42a8
   - name: bookkaro-frontend
     newName: ghcr.io/talhapatel/bookkaro-frontend
-    newTag: ea1c14c
+    newTag: 72b42a8
   - name: bookkaro-gateway
     newName: ghcr.io/talhapatel/bookkaro-gateway
-    newTag: ea1c14c
+    newTag: 72b42a8
 
 patches:
   # assistant-service: AI settings (provider, model, API key) come from OpenBao, not from git.
