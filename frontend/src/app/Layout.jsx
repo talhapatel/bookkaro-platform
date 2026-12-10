@@ -5,6 +5,7 @@ import { AssistantWidget } from '../features/assistant/AssistantWidget'
 import { NotificationBell } from '../features/notifications/NotificationBell'
 import { SearchBar } from '../features/search/SearchBar'
 import { withErrorBoundary } from '../shared/hoc/withErrorBoundary'
+import { LiveVersion } from '../shared/components/LiveVersion'
 
 // If the chat widget ever crashes, it disappears instead of taking the whole page down.
 const SafeAssistantWidget = withErrorBoundary(AssistantWidget)
@@ -46,6 +47,7 @@ export function Layout() {
         BookKaro - a learning project (Spring Boot · Spring AI · React). Movie titles belong to their owners and are used for learning only; cinemas, shows and prices are made up. Posters (optional) come from TMDB - this product uses the TMDB API but is not endorsed or certified by TMDB.
         <span className="mx-2">·</span><Link className="hover:text-brand-600" to="/help">Help & scenarios</Link>
         <span className="mx-2">·</span><a className="hover:text-brand-600" href="/swagger/booking/swagger-ui.html">API docs</a>
+        <div className="mt-2"><LiveVersion /></div>
       </footer>
       <SafeAssistantWidget />
     </div>

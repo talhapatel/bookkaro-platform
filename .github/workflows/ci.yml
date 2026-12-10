@@ -159,6 +159,8 @@ jobs:
           build-args: |
             SERVICE=${{ matrix.service }}
             VITE_PUBLIC_DEMO=true
+            BUILD_SHA=${{ github.sha }}
+            BUILD_TIME=${{ github.event.head_commit.timestamp }}
           push: false
           load: true
           tags: bookkaro-${{ matrix.name }}:ci
@@ -191,6 +193,8 @@ jobs:
           build-args: |
             SERVICE=${{ matrix.service }}
             VITE_PUBLIC_DEMO=true
+            BUILD_SHA=${{ github.sha }}
+            BUILD_TIME=${{ github.event.head_commit.timestamp }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |

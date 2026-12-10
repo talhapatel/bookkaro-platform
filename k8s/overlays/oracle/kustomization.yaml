@@ -11,7 +11,7 @@
 #   way in                   Traefik Ingress on the server's IP (ingress.yaml) + Cloudflare tunnel for HTTPS (tunnel.yaml)
 #   backups                  nightly pg_dump CronJob (backup.yaml)
 #
-# Own domain with a Let's Encrypt certificate? Uncomment the component at the bottom (docs, "HTTPS with a domain").
+# HTTPS on https://bookkaro-talha.duckdns.org: the component at the bottom (k8s/components/https-domain).
 # =====================================================================================================
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -78,6 +78,6 @@ patches:
         path: /spec/template/spec/containers/0/resources/limits/memory
         value: 1Gi
 
-# Own domain + Let's Encrypt (needs the cert-manager Argo CD app, see docs/PRODUCTION_DEPLOY.md):
-# components:
-#   - ../../components/https-domain
+# Our free domain https://bookkaro-talha.duckdns.org with a Let's Encrypt certificate (cert-manager app in gitops/apps).
+components:
+  - ../../components/https-domain

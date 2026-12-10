@@ -104,13 +104,14 @@ for d in identity-service catalog-service booking-service payment-service notifi
 done
 
 PUBLIC_IP="$(curl -fsS -m 5 https://checkip.amazonaws.com 2>/dev/null || echo '<server-ip>')"
+DOMAIN="$(grep -m1 -o 'value: [a-z0-9.-]*\.[a-z]*$' k8s/components/https-domain/kustomization.yaml | cut -d' ' -f2 || true)"
 TUNNEL="$(kubectl -n bookkaro logs deploy/cloudflared 2>/dev/null | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1 || true)"
 cat <<EOF
 
 $(printf '\033[1;32m')BookKaro runs on Kubernetes, deployed by Argo CD, with secrets from OpenBao.$(printf '\033[0m')
 
-  App (HTTP)         http://${PUBLIC_IP}/
-  App (HTTPS)        ${TUNNEL:-kubectl -n bookkaro logs deploy/cloudflared | grep trycloudflare}
+  App                https://${DOMAIN:-<your domain>}/   (certificate: 1-3 minutes after the first start)
+  Backup link        ${TUNNEL:-kubectl -n bookkaro logs deploy/cloudflared | grep trycloudflare}
   Admin login        admin@bookkaro.dev / see: bash deploy/k3s/bao.sh kv get -field=DEMO_ADMIN_PASSWORD secret/bookkaro/app
 
   Dashboards (from your laptop, through SSH - nothing is exposed to the internet):

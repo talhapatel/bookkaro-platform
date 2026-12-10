@@ -7,7 +7,8 @@ metadata:
 spec:
   acme:
     server: https://acme-v02.api.letsencrypt.org/directory
-    email: you@example.com            # expiry warnings go here
+    # No e-mail on purpose (this repo is public). Renewal is automatic; add "email: you@example.com" here to get
+    # Let's Encrypt's warnings if a renewal ever fails.
     privateKeySecretRef:
       name: letsencrypt-account-key
     solvers:

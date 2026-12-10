@@ -1,5 +1,5 @@
-# OPTIONAL - only for "HTTPS with your own domain" (k8s/components/https-domain).
-# To enable: git mv gitops/optional/cert-manager.yaml gitops/apps/   then commit and push.
+# cert-manager: gets free Let's Encrypt certificates for https://bookkaro-talha.duckdns.org and renews them.
+# Used by k8s/components/https-domain (the Ingress asks for a certificate with an annotation).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -24,7 +24,7 @@ spec:
     # 2. our ClusterIssuer "letsencrypt" (set your e-mail in that file)
     - repoURL: https://github.com/talhapatel/bookkaro-platform.git
       targetRevision: main
-      path: gitops/optional/cert-manager-config
+      path: gitops/cert-manager-config
   destination:
     server: https://kubernetes.default.svc
     namespace: cert-manager

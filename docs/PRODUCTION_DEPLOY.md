@@ -221,8 +221,8 @@ kubectl -n bookkaro get pods -w
 free -h                                      # whole stack: roughly 7-8 GB
 ```
 
-The app answers on **http://\<server-ip\>/** and on the HTTPS tunnel address the script printed. For the IP
-address, Oracle's **Security List** must allow port 80: Oracle console → your VM → Subnet → Security List → Add
+The app answers on **https://bookkaro-talha.duckdns.org** (and on the Cloudflare tunnel address the script printed,
+as a backup). For the domain, Oracle's **Security List** must allow ports 80 and 443: Oracle console → your VM → Subnet → Security List → Add
 Ingress Rule → source `0.0.0.0/0`, TCP, port `80,443`.
 
 ### Open the dashboards (nothing admin-related is exposed to the internet)
@@ -236,15 +236,21 @@ bash deploy/k3s/dashboards.sh
 
 Argo CD on http://localhost:8080, OpenBao on http://localhost:8200, Grafana on http://localhost:3001.
 
-### HTTPS with your own domain (optional)
+### HTTPS on the free domain (set up)
 
-1. A free domain (e.g. duckdns.org) pointing at the server IP; ports 80 and 443 open in the Security List.
-2. `git mv gitops/optional/cert-manager.yaml gitops/apps/`
-3. Your domain in `k8s/components/https-domain/kustomization.yaml`, your e-mail in
-   `gitops/optional/cert-manager-config/cluster-issuer.yaml`.
-4. Uncomment the `components:` lines at the end of `k8s/overlays/oracle/kustomization.yaml`.
-5. `bash deploy/k3s/bao.sh kv patch secret/bookkaro/app PUBLIC_URL=https://your.domain`
-6. Commit, push. cert-manager gets a Let's Encrypt certificate and renews it every ~60 days.
+The demo answers on **https://bookkaro-talha.duckdns.org** with a free Let's Encrypt certificate:
+
+1. **DuckDNS** (duckdns.org, sign in with GitHub or Google) points `bookkaro-talha` at the server's public IP.
+2. Oracle's **Security List** allows TCP 80 and 443 (step above).
+3. `gitops/apps/cert-manager.yaml` installs cert-manager; `gitops/cert-manager-config/cluster-issuer.yaml` says
+   "use Let's Encrypt, prove ownership over HTTP through Traefik".
+4. `k8s/components/https-domain/` (enabled in `k8s/overlays/oracle`) puts the host name, the TLS section and an
+   http→https redirect on the Ingress. cert-manager sees the annotation, gets the certificate and renews it every ~60 days.
+5. Once: `bash deploy/k3s/bao.sh kv patch secret/bookkaro/app PUBLIC_URL=https://bookkaro-talha.duckdns.org`
+   then `kubectl -n bookkaro rollout restart deploy/payment-service`.
+
+Check it: `kubectl -n bookkaro get certificate` (READY True) · stuck? `kubectl -n bookkaro describe challenge`.
+Another domain: change the name in `k8s/components/https-domain/` (3 places), commit, push, update DuckDNS.
 
 ### Starting from scratch
 
