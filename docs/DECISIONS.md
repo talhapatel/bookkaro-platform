@@ -28,7 +28,7 @@ separates a senior answer from a junior one.
 | [020](#adr-020) | Delivery: Docker Compose locally, Kubernetes manifests, images published by CI |
 | [021](#adr-021) | Observability built in from day one |
 | [022](#adr-022) | Service discovery by Kubernetes / Docker DNS, not Eureka |
-| [023](#adr-023) | API gateway: nginx everywhere, Gateway API as the production path |
+| [023](#adr-023) | API gateway: the same nginx in Compose and Kubernetes, Traefik in front on the server |
 | [024](#adr-024) | Service-to-service security: short-lived SERVICE tokens for `/internal/**` |
 | [025](#adr-025) | Testing services in isolation with fakes + one end-to-end smoke test |
 | [026](#adr-026) | Secrets in OpenBao, delivered by External Secrets Operator |
@@ -166,7 +166,7 @@ separates a senior answer from a junior one.
 - **Decision:** the assistant-service talks to Spring AI's `ChatClient`. The model is configuration: local Ollama, or any
   OpenAI-compatible API (Groq and Gemini have free tiers) via `spring.ai.openai.base-url`.
 - **Why:** no vendor lock-in; free local development; switch to a stronger model without code changes.
-- **Where:** `application.yml` (`spring.ai.*`), Groq by default (`docker-compose.yml`, key in `.env`; OpenBao `secret/bookkaro/assistant` on the public server), `compose.ollama.yml` for a local model, [GEN_AI.md](GEN_AI.md).
+- **Where:** `application.yml` (`spring.ai.*`), Groq by default (`docker-compose.yml`, key in `.env`; OpenBao `secret/bookkaro/assistant` on the public server), the `ollama` profile in `docker-compose.yml` for a local model, [GEN_AI.md](GEN_AI.md).
 
 ## <a id="adr-014"></a>ADR-014 The AI prepares, the human confirms
 
@@ -210,14 +210,14 @@ separates a senior answer from a junior one.
   `*IT` tests that start the whole app against a **real Postgres** (Testcontainers) and call it over HTTP.
 - **Why:** H2/mocks hide real bugs (SQL dialect, locking, transactions). Our ITs found a `LazyInitializationException`
   that mocks never would.
-- **Where:** `src/test/java`, [TESTING_AND_CI.md](TESTING_AND_CI.md).
+- **Where:** `src/test/java`, [CI_CD.md](CI_CD.md#2-the-tests-what-each-kind-proves).
 
 ## <a id="adr-020"></a>ADR-020 Delivery: Docker Compose locally, Kubernetes manifests, images published by CI
 
-- **Decision:** one Dockerfile builds any service (`--build-arg SERVICE=...`); `run.sh` + Docker Compose start the
-  whole system with one command; Kustomize manifests (one Deployment + Service per service) for Kubernetes; GitHub
+- **Decision:** one Dockerfile builds any service (`--build-arg SERVICE=...`); one Docker Compose file starts the
+  whole system with one command (`docker compose up -d --build`, no wrapper script, so students learn the real tool); Kustomize manifests (one Deployment + Service per service) for Kubernetes; GitHub
   Actions tests each service in parallel, runs an end-to-end test, and on `main` publishes 8 images to GHCR.
-- **Where:** `run.sh`, `docker-compose.yml`, `k8s/`, `.github/workflows/ci.yml`, [CI_CD.md](CI_CD.md),
+- **Where:** `docker-compose.yml`, `k8s/`, `.github/workflows/ci.yml`, [CI_CD.md](CI_CD.md),
   [KUBERNETES.md](KUBERNETES.md).
 
 ## <a id="adr-021"></a>ADR-021 Observability built in from day one
@@ -240,14 +240,14 @@ separates a senior answer from a junior one.
 - **Where:** `bookkaro-common.yml` (`bookkaro.services.*`), `k8s/base/services-config.yaml`,
   [MICROSERVICES.md](MICROSERVICES.md#3-service-discovery-why-no-eureka).
 
-## <a id="adr-023"></a>ADR-023 API gateway: nginx everywhere, Gateway API as the production path
+## <a id="adr-023"></a>ADR-023 API gateway: the same nginx in Compose and Kubernetes, Traefik in front on the server
 
 - **Problem:** one entry point for the browser, routing by URL to the owning service, rate limiting, no CORS.
-- **Decision:** a small nginx image (`gateway/`) with the routing table, used in Docker Compose AND Kubernetes
-  (NodePort 30080). For real clusters, the same table as a Kubernetes Gateway API `HTTPRoute`
-  (`k8s/optional/gateway-api.yaml`).
-- **Why not Ingress?** The community ingress-nginx controller was retired in March 2026; Gateway API is the official
-  successor. **Why not Spring Cloud Gateway?** It is a fine choice when you need Java logic at the edge, but costs one
+- **Decision:** a small nginx image (`gateway/`) with the routing table, used in Docker Compose AND Kubernetes.
+  On the server, k3s's Traefik Ingress sits in front for the domain and HTTPS.
+- **Why Traefik and not ingress-nginx?** The community ingress-nginx controller was retired in March 2026; Traefik
+  ships with k3s and is maintained. Gateway API `HTTPRoute`s are the next step for bigger setups.
+  **Why not Spring Cloud Gateway?** It is a fine choice when you need Java logic at the edge, but costs one
   more JVM and more code than this project needs.
 - **Where:** `gateway/default.conf.template`, `k8s/base/app/gateway.yaml`, [MICROSERVICES.md](MICROSERVICES.md#2-api-gateway).
 
@@ -282,7 +282,7 @@ separates a senior answer from a junior one.
   licence (Vault moved to the BSL), free. **Why not Sealed Secrets:** encrypted files in git are fine, but no
   central store, no versions to roll back, no runtime rotation.
 - **Trade-off:** on one free VM the unseal key is stored in the cluster (auto-unseal CronJob); a company uses a
-  cloud KMS. Learning clusters keep the simple generated Secret (`k8s/components/demo-secrets`).
+  cloud KMS. On your Mac, Docker Compose reads secrets from `.env` instead.
 - **Where:** `k8s/overlays/oracle/secrets.yaml`, `gitops/platform/`, `deploy/k3s/openbao-init.sh`,
   [PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md#3-secrets-and-arguments-from-openbao).
 

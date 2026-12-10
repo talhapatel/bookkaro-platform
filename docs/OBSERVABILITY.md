@@ -11,7 +11,7 @@
 ## Try it
 
 ```bash
-./run.sh
+docker compose up -d --build
 # open http://localhost:3001  (Grafana, no login - always part of the stack)
 ```
 
@@ -33,7 +33,7 @@ Make a booking in the UI, then in Grafana:
 | AI answers: real AI vs fallback | `sum by (mode) (rate(bookkaro_assistant_latency_count[15m]))` |
 | HTTP p95 latency per endpoint | `histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket[5m])))` |
 
-3. Copy a `traceId` from a service log line (`./run.sh logs booking-service`) and paste it into Tempo:
+3. Copy a `traceId` from a service log line (`docker compose logs booking-service`) and paste it into Tempo:
    logs ↔ traces correlation.
 
 ## Where the code is

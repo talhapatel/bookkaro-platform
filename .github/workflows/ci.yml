@@ -2,7 +2,7 @@
 #   CI (every push + pull request):
 #     backend   -> per service, in parallel: unit + architecture + Testcontainers integration tests (mvn verify)
 #     frontend  -> lint + unit tests + production build
-#     k8s       -> renders the Kustomize overlays and validates them against the Kubernetes schema
+#     k8s       -> renders the server's Kustomize overlay and validates it against the Kubernetes schema
 #     e2e       -> starts the WHOLE system with docker compose and runs scripts/smoke-test.sh through the gateway
 #     images    -> builds the 8 Docker images (6 services, frontend, gateway) and scans them for vulnerabilities
 #   CD (only on main, after everything above is green):
@@ -91,14 +91,11 @@ jobs:
         run: |
           curl -sSL https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.7.1/kustomize_v5.7.1_linux_amd64.tar.gz | tar xz -C /usr/local/bin
           curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar xz -C /usr/local/bin
-      # Render every overlay and validate each object against the Kubernetes API schema.
-      - name: Render and validate overlays
+      # Render the server's manifests and validate each object against the Kubernetes API schema.
+      - name: Render and validate k8s/overlays/oracle + gitops
         run: |
-          for overlay in local local-ai ghcr oracle; do
-            echo "== $overlay"
-            # ExternalSecret has no built-in schema: skipped here, its controller validates it in the cluster
-            kustomize build k8s/overlays/$overlay | kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.33.0
-          done
+          # ExternalSecret, Middleware have no built-in schema: skipped here, their controllers validate them
+          kustomize build k8s/overlays/oracle | kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.33.0
           echo "== gitops" && kubeconform -strict -summary -ignore-missing-schemas gitops
 
   e2e:

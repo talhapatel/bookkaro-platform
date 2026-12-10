@@ -6,7 +6,7 @@
 | # | Building block | BookKaro uses |
 |---|---|---|
 | 1 | [Repository layout](#1-repository-layout-one-repo-many-services) | monorepo, `common` + `contracts` libraries, one folder per service |
-| 2 | [API gateway](#2-api-gateway) | nginx locally and on Kubernetes; Gateway API (HTTPRoute) as the production path |
+| 2 | [API gateway](#2-api-gateway) | the same nginx gateway in Docker Compose and Kubernetes, behind Traefik on the server |
 | 3 | [Service discovery](#3-service-discovery-why-no-eureka) | DNS names from Docker / Kubernetes - **no Eureka** |
 | 4 | [Synchronous calls](#4-synchronous-calls-between-services) | `RestClient` + ready-made clients from `contracts` |
 | 5 | [Resilience](#5-resilience-timeouts-and-circuit-breakers) | timeouts + Resilience4j circuit breaker per target service |
@@ -88,9 +88,10 @@ Many companies ALSO validate at the gateway to reject bad tokens early; that is 
 | **Kubernetes Gateway API** (HTTPRoute) | the official successor of Ingress | portable, typed routes, header/weight-based routing (canary) | needs a controller installed (Envoy Gateway, NGINX Gateway Fabric, Traefik, Istio...) |
 | Cloud gateway (AWS API Gateway, Azure APIM, Apigee) | managed | API keys, quotas, monetisation | paid, cloud-specific |
 
-**In Kubernetes** we run the same nginx gateway image (`k8s/base/app/gateway.yaml`, NodePort 30080) so it works on
-any laptop cluster with zero installs. The production path is in `k8s/optional/gateway-api.yaml`: the **same routing
-table** as a Gateway API `HTTPRoute`. With a Gateway controller installed, apply it and remove the nginx gateway.
+**In Kubernetes** we run the same nginx gateway image (`k8s/base/app/gateway.yaml`). On the server, Traefik (k3s's
+Ingress controller, still maintained) is the door from the internet: it handles the domain and HTTPS and hands every
+request to our gateway, which does the routing. A bigger setup could move the routing table into Gateway API
+`HTTPRoute`s and drop the nginx gateway.
 
 > Interview line: *"The gateway is the single entry point: routing by path to the owning service, TLS, rate limiting,
 > request ids. Auth is verified in each service too. On Kubernetes, Gateway API is the successor of Ingress since
@@ -270,7 +271,7 @@ Compensation example: hold expired → `BookingConfirmationFailed` → payment-s
 - `X-Request-Id`: created by the gateway, logged by every service (`[booking-service] [<id>]` in each log line), and
   forwarded on service-to-service calls by `ServiceClient`.
 - **Distributed tracing** (OpenTelemetry): one trace shows gateway → assistant → booking → Postgres with timings.
-  `./run.sh` → Grafana (http://localhost:3001) → Tempo.
+  Grafana (http://localhost:3001) → Tempo.
 - **Metrics** per service (`application` tag = service name): latency percentiles, outbox backlog, events delivered,
   circuit breaker state. See [OBSERVABILITY.md](OBSERVABILITY.md).
 - **Health**: `/actuator/health/liveness` and `/readiness` drive Kubernetes restarts and traffic.
@@ -286,12 +287,12 @@ Compensation example: hold expired → `BookingConfirmationFailed` → payment-s
 
 Why fakes and not starting all services in each test? Fast, deterministic tests that a team can run alone.
 The step up is **consumer-driven contract tests** (Pact / Spring Cloud Contract): the consumer's expectations are
-verified against the provider's build. See [TESTING_AND_CI.md](TESTING_AND_CI.md).
+verified against the provider's build. See [CI_CD.md](CI_CD.md#2-the-tests-what-each-kind-proves).
 
 ## 14. Deployment
 
 - One Dockerfile builds any service: `docker build --build-arg SERVICE=booking-service backend`.
-- Docker Compose: `./run.sh` (all services, Postgres, Kafka, Redis, gateway, frontend).
+- Docker Compose: `docker compose up -d --build` (all services, Postgres, Kafka, Redis, gateway, frontend).
 - Kubernetes: one `Service` + `Deployment` per service (`k8s/base/services/`), an init container that creates the
   service's own database, probes, resource requests/limits, HPA for booking and catalog. See [KUBERNETES.md](KUBERNETES.md).
 - CI builds and tests each service in parallel, runs the end-to-end test, then publishes 8 images to GHCR.

@@ -86,7 +86,7 @@ Details that matter (and are implemented in `Signatures` / the gateways):
    RAZORPAY_KEY_ID=rzp_test_xxxxxxxxxxxx
    RAZORPAY_KEY_SECRET=xxxxxxxxxxxxxxxxxxxx
    ```
-5. `./run.sh` again (it restarts payment-service with the new keys) → the checkout page now shows **🟦 Razorpay**.
+5. `docker compose up -d` again (it restarts payment-service with the new keys) → the checkout page now shows **🟦 Razorpay**.
 6. Pay with test card **4111 1111 1111 1111** (any future expiry, any CVV; on the OTP screen choose *Success*)
    or UPI **success@razorpay** / **failure@razorpay**.
 
@@ -103,7 +103,7 @@ Without webhooks everything still works through the browser callback and the rec
    ```
    STRIPE_SECRET_KEY=sk_test_xxxxxxxxxxxxxxxx
    ```
-3. `./run.sh` again → the checkout page shows **🟪 Stripe**.
+3. `docker compose up -d` again → the checkout page shows **🟪 Stripe**.
 4. Pay with **4242 4242 4242 4242**, any future date, any CVC. Declined card: **4000 0000 0000 0002**.
    3-D Secure challenge: **4000 0025 0000 3155**.
 5. You are redirected back; the page asks payment-service to *refresh* the payment and the booking confirms.
@@ -113,7 +113,7 @@ Without webhooks everything still works through the browser callback and the rec
 stripe login
 stripe listen --forward-to localhost:3000/api/v1/webhooks/stripe
 ```
-It prints `whsec_…` → put it in `STRIPE_WEBHOOK_SECRET` and run `./run.sh` again. Try `stripe trigger checkout.session.completed`.
+It prints `whsec_…` → put it in `STRIPE_WEBHOOK_SECRET` and run `docker compose up -d` again. Try `stripe trigger checkout.session.completed`.
 
 > Currency: sessions are created in **INR** (`STRIPE_CURRENCY=inr`). If your Stripe account refuses INR,
 > set `STRIPE_CURRENCY=gbp` — fine for testing, the number is then treated as pence.

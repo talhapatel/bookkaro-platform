@@ -6,9 +6,8 @@ Six Spring Boot services that all look the same inside. Learn one, and you know 
 
 ```
 bookkaro-platform/
-├── run.sh                    one command: start everything in Docker (./run.sh --help)
-├── docker-compose.yml        everything: gateway, frontend, 6 services, Postgres, Redis, Kafka, Grafana, Kafka UI
-├── compose.ollama.yml        optional local AI (Ollama) instead of Groq: ./run.sh --ollama
+├── docker-compose.yml        runs everything on your computer: docker compose up -d --build (+ --profile ollama)
+├── .env.example              your local settings template (copy to .env)
 ├── gateway/                  API gateway: nginx routing table (default.conf.template) + Dockerfile
 ├── infra/postgres/           create-databases.sql: one database per service
 ├── deploy/k3s/               public server: bootstrap.sh (k3s + Argo CD), OpenBao setup and helpers
@@ -32,9 +31,9 @@ bookkaro-platform/
 │       ├── notification-service/   :8085  email / SMS / in-app messages (reacts to events only)
 │       └── assistant-service/      :8086  Gen AI: chat agent, RAG, tools, MCP server
 ├── frontend/                 React 19 + Vite: app/ (routes, layout), features/<area>/, shared/ (api, components, hooks, hoc)
-├── k8s/                      Kubernetes (Kustomize): base (services/, app/, data/) + overlays local / local-ai / ghcr + optional/
-├── scripts/                  smoke-test.sh (end-to-end through the gateway), k8s-up.sh, k8s-down.sh
-├── .github/                  CI/CD pipeline (workflows/ci.yml) + Dependabot
+├── k8s/                      Kubernetes for the server (Kustomize): base/ + overlays/oracle + components/https-domain
+├── scripts/                  smoke-test.sh (end-to-end through the gateway)
+├── .github/                  CI/CD pipeline (workflows/ci.yml)
 └── docs/                     ← you are here
 ```
 
@@ -110,7 +109,7 @@ controller  →  service  →  repository  →  entity
 
 | I want to change... | Go to |
 |---|---|
-| which URL goes to which service | `gateway/default.conf.template` (and `k8s/optional/gateway-api.yaml`, `frontend/vite.config.js`) |
+| which URL goes to which service | `gateway/default.conf.template` (and `frontend/vite.config.js` for `npm run dev`) |
 | a setting for all services | `backend/common/src/main/resources/bookkaro-common.yml` |
 | one service's settings | `backend/services/<name>-service/src/main/resources/application.yml` |
 | seat price rules | `booking-service/.../booking/rules/pricing/` |

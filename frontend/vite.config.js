@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 // `npm run dev` talks to the services in one of two ways:
-//   - the whole system runs in Docker (./run.sh): send every /api call to the API gateway   (default)
+//   - the whole system runs in Docker (docker compose up): send every /api call to the API gateway   (default)
 //   - you run services from your IDE: VITE_DIRECT=true npm run dev  -> the same routing table as the gateway,
 //     straight to each service's port (gateway/default.conf.template is the source of truth).
 const GATEWAY = process.env.VITE_GATEWAY ?? 'http://localhost:3000'

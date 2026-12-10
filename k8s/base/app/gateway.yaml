@@ -1,8 +1,7 @@
-# The API GATEWAY (nginx + gateway/default.conf.template): the single entry point of the cluster.
-# NodePort 30080 = reachable on every node -> on Docker Desktop: http://localhost:30080
+# The API GATEWAY (nginx + gateway/default.conf.template): the single entry point of the app.
 #   /api/v1/<area>/... -> the owning service     /  -> frontend
-# In a real cluster you would put a Gateway API HTTPRoute (k8s/optional/gateway-api.yaml) or a cloud load
-# balancer in front instead of a NodePort - see docs/MICROSERVICES.md, "API gateway".
+# Only reachable inside the cluster (ClusterIP). The internet reaches it through Traefik (overlays/oracle/ingress.yaml)
+# or the Cloudflare tunnel (overlays/oracle/tunnel.yaml).
 apiVersion: v1
 kind: Service
 metadata:
@@ -10,14 +9,13 @@ metadata:
   labels:
     app.kubernetes.io/name: gateway
 spec:
-  type: NodePort
+  type: ClusterIP
   selector:
     app.kubernetes.io/name: gateway
   ports:
     - name: http
       port: 80
       targetPort: 80
-      nodePort: 30080
 ---
 apiVersion: apps/v1
 kind: Deployment

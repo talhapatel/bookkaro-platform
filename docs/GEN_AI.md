@@ -40,7 +40,7 @@ spring.ai.model.embedding: ollama   # or openai, or none
 | OpenAI `gpt-4o-mini` (`AI_CHAT_PROVIDER=openai`) | none | Very good, fast, paid | you have an API key |
 
 **Pick the model per message.** The chat header has a model picker (`GET /api/v1/assistant/models`): when the
-default feels slow, choose a smaller one like `qwen2.5:1.5b` (downloaded by `./run.sh --ollama` too). The choice is sent
+default feels slow, choose a smaller one like `qwen2.5:1.5b` (downloaded by the Ollama profile too). The choice is sent
 with each message and checked by `AiModelService` (only offered + downloaded models are accepted), then passed to
 Spring AI as `.options(ToolCallingChatOptions.builder().model(name))` — the other defaults (context size, keep-alive,
 tools) stay. Admins download more models in **Admin > AI & RAG** (it runs `ollama pull` in the background).
@@ -53,8 +53,8 @@ The same data is at `GET /api/v1/assistant/status` (`AiDiagnostics`):
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| "basic mode" badge | no `GROQ_API_KEY` in `.env` | add the free key and `./run.sh`, or `./run.sh --ollama` |
-| "Model ... is not available yet" | first start still downloading the model | `./run.sh logs ollama-init`, wait |
+| "basic mode" badge | no `GROQ_API_KEY` in `.env` | add `AI_CHAT_PROVIDER=openai` + the free key to `.env` and `docker compose up -d`, or use the Ollama profile |
+| "Model ... is not available yet" | first start still downloading the model | `docker compose logs -f ollama-init`, wait |
 | First answer takes 30-60 s | model loading into RAM | we now warm it up at start-up and keep it loaded (`keep-alive: 30m`) |
 | Answers slow on every question, Docker CPU ~1000 % | CPU inference (Docker has no GPU) | pick a smaller model in the chat header (`qwen2.5:0.5b`) |
 | Model says it booked but nothing happened | small model ignoring rules | only `holdSeats` + your **Confirm** can book — the card is the truth |

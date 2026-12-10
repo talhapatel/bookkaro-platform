@@ -82,7 +82,7 @@ function QuickStart() {
           <p className="mt-3 text-sm text-slate-700">
             This is a live demo of an open learning project. The code, the docs and the admin console are yours to explore
             locally: <a className="text-brand-600 hover:underline" href="https://github.com/talhapatel/bookkaro-platform" target="_blank" rel="noreferrer">github.com/talhapatel/bookkaro-platform</a>
-            {' '}→ <code>./run.sh</code>. Demo data may be reset at any time.
+            {' '}→ <code>docker compose up -d --build</code>. Demo data may be reset at any time.
           </p>
         </section>
       ) : (
@@ -97,7 +97,7 @@ function QuickStart() {
           ))}
         </ul>
         <p className="mt-3 text-xs text-slate-500">
-          Start: <code>./run.sh</code> (everything, Grafana and Kafka UI included) · AI: free <code>GROQ_API_KEY</code> in <code>.env</code>, or local: <code>./run.sh --ollama</code> · fresh demo data: <code>./run.sh reset && ./run.sh</code>
+          Start: <code>docker compose up -d --build</code> (everything, Grafana and Kafka UI included) · AI: free Groq key in <code>.env</code>, or local: <code>docker compose --profile ollama up -d --build</code> · fresh demo data: <code>./run.sh reset && ./run.sh</code>
         </p>
       </section>
       )}

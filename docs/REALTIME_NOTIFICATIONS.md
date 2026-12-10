@@ -95,8 +95,8 @@ location = /api/v1/notifications/stream {
 }
 ```
 
-The service also sends `X-Accel-Buffering: no`, which tells any nginx in front not to buffer. On Kubernetes with
-Gateway API, the stream route has `timeouts: { request: 0s }` (no timeout) in `k8s/optional/gateway-api.yaml`.
+The service also sends `X-Accel-Buffering: no`, which tells any nginx in front not to buffer. On the server, Traefik
+(the Ingress) streams responses as they come and has no response timeout by default, so nothing more is needed.
 
 ## 5. Frontend: why `fetch` and not `EventSource`?
 

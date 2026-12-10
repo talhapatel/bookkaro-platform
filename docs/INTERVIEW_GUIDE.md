@@ -58,8 +58,8 @@ Eureka is client-side discovery; on K8s it duplicates the platform. Eureka/Consu
 
 **Q: What does your API gateway do?**
 Single entry point; routes `/api/v1/<area>` to the owning service; rate limiting, request id, timeouts, one origin
-(no CORS); `/internal/**` never exposed. nginx locally and on K8s; the production path is the Gateway API HTTPRoute
-since ingress-nginx was retired in March 2026; Spring Cloud Gateway if Java logic is needed at the edge.
+(no CORS); `/internal/**` never exposed. The same nginx in Docker Compose and Kubernetes, behind Traefik (Ingress +
+HTTPS) on the server; Gateway API HTTPRoutes for a bigger setup; Spring Cloud Gateway if Java logic is needed at the edge.
 
 **Q: How is security handled across services?**
 identity issues a JWT; every service verifies it locally (stateless, no call to identity). Authorization in each
@@ -99,7 +99,7 @@ call outside, save result (`PaymentService`).
 **Q: `open-in-view=false` why?** Forces DTOs to be built inside the transaction; prevents N+1 and lazy-loading surprises (found a real bug).
 **Q: Virtual threads?** Enabled: cheap blocking I/O for DB, HTTP and slow LLM calls.
 **Q: How do you test?** Pyramid: unit → ArchUnit → Testcontainers per service with fakes for neighbours → e2e smoke
-([TESTING_AND_CI.md](TESTING_AND_CI.md)). Next: contract tests (Pact).
+([CI_CD.md](CI_CD.md#2-the-tests-what-each-kind-proves)). Next: contract tests (Pact).
 
 ### Gen AI ([GEN_AI.md](GEN_AI.md))
 

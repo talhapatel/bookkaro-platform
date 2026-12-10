@@ -18,13 +18,14 @@ data:
   CATALOG_SERVICE_URL: http://catalog-service:8082
   BOOKING_SERVICE_URL: http://booking-service:8083
   PAYMENT_SERVICE_URL: http://payment-service:8084
-  PUBLIC_URL: http://localhost:30080                     # the gateway's NodePort (Stripe returns here)
+  PUBLIC_URL: http://localhost:3000                      # replaced by OpenBao's PUBLIC_URL on the server (Stripe returns here)
   MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://observability:4318/v1/traces
   OTEL_EXPORT: "true"
   OTEL_METRICS_ENDPOINT: http://observability:4318/v1/metrics
   TRACING_SAMPLING: "1.0"
 ---
-# Settings only the assistant-service needs. The "ai" component (k8s/components/ai) switches the LLM on.
+# Settings only the assistant-service needs. On the server the real AI settings come from OpenBao
+# (overlays/oracle/secrets.yaml, "assistant-settings"), which override these.
 apiVersion: v1
 kind: ConfigMap
 metadata:

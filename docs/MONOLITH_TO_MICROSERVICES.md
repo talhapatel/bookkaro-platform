@@ -61,7 +61,7 @@ system is gone. The gateway is that routing layer - the browser never noticed th
 - **Consistency:** a booking is "confirming" for a moment (Kafka hop). The UI handles it.
 - **Testing:** the full flow needs all services → the end-to-end job in CI.
 - **Debugging:** you need the request id and traces (Grafana Tempo) to follow one request.
-- **Local development:** `./run.sh` starts everything; for IDE work, run one service and the rest in Docker.
+- **Local development:** `docker compose up -d --build` starts everything; for IDE work, run one service and the rest in Docker.
 
 ## 5. What we would do next at scale
 

@@ -128,8 +128,8 @@ Managed options: Confluent Cloud, AWS MSK, Azure Event Hubs (Kafka API), Redpand
 ## 8. See it yourself
 
 ```bash
-./run.sh
-# Kafka UI is part of ./run.sh:                         http://localhost:8090
+docker compose up -d --build
+# Kafka UI is part of it:                             http://localhost:8090
 # book and pay in the app, then watch payment-events and booking-events in Kafka UI:
 #   key = booking-<id>, header bk-event-type, JSON value, consumer groups and their lag
 docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --all-groups

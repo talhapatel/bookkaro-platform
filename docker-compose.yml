@@ -7,9 +7,17 @@
 #                                                   │ each service: its OWN database (one Postgres server)
 #                                                   └ events between services: Kafka   · cache: Redis
 #
-#   ./run.sh            everything below; the AI assistant uses Groq's FREE cloud API (GROQ_API_KEY in .env)
-#   ./run.sh --ollama   the AI runs on your computer instead (Ollama in Docker) -> compose.ollama.yml, the ONLY other file
-#   Plain:            docker compose up -d --build
+#   Start everything:   docker compose up -d --build        (first time 10-25 min, then 1-2 min)
+#   See what runs:      docker compose ps
+#   Read the logs:      docker compose logs -f booking-service
+#   Stop / start:       docker compose stop   ·   docker compose start
+#   Delete everything:  docker compose down -v                (database too: fresh demo data next start)
+#
+# AI assistant: settings come from your .env file (copy .env.example to .env):
+#   Groq, free cloud AI (recommended):  AI_CHAT_PROVIDER=openai + GROQ_API_KEY=gsk_...
+#   Ollama on your computer:            AI_CHAT_PROVIDER=ollama + AI_PROVIDER_LABEL=ollama, then
+#                                       docker compose --profile ollama up -d --build
+#   Nothing set: the assistant still works in "basic mode" (rules instead of AI).
 #
 # THIS file has everything: the app, Grafana (traces/metrics/logs) and Kafka UI. Containers talk to each other on
 # Docker's network using SERVICE NAMES as host names (http://booking-service:8083) - that is service discovery.
@@ -164,16 +172,20 @@ services:
     ports: ["127.0.0.1:8086:8086"]
     environment:
       <<: *spring-env
-      # AI = Groq's free cloud API (OpenAI-compatible, so Spring AI's OpenAI client is used with Groq's URL).
-      # run.sh sets AI_CHAT_PROVIDER=openai when GROQ_API_KEY is in .env; without a key: basic mode (rules).
-      # ./run.sh --ollama (compose.ollama.yml) replaces this with a local model.
-      AI_CHAT_PROVIDER: ${AI_CHAT_PROVIDER:-none}
+      # Which AI? Set in .env (see the top of this file). Spring AI's "openai" client works with Groq too,
+      # because Groq speaks the OpenAI API: only the address (OPENAI_BASE_URL) is different.
+      AI_CHAT_PROVIDER: ${AI_CHAT_PROVIDER:-none}               # openai (= Groq) | ollama | none
       AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-none}
-      AI_PROVIDER_LABEL: groq
+      AI_PROVIDER_LABEL: ${AI_PROVIDER_LABEL:-groq}             # the name shown in the chat header
       OPENAI_API_KEY: ${GROQ_API_KEY:-not-set}
       OPENAI_BASE_URL: https://api.groq.com/openai/v1
       OPENAI_CHAT_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
       OPENAI_MODELS: ${GROQ_MODELS:-openai/gpt-oss-20b,openai/gpt-oss-120b}
+      OLLAMA_BASE_URL: http://ollama:11434                       # only used with AI_CHAT_PROVIDER=ollama
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
+      OLLAMA_NUM_THREADS: ${OLLAMA_NUM_THREADS:-4}
+      AI_FALLBACK_MODEL: ${OLLAMA_FALLBACK_MODEL:-}
 
   # ---------------------------------------------------------------- the front door
   frontend:
@@ -209,6 +221,32 @@ services:
     depends_on:
       - kafka
 
+  # ---------------------------------------------------------------- optional: AI on your own computer
+  # Docker on a Mac has NO GPU, so the model runs on the CPU: small model, at most 4 CPUs and 6 GB, one answer at a time.
+  ollama:                                  # OPTIONAL local AI: only with  docker compose --profile ollama ...
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    cpus: ${OLLAMA_CPUS:-4}
+    mem_limit: ${OLLAMA_MEMORY:-6g}
+    environment:
+      OLLAMA_NUM_PARALLEL: 1          # one answer at a time (each parallel slot costs CPU + RAM)
+      OLLAMA_MAX_LOADED_MODELS: 2     # chat model + the small embedding model, never swapped on every message
+      OLLAMA_KEEP_ALIVE: 30m
+    volumes:
+      - ollama:/root/.ollama
+
+  ollama-init:                             # one-shot job: download the model(s), then exit
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    depends_on:
+      - ollama
+    environment:
+      OLLAMA_HOST: ollama:11434
+    # chat model + a smaller FALLBACK model (used when the chat model needs more than 60 s)
+    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b} && ollama pull ${OLLAMA_FALLBACK_MODEL:-qwen2.5:0.5b} && if [ \"${AI_EMBEDDING_PROVIDER:-none}\" = ollama ]; then ollama pull ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}; fi"]
+    restart: "no"
+
 volumes:
   pgdata:
   kafkadata:
+  ollama:

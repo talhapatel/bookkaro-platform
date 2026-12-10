@@ -177,11 +177,11 @@ hr{border:0;border-top:1px solid var(--line);margin:0}
 <section class="band"><div class="wrap">
   <h2>Cheat sheet</h2>
   <div class="cheat">
-    <div><h3>On your laptop</h3><pre>./run.sh            # everything + AI via Groq
-./run.sh --ollama   # AI on your computer
-./run.sh logs booking-service
-./run.sh stop       # keep data
-./run.sh reset      # delete data</pre></div>
+    <div><h3>On your laptop</h3><pre>docker compose up -d --build     # everything
+docker compose ps                # what runs
+docker compose logs -f booking-service
+docker compose stop              # keep data
+docker compose down -v           # delete data</pre></div>
     <div><h3>Ship a change</h3><pre>git add -A
 git commit -m "what I changed"
 git push
@@ -196,7 +196,7 @@ bash deploy/k3s/dashboards.sh</pre></div>
   </div>
 </div></section>
 
-<footer class="band"><div class="wrap">BookKaro learning project · full guides in the repo: <code>docs/PRODUCTION_DEPLOY_SIMPLE.md</code> and <code>docs/PRODUCTION_DEPLOY.md</code>. The server address and links shown here are examples.</div></footer>
+<footer class="band"><div class="wrap">BookKaro learning project · full guides in the repo: <code>docs/bookkaro-deploy-handbook.html</code>, <code>docs/FILES_EXPLAINED.md</code> and <code>docs/PRODUCTION_DEPLOY.md</code>. The server address and links shown here are examples.</div></footer>
 
 <script>
 {
@@ -205,9 +205,9 @@ const S = [
  {z:'lap',t:'Write code',short:'Laptop',time:'as long as you like',
   what:'You change the app and run the whole thing on your own computer first, with one command.',
   like:'Cooking a new dish at home before putting it on the restaurant menu.',
-  steps:['<code>./run.sh</code> starts every part in Docker: the website, 6 Java services, the database (Postgres), the message line (Kafka), the cache (Redis), Grafana and Kafka UI.','The AI assistant uses Groq\'s free cloud AI. Put <code>GROQ_API_KEY=gsk_…</code> in a file called <code>.env</code>. No key? It still runs, in basic mode.','Want the AI on your own computer? <code>./run.sh --ollama</code>.','Open http://localhost:3000 and try it.'],
-  files:['run.sh','docker-compose.yml','compose.ollama.yml','.env'],cmd:'./run.sh',
-  fail:'Port already used? <code>./run.sh --clean</code>. Something broken? <code>./run.sh logs</code>.'},
+  steps:['<code>docker compose up -d --build</code> starts every part in Docker: the website, 6 Java services, the database (Postgres), the message line (Kafka), the cache (Redis), Grafana and Kafka UI.','The AI assistant uses Groq\'s free cloud AI: in a file called <code>.env</code> put <code>AI_CHAT_PROVIDER=openai</code> and <code>GROQ_API_KEY=gsk_…</code>. No key? It still runs, in basic mode.','Want the AI on your own computer? <code>docker compose --profile ollama up -d --build</code> (see .env.example).','Open http://localhost:3000 and try it.'],
+  files:['docker-compose.yml','.env.example','.env'],cmd:'docker compose up -d --build',
+  fail:'Port already used? Set another port in <code>.env</code> (e.g. <code>UI_PORT=3005</code>). Something broken? <code>docker compose logs -f</code>.'},
  {z:'lap',t:'Save a checkpoint',short:'Commit',time:'seconds',
   what:'You save your change in Git with a short message. This is a checkpoint you can always go back to.',
   like:'Saving a game before the boss fight, with a note saying what you did.',
@@ -352,7 +352,7 @@ draw(); card();
 
 /* ---------- scenarios ---------- */
 const SC = [
- {t:'Ship a change',d:'Everything goes right.',run:[[0,'info','You fix a typo and run ./run.sh: looks good.'],[1,'ok','git commit -m "Fix typo on help page"'],[2,'ok','git push → GitHub starts the pipeline'],[3,'ok','All tests passed (backend ×6, frontend, k8s, end-to-end)'],[4,'ok','8 images built for Intel + ARM, scanned'],[5,'ok','Stored as …:a1b2c3d in GHCR'],[6,'ok','Robot commit: deploy: oracle -> a1b2c3d [skip ci]'],[7,'ok','Argo CD: Git says a1b2c3d, server runs 9f8e7d6 → sync'],[8,'ok','New pods ready, old pods stopped. Zero downtime.'],[9,'ok','Live! Visitors see the fixed typo.']]},
+ {t:'Ship a change',d:'Everything goes right.',run:[[0,'info','You fix a typo and run docker compose up -d --build: looks good.'],[1,'ok','git commit -m "Fix typo on help page"'],[2,'ok','git push → GitHub starts the pipeline'],[3,'ok','All tests passed (backend ×6, frontend, k8s, end-to-end)'],[4,'ok','8 images built for Intel + ARM, scanned'],[5,'ok','Stored as …:a1b2c3d in GHCR'],[6,'ok','Robot commit: deploy: oracle -> a1b2c3d [skip ci]'],[7,'ok','Argo CD: Git says a1b2c3d, server runs 9f8e7d6 → sync'],[8,'ok','New pods ready, old pods stopped. Zero downtime.'],[9,'ok','Live! Visitors see the fixed typo.']]},
  {t:'A test fails',d:'A bug is caught before anyone sees it.',run:[[1,'ok','git commit -m "Change seat price rules"'],[2,'ok','git push'],[3,'fail','booking-service test FAILED: expected 230.00 but was 0.00'],[3,'info','The pipeline stops. No images, no deploy. The live site is untouched.'],[0,'info','You read the log, fix the bug, run the tests locally…'],[2,'ok','git push (the fix)'],[3,'ok','All tests passed → the trip continues as normal']]},
  {t:'A bad release → undo it',d:'Tests passed, but users spot a problem.',run:[[9,'fail','Users report: the Pay button is in the wrong place'],[1,'info','git log --oneline → find "deploy: oracle -> a1b2c3d"'],[1,'ok','git revert a1b2c3d → a new commit puts back the old tag'],[2,'ok','git push'],[7,'ok','Argo CD: Git now says the OLD version → sync'],[8,'ok','Old images come back (still in the warehouse, nothing to rebuild)'],[9,'ok','Fixed in a few minutes. Then repair the bug calmly and ship again.']]},
  {t:'A service crashes at night',d:'Nobody is awake. Nothing is pushed.',run:[[8,'fail','payment-service runs out of memory and dies'],[8,'info','Health check fails → Kubernetes restarts it automatically'],[8,'info','While it restarts, the gateway sends no traffic to it (not ready)'],[9,'ok','Back in ~1 minute. You read what happened in Grafana next morning.']]},

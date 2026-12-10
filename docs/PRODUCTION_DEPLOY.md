@@ -1,8 +1,9 @@
 # Production-style deployment: Kubernetes + GitOps + Vault, still free
 
-> New to this? Read the student version first: [PRODUCTION_DEPLOY_SIMPLE.md](PRODUCTION_DEPLOY_SIMPLE.md).
+> New to this? Read [FILES_EXPLAINED.md](FILES_EXPLAINED.md) first, then follow the step-by-step
+> `docs/bookkaro-deploy-handbook.html`.
 
-On your laptop, Docker Compose and a `.env` file are the right way to start (`./run.sh`). That is not how companies
+On your laptop, Docker Compose and a `.env` file are the right way to start (`docker compose up -d --build`). That is not how companies
 run services, though. The public demo on the free Oracle VM uses the setup you meet at work:
 
 | | Laptop (Docker Compose) | Public server (this guide) |

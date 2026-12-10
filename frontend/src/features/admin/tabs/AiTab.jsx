@@ -144,8 +144,8 @@ function Models() {
   return (
     <div className="card p-5">
       <h2 className="font-bold text-ink">AI models</h2>
-      <p className="mt-1 text-xs text-slate-500">Users pick a model in the chat header. Smaller = faster but less reliable with tools. Download needs Ollama (./run.sh --ollama).</p>
-      {models.length === 0 && <p className="mt-3 text-sm text-slate-400">AI is off - add GROQ_API_KEY to .env, or start with ./run.sh --ollama.</p>}
+      <p className="mt-1 text-xs text-slate-500">Users pick a model in the chat header. Smaller = faster but less reliable with tools. Download needs Ollama (docker compose --profile ollama).</p>
+      {models.length === 0 && <p className="mt-3 text-sm text-slate-400">AI is off - add a Groq key to .env, or use the Ollama profile (see .env.example).</p>}
       <table className="mt-3 w-full text-left text-sm">
         <tbody className="divide-y divide-slate-100">
           {models.map((m) => (

@@ -49,20 +49,20 @@ Think of the cluster as a **cinema company** 🎬:
 | `docker-compose.yml` | `k8s/` | Why it's different |
 |---|---|---|
 | `services.booking-service` (and the 5 others) | `base/services/booking-service.yaml` → **Deployment** + **Service** | Deployment manages copies; Service gives them one stable address |
-| `services.gateway` | `base/app/gateway.yaml` (NodePort 30080) | the single entry point of the cluster |
+| `services.gateway` | `base/app/gateway.yaml` (a ClusterIP Service) | the single entry point of the app |
 | `services.postgres` + `volumes.pgdata` | `base/data/postgres.yaml` → **StatefulSet** + volume claim | databases need a stable identity and their own disk |
 | `environment:` (the `x-spring-service` anchor) | `base/services-config.yaml` → **ConfigMap** | config is separate from the image and can change without rebuilding |
-| `.env` with passwords | `components/demo-secrets/secrets.env` → **Secret** (generated); production: OpenBao → External Secrets | secrets are a separate, access-controlled object |
+| `.env` with passwords | **Secret** `bookkaro-secrets`, written by External Secrets from OpenBao (`overlays/oracle/secrets.yaml`) | secrets are a separate, access-controlled object, never in git |
 | `depends_on` + the `db-init` job | **initContainer** `create-database` + **probes** | K8s doesn't order startup; pods wait/retry until ready |
 | `healthcheck:` | **startup / liveness / readiness probes** | three different questions, three different reactions (below) |
-| `ports: "3000:80"` on the gateway | gateway Service `type: NodePort` (30080) | on a real cluster: Gateway API / cloud load balancer |
+| `ports: "3000:80"` on the gateway | **Ingress** (Traefik) for `bookkaro-talha.duckdns.org` + a Cloudflare tunnel | the door from the internet, with HTTPS |
 | `docker compose up --scale booking-service=2` | `replicas` / HPA | more pods = no downtime if one dies; Kafka spreads the work |
 
 ## 4. How a request travels inside the cluster
 
 ```mermaid
 flowchart LR
-    U[Your browser<br/>localhost:30080] --> GS[Service: gateway<br/>NodePort 30080]
+    U[Your browser<br/>bookkaro-talha.duckdns.org] --> IN[Ingress: Traefik<br/>HTTPS] --> GS[Service: gateway]
     GS --> G1[gateway pods<br/>nginx]
     G1 -- / --> FE[Service: frontend]
     G1 -- /api/v1/bookings --> BS[Service: booking-service:8083]
@@ -127,31 +127,16 @@ This is also why our code is **multi-instance safe**: during a rollout, old and 
 same time. The `ClusterLock` (Postgres advisory lock) makes sure scheduled jobs and the demo-data
 seeder run only once, the outbox uses `SKIP LOCKED`, rate limits and chat memory are shared via Redis/Postgres.
 
-## 8. Run it yourself (Docker Desktop on Mac/Windows)
+## 8. Where it runs
 
-**One-time setup:** Docker Desktop → Settings → **Kubernetes** → *Enable Kubernetes* → Apply.
-Give Docker at least **8 GB RAM** (Settings → Resources) - six services + Kafka + Postgres. Check: `kubectl get nodes` shows one node `Ready`.
-
-```bash
-cd bookkaro-platform
-scripts/k8s-up.sh          # builds images, applies k8s/overlays/local, waits until everything is ready
-# or with the local LLM:
-scripts/k8s-up.sh ai
-```
-
-Open **http://localhost:30080** and use the app exactly as before.
-(kind and minikube work too: the script loads the images into them.)
-
-### What `scripts/k8s-up.sh` does
-
-1. builds 8 images: `docker build --build-arg SERVICE=booking-service -t bookkaro-booking-service:local backend` for each
-   service, plus frontend and gateway — the cluster runs these images.
-2. `kubectl apply -k k8s/overlays/local` — `-k` = "render with Kustomize, then apply".
-3. `kubectl rollout status …` — waits for Postgres, Kafka, the six services, frontend and gateway.
+Kubernetes runs only on our server (k3s on the free Oracle VM). Your Mac uses Docker Compose, which is simpler and
+enough for development. To set the server up, follow `docs/bookkaro-deploy-handbook.html` or
+[PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md). All `kubectl` commands below are typed on the server
+(`ssh bookkaro`).
 
 ## 9. Ten experiments that teach you Kubernetes
 
-Run these and watch with `kubectl -n bookkaro get pods -w` in a second terminal.
+Run these on the server and watch with `kubectl -n bookkaro get pods -w` in a second terminal.
 
 | # | Do this | What you learn |
 |---|---|---|
@@ -164,51 +149,42 @@ Run these and watch with `kubectl -n bookkaro get pods -w` in a second terminal.
 | 7 | `kubectl -n bookkaro exec -it postgres-0 -- psql -U bookkaro -d booking_db -c "select count(*) from booking.booking"` | run commands inside a pod |
 | 8 | `kubectl -n bookkaro delete pod postgres-0`, then check your bookings still exist | the **PersistentVolume** keeps data across pod restarts |
 | 9 | `kubectl -n bookkaro scale deployment notification-service --replicas=0`, book a ticket, scale back to 1 | the e-ticket still arrives: Kafka kept the event until the consumer came back |
-| 10 | Change `TRACING_SAMPLING` in `services-config.yaml`, `kubectl apply -k k8s/overlays/local`, `rollout restart` | config lives outside the image |
+| 10 | Change `TRACING_SAMPLING` in `services-config.yaml`, commit and push; watch Argo CD apply it, then `rollout restart` | config lives outside the image, and Git is the way to change it |
 
 ## 10. When something goes wrong (the 4 classic errors)
 
 | Status you see | Meaning | Usual fix |
 |---|---|---|
-| `ImagePullBackOff` / `ErrImageNeverPull` | the node can't find the image | build it: `scripts/k8s-up.sh` (kind/minikube: images must be *loaded*) |
+| `ImagePullBackOff` | the node can't download the image | make the GHCR packages public; check the tag in `overlays/oracle` exists |
 | `CrashLoopBackOff` | the container starts and dies again and again | `kubectl logs <pod> --previous` shows the crash |
-| `Pending` | no node has enough CPU/memory for the requests | give Docker more RAM, or lower `requests` |
+| `Pending` | no node has enough CPU/memory for the requests | `kubectl top nodes`; lower `requests`, or stop something |
 | `Running` but `0/1 READY` | readiness probe failing | `kubectl describe pod` → *Events*; often still starting or DB unreachable |
 | `Init:0/1` | the init container is still waiting (here: for Postgres) | `kubectl logs <pod> -c create-database` |
 
-## 11. Kustomize: one base, many environments
+## 11. Kustomize: a base and an overlay
 
 ```
 k8s/
-├── base/                     the whole platform: services/ (6), app/ (gateway, frontend), data/, observability/
-├── components/ai/            optional feature: Ollama + switch AI on (a Kustomize "component")
-├── overlays/local/           your laptop: images bookkaro-*:local
-├── overlays/local-ai/        local + the AI component
-├── overlays/ghcr/            the images CI published to GitHub Container Registry
-└── optional/gateway-api.yaml how real clusters expose HTTP (Gateway API HTTPRoute, same routing table)
+├── base/                       the whole platform, written once: services/ (6), app/ (gateway, frontend), data/, observability/
+├── overlays/oracle/            our server: GHCR images pinned to a commit, secrets from OpenBao, Ingress, tunnel, backups
+└── components/https-domain/    an optional piece: domain name, certificate and http→https redirect
 ```
 
-An overlay says *only what's different*. A production overlay would set registry images
-(`ghcr.io/you/bookkaro-booking-service:1a2b3c4`), more replicas, bigger resources, `DEMO_DATA=false`, and take
-secrets from a secret manager. Preview what will be applied with `kubectl kustomize k8s/overlays/local`.
+An overlay says *only what's different* for one environment. A second environment (say `staging`) would be one more
+overlay with other image tags and smaller resources. Preview what will be applied with
+`kubectl kustomize k8s/overlays/oracle` (or `kustomize build`). CI renders it and validates every object against the
+Kubernetes API schema (kubeconform), so a typo fails the build instead of the deployment.
 
-The CI pipeline renders every overlay and validates it against the Kubernetes API schema (kubeconform),
-so a typo in YAML fails the build instead of the deployment.
+## 12. Our free server vs a big company's cluster
 
-## 12. From your laptop to a real cluster (what changes)
-
-| Laptop | Production |
+| Ours | A company |
 |---|---|
-| images built locally | CI pushes versioned images to a registry (GHCR, ECR, Artifact Registry) |
-| nginx gateway on NodePort 30080 | **Gateway API** HTTPRoute + a cloud load balancer + TLS certificates (cert-manager) |
+| one node (k3s on one VM) | several nodes across availability zones; PDBs + anti-affinity spread the pods |
 | one Postgres StatefulSet with 6 databases | a managed database per service (RDS, Cloud SQL) with backups and failover |
-| single Kafka pod | 3+ brokers via Strimzi operator or a managed Kafka |
-| `secrets.env` in git (demo!) | External Secrets Operator + Vault/OpenBao - done in `k8s/overlays/oracle` ([PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md)) |
-| `kubectl apply` by hand | GitOps: Argo CD applies what's in git automatically - done in `gitops/` ([PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md)) |
-| one node | several nodes across availability zones; PDBs + anti-affinity spread the pods |
-
-> Note: the classic **Ingress + ingress-nginx** combination you'll see in many tutorials was retired by
-> the Kubernetes project in March 2026. New setups use the **Gateway API** (see `k8s/optional/gateway-api.yaml`).
+| single Kafka pod | 3+ brokers via the Strimzi operator or a managed Kafka |
+| Traefik Ingress + cert-manager on a free domain | a cloud load balancer, a WAF, often the Gateway API |
+| OpenBao on the same node, auto-unsealed from a Secret | Vault/OpenBao with KMS auto-unseal, or a cloud secret manager |
+| Argo CD from one repo | Argo CD per team, staging → prod promotion, canary releases |
 
 ## 13. Interview questions you can now answer
 

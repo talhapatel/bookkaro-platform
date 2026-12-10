@@ -87,13 +87,13 @@ public class AiDiagnostics {
 
     private String hint() {
         if (chatModel == null) {
-            return "AI is off (basic mode). Add a free GROQ_API_KEY to .env and run ./run.sh, "
-                    + "or ./run.sh --ollama for a local model.";
+            return "AI is off (basic mode). Add AI_CHAT_PROVIDER=openai and a free GROQ_API_KEY to .env, "
+                    + "or use the Ollama profile for a local model (see .env.example).";
         }
         if (modelReady == null) return "Checking the model...";
         if (!modelReady && "ollama".equals(provider)) {
             return "Model " + model + " is not available yet at " + ollamaUrl
-                    + ". First start downloads it: ./run.sh logs ollama-init";
+                    + ". First start downloads it: docker compose logs -f ollama-init";
         }
         if (!modelReady) return "The API key is not set (GROQ_API_KEY in .env; on the public server it comes from OpenBao).";
         if (!warmedUp) return "Model found, loading it into memory...";

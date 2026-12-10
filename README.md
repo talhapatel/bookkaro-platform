@@ -21,16 +21,15 @@ browser ─► API gateway (nginx :3000) ─► identity · catalog · booking �
 
 ---
 
-## 1. Run it (one command)
+## 1. Run it
 
-You only need **Docker Desktop** (give it **8 GB RAM**, 12 GB with local AI).
+You only need **Docker Desktop** (Settings → Resources → Memory **8 GB**, 12 GB with local AI).
+New to Docker or Kubernetes? **[docs/FILES_EXPLAINED.md](docs/FILES_EXPLAINED.md)** explains the ideas and every file.
 
 ```bash
 git clone https://github.com/talhapatel/bookkaro-platform.git && cd bookkaro-platform
-echo "GROQ_API_KEY=gsk_..." >> .env     # free key, no card: https://console.groq.com/keys (powers the AI assistant)
-./run.sh            # everything: gateway, 6 services, Postgres, Redis, Kafka, Grafana, Kafka UI + AI via Groq
-./run.sh --ollama   # optional: the AI runs on your computer instead (Ollama in Docker, slower, no key needed)
-./run.sh --clean    # if you get "port is already allocated"
+cp .env.example .env            # your settings; for the AI assistant add a free Groq key (see the file)
+docker compose up -d --build    # everything: gateway, 6 services, Postgres, Redis, Kafka, Grafana, Kafka UI
 ```
 
 | What | URL |
@@ -40,15 +39,15 @@ echo "GROQ_API_KEY=gsk_..." >> .env     # free key, no card: https://console.gro
 | Grafana (traces across services, metrics, logs) | http://localhost:3001 |
 | Kafka UI (watch the events) | http://localhost:8090 |
 
-Two Compose files, that's all: `docker-compose.yml` (everything) and `compose.ollama.yml` (optional local AI, added by `--ollama`).
-
-First run ~8-20 min (downloads + builds 6 services), afterwards ~1-2 min.
-Stop: `./run.sh stop` · fresh start: `./run.sh reset && ./run.sh` · logs: `./run.sh logs [booking-service]`.
-Details and fixes: [docs/RUNNING_LOCALLY.md](docs/RUNNING_LOCALLY.md). On Kubernetes: `scripts/k8s-up.sh` → http://localhost:30080 ([docs/KUBERNETES.md](docs/KUBERNETES.md)).
+First run 10-25 min (downloads + builds 6 services), afterwards 1-2 min. One Compose file runs it all.
+Status: `docker compose ps` · logs: `docker compose logs -f booking-service` · stop: `docker compose stop` ·
+fresh start: `docker compose down -v && docker compose up -d --build` · AI on your own computer instead of Groq:
+`docker compose --profile ollama up -d --build` (see `.env.example`). Fixes: [docs/START_HERE.md](docs/START_HERE.md#3-when-something-goes-wrong).
 
 **Free public demo, run like production** on an Oracle Cloud Always Free VM: **k3s Kubernetes + GitOps (Argo CD) +
 secrets in OpenBao (Vault)**. `git push` deploys, `git revert` rolls back →
-[docs/PRODUCTION_DEPLOY.md](docs/PRODUCTION_DEPLOY.md) · [simple version for students](docs/PRODUCTION_DEPLOY_SIMPLE.md)
+**https://bookkaro-talha.duckdns.org** · [docs/PRODUCTION_DEPLOY.md](docs/PRODUCTION_DEPLOY.md) ·
+step by step for beginners: `docs/bookkaro-deploy-handbook.html` (open in a browser)
 
 ```
 git push ─► CI: test, build images (amd64 + arm64) ─► GHCR ─► CI commits the new version to k8s/overlays/oracle
@@ -85,7 +84,7 @@ Oracle VM (k3s):  Argo CD pulls git ─► rolls out ─► gateway ─► 6 ser
    `PaymentSucceeded`, booking-service confirmed - a **saga over Kafka**.
 6. The bell 🔔 updates and a toast pops up **the moment** the booking is confirmed: notification-service only *listens
    to events* and pushes them to your open tab with **Server-Sent Events** ([REALTIME_NOTIFICATIONS.md](docs/REALTIME_NOTIFICATIONS.md)).
-7. Ask the ✨ assistant (needs `GROQ_API_KEY`, or `./run.sh --ollama`): *"Book 2 seats for RRR tomorrow evening"* → it holds the best seats and
+7. Ask the ✨ assistant (needs a Groq key in `.env`, or the Ollama profile): *"Book 2 seats for RRR tomorrow evening"* → it holds the best seats and
    shows a card → **Confirm & pay**. The AI prepares, *you* confirm (**human in the loop**).
 8. As **admin**: schedule a show (overlap → 409), cancel a show → every booking is refunded automatically.
 
@@ -97,21 +96,20 @@ Bonus: `scripts/smoke-test.sh` fires 20 parallel requests at one seat — exactl
 
 ```
 bookkaro-platform/
-├── run.sh                    one-command start (./run.sh --help)
-├── docker-compose.yml        everything: gateway, frontend, 6 services, Postgres, Redis, Kafka, Grafana, Kafka UI
-├── compose.ollama.yml        optional: AI on your computer (Ollama) instead of Groq, used by ./run.sh --ollama
+├── docker-compose.yml        runs everything on your computer (+ optional Ollama AI with --profile ollama)
+├── .env.example              your local settings template (copy to .env)
 ├── gateway/                  API gateway: the URL → service routing table (nginx)
 ├── backend/                  Maven multi-module
 │   ├── common/               shared technical library (security, errors, outbox + Kafka, ServiceClient, metrics)
 │   ├── contracts/            events + HTTP clients = what services say to each other
 │   └── services/             identity · catalog · booking · payment · notification · assistant  (-service)
 ├── frontend/                 React app: app/, features/<area>/, shared/ (api, components, hooks, hoc)
-├── k8s/                      Kubernetes: base + overlays (local, local-ai, ghcr, oracle = production-style) + components
+├── k8s/                      Kubernetes (the server): base + overlays/oracle + components/https-domain
 ├── infra/                    database-per-service bootstrap
 ├── deploy/k3s/               the public server: bootstrap.sh (k3s + Argo CD), OpenBao setup, admin helpers
 ├── gitops/                   Argo CD "app of apps": OpenBao, External Secrets, platform glue, the app
-├── scripts/                  smoke-test.sh, k8s-up.sh, k8s-down.sh
-├── .github/                  CI/CD pipeline + Dependabot
+├── scripts/                  smoke-test.sh (end-to-end test)
+├── .github/                  CI/CD pipeline (workflows/ci.yml)
 └── docs/                     ← start here to learn
 ```
 
@@ -124,12 +122,13 @@ learn one, know them all: [docs/CODE_STRUCTURE.md](docs/CODE_STRUCTURE.md).
 
 | Read | You will learn |
 |---|---|
-| ⭐ [START_HERE.md](docs/START_HERE.md) | run it, first hour, reading order, tests, IDE setup, first change, glossary |
+| ⭐ [START_HERE.md](docs/START_HERE.md) | run it, fix problems, first hour, reading order, tests, IDE setup, 2-week plan, exercises |
+| ⭐ [FILES_EXPLAINED.md](docs/FILES_EXPLAINED.md) | Docker, Kubernetes and deployment from zero, and **what every file is for** |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | the 6 services, **why these boundaries**, the **database schema of each**, how they work together (saga) |
 | [MICROSERVICES.md](docs/MICROSERVICES.md) | every building block: API gateway, **service discovery (why no Eureka)**, clients, circuit breakers, outbox, saga, security, config, tests |
 | [KAFKA.md](docs/KAFKA.md) | Kafka from zero with BookKaro's real use cases: topics, keys, consumer groups, guarantees, failures |
-| [PRODUCTION_DEPLOY_SIMPLE.md](docs/PRODUCTION_DEPLOY_SIMPLE.md) | the same, explained simply for students: analogies, stories, experiments, quiz |
-| [PRODUCTION_DEPLOY.md](docs/PRODUCTION_DEPLOY.md) | production-style on the free server: k3s, service discovery, **GitOps with Argo CD**, secrets in **OpenBao (Vault)** |
+| [PRODUCTION_DEPLOY.md](docs/PRODUCTION_DEPLOY.md) | production-style on the free server: k3s, service discovery, **GitOps with Argo CD**, secrets in **OpenBao (Vault)**, HTTPS |
+| [bookkaro-deploy-handbook.html](docs/bookkaro-deploy-handbook.html) · [how-bookkaro-goes-live.html](docs/how-bookkaro-goes-live.html) | interactive: every deployment step with commands · one change travelling to the live site |
 | [REALTIME_NOTIFICATIONS.md](docs/REALTIME_NOTIFICATIONS.md) | Live notifications with Server-Sent Events: SSE vs polling vs WebSocket, gateway settings, scaling |
 | [DECISIONS.md](docs/DECISIONS.md) | **why and how** we did it: 27 decisions with their trade-offs (ADRs) |
 | [MONOLITH_TO_MICROSERVICES.md](docs/MONOLITH_TO_MICROSERVICES.md) | how the modular monolith was split (Strangler Fig) - a great interview story |
@@ -138,12 +137,10 @@ learn one, know them all: [docs/CODE_STRUCTURE.md](docs/CODE_STRUCTURE.md).
 | [REACT_FOR_BACKEND_ENGINEERS.md](docs/REACT_FOR_BACKEND_ENGINEERS.md) | React for Java devs: hooks, context, memo/useCallback, HOC, error boundaries, lazy, portals, React Query |
 | [GEN_AI.md](docs/GEN_AI.md) | LLMs, RAG, embeddings, tool calling, memory, structured output, MCP, guardrails, free model options |
 | [PAYMENTS.md](docs/PAYMENTS.md) | real payment sandboxes (Razorpay, Stripe), signatures, webhooks, reconciliation |
-| [KUBERNETES.md](docs/KUBERNETES.md) | Kubernetes from zero, BookKaro on a local cluster, 10 hands-on experiments |
-| [CI_CD.md](docs/CI_CD.md) | the pipeline job by job, GHCR publishing, deploying the images, next steps (Argo CD) |
-| [TESTING_AND_CI.md](docs/TESTING_AND_CI.md) | testing microservices: per-service tests with fakes, Testcontainers, end-to-end |
+| [KUBERNETES.md](docs/KUBERNETES.md) | Kubernetes from zero, BookKaro on our server's cluster, hands-on experiments |
+| [CI_CD.md](docs/CI_CD.md) | the pipeline job by job, the tests and what each proves, GHCR, GitOps deploy |
 | [OBSERVABILITY.md](docs/OBSERVABILITY.md) | logs, metrics, traces across services with OpenTelemetry + Grafana |
 | ⭐ [INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) | 2-minute pitch, Q&A by topic, "design BookMyShow", STAR stories |
-| [LEARNING_PATH.md](docs/LEARNING_PATH.md) | a 2-week study plan + hands-on exercises |
 | [api.http](docs/api.http) | every API call, runnable from IntelliJ / VS Code |
 
 ---
@@ -159,7 +156,7 @@ cd frontend && npm install && VITE_DIRECT=true npm run dev     # http://localhos
 
 Tests: `cd backend && ./mvnw test` (unit + architecture) · `./mvnw verify` (+ Testcontainers integration tests,
 needs Docker) · `./mvnw -pl services/booking-service -am verify` (one service) · `cd frontend && npm test` ·
-`scripts/smoke-test.sh` (end-to-end, against `./run.sh`). CI runs all of them ([docs/CI_CD.md](docs/CI_CD.md)).
+`scripts/smoke-test.sh` (end-to-end, against the running system). CI runs all of them ([docs/CI_CD.md](docs/CI_CD.md)).
 
 ---
 
@@ -169,12 +166,12 @@ needs Docker) · `./mvnw -pl services/booking-service -am verify` (one service) 
 |---|---|
 | Microservices with database per service, API gateway, Kafka events, outbox, saga, idempotency, concurrency | ✅ done |
 | Service-to-service calls with timeouts, circuit breakers and service tokens | ✅ done |
-| Per-service unit, architecture and Testcontainers tests; end-to-end test in CI; image scan; Dependabot | ✅ done |
+| Per-service unit, architecture and Testcontainers tests; end-to-end test in CI; image scan | ✅ done |
 | Metrics, distributed tracing, correlated + JSON logs, health probes | ✅ done |
 | Multi-instance safe (cluster lock for jobs, Redis rate limiter, chat memory in Postgres, outbox `SKIP LOCKED`) | ✅ done |
 | Real payment providers (Razorpay + Stripe test mode), webhooks, reconciliation, refunds | ✅ done |
 | Kubernetes manifests (Kustomize, probes, HPA, init containers) validated in CI; images published to GHCR | ✅ done |
-| GitOps deploy with Argo CD, multi-arch images pinned by commit SHA, secrets in OpenBao via External Secrets, nightly DB backups | ✅ done |
+| GitOps deploy with Argo CD, multi-arch images pinned by commit SHA, secrets in OpenBao via External Secrets, HTTPS on a domain, nightly DB backups, live version in the footer | ✅ done |
 | Live notifications pushed to the browser (Server-Sent Events) | ✅ done |
 | Contract tests (Pact), Kafka dead-letter topics, schema registry | ⏳ next |
 | Refresh tokens / httpOnly cookies, asymmetric JWT keys (JWKS), mTLS, NetworkPolicies, KMS auto-unseal | ⏳ next |

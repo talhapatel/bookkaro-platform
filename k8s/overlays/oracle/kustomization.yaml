@@ -54,14 +54,6 @@ images:
     newTag: d502bf8
 
 patches:
-  # The gateway is reached through the Ingress / tunnel now, not a NodePort.
-  - target: { kind: Service, name: gateway }
-    patch: |-
-      - op: replace
-        path: /spec/type
-        value: ClusterIP
-      - op: remove
-        path: /spec/ports/0/nodePort
   # assistant-service: AI settings (provider, model, API key) come from OpenBao, not from git.
   # envFrom entries listed later win, so these override assistant-config's "AI_CHAT_PROVIDER: none".
   - target: { kind: Deployment, name: assistant-service }
