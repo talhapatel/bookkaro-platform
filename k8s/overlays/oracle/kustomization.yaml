@@ -1,0 +1,83 @@
+# =====================================================================================================
+# PRODUCTION-STYLE overlay for the Oracle Cloud server (k3s, single node). Argo CD deploys THIS folder.
+#   docs/PRODUCTION_DEPLOY.md explains every piece.
+#
+#   what                     where it comes from
+#   ----------------------   ---------------------------------------------------------------------------
+#   images                   GitHub Container Registry, pinned to a COMMIT SHA (CI rewrites the tags below)
+#   secrets + env arguments  OpenBao (Vault API) -> External Secrets Operator -> Secret objects   (secrets.yaml)
+#   shared, non-secret config  git: base/services-config.yaml (ConfigMap)
+#   service discovery        Kubernetes Services + cluster DNS (booking-service.bookkaro.svc.cluster.local)
+#   way in                   Traefik Ingress on the server's IP (ingress.yaml) + Cloudflare tunnel for HTTPS (tunnel.yaml)
+#   backups                  nightly pg_dump CronJob (backup.yaml)
+#
+# Own domain with a Let's Encrypt certificate? Uncomment the component at the bottom (docs, "HTTPS with a domain").
+# =====================================================================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: bookkaro
+
+resources:
+  - ../../base
+  - secrets.yaml
+  - ingress.yaml
+  - tunnel.yaml
+  - backup.yaml
+
+# CI (job "gitops") replaces every newTag with the commit it just built and pushes this file.
+# Argo CD sees the commit and rolls out exactly that version. Roll back = revert that commit.
+images:
+  - name: bookkaro-identity-service
+    newName: ghcr.io/talhapatel/bookkaro-identity-service
+    newTag: main
+  - name: bookkaro-catalog-service
+    newName: ghcr.io/talhapatel/bookkaro-catalog-service
+    newTag: main
+  - name: bookkaro-booking-service
+    newName: ghcr.io/talhapatel/bookkaro-booking-service
+    newTag: main
+  - name: bookkaro-payment-service
+    newName: ghcr.io/talhapatel/bookkaro-payment-service
+    newTag: main
+  - name: bookkaro-notification-service
+    newName: ghcr.io/talhapatel/bookkaro-notification-service
+    newTag: main
+  - name: bookkaro-assistant-service
+    newName: ghcr.io/talhapatel/bookkaro-assistant-service
+    newTag: main
+  - name: bookkaro-frontend
+    newName: ghcr.io/talhapatel/bookkaro-frontend
+    newTag: main
+  - name: bookkaro-gateway
+    newName: ghcr.io/talhapatel/bookkaro-gateway
+    newTag: main
+
+patches:
+  # The gateway is reached through the Ingress / tunnel now, not a NodePort.
+  - target: { kind: Service, name: gateway }
+    patch: |-
+      - op: replace
+        path: /spec/type
+        value: ClusterIP
+      - op: remove
+        path: /spec/ports/0/nodePort
+  # assistant-service: AI settings (provider, model, API key) come from OpenBao, not from git.
+  # envFrom entries listed later win, so these override assistant-config's "AI_CHAT_PROVIDER: none".
+  - target: { kind: Deployment, name: assistant-service }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value:
+          secretRef:
+            name: assistant-settings
+  # One node with ~12 GB: give the observability stack a smaller ceiling.
+  - target: { kind: Deployment, name: observability }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: 1Gi
+
+# Own domain + Let's Encrypt (needs the cert-manager Argo CD app, see docs/PRODUCTION_DEPLOY.md):
+# components:
+#   - ../../components/https-domain

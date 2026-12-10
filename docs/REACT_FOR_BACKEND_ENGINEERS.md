@@ -215,6 +215,10 @@ JSON into `error.code` (the UI switches on codes like `SEATS_UNAVAILABLE`, never
 `signOut` on 401. One origin: in Docker the **API gateway** serves both the app and `/api`; in `npm run dev`, Vite's
 proxy does it (`vite.config.js`). So no CORS configuration anywhere.
 
+**Live updates** come over a Server-Sent Events stream: `features/notifications/useNotificationStream.js` is a custom
+hook whose `useEffect` opens a `fetch` stream and whose **cleanup aborts it** (logout / unmount), and on each event it
+calls `queryClient.invalidateQueries` so TanStack Query refetches the bell. Details: [REALTIME_NOTIFICATIONS.md](REALTIME_NOTIFICATIONS.md).
+
 ## 17. Testing
 
 Vitest + Testing Library: pure logic first (`seatSelection.test.js`, `format.test.js`), then components

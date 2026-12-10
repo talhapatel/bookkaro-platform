@@ -9,6 +9,9 @@ kind: Kustomization
 resources:
   - ../../base
 
+components:
+  - ../../components/demo-secrets
+
 images:
   - name: bookkaro-identity-service
     newName: ghcr.io/talhapatel/bookkaro-identity-service

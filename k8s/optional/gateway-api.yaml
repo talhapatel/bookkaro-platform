@@ -69,6 +69,12 @@ spec:
         - path: { type: PathPrefix, value: /api/v1/webhooks }
       backendRefs:
         - { name: payment-service, port: 8084 }
+    # ---- notification-service: live stream (Server-Sent Events) - no request timeout, it stays open
+    - matches:
+        - path: { type: Exact, value: /api/v1/notifications/stream }
+      backendRefs:
+        - { name: notification-service, port: 8085 }
+      timeouts: { request: 0s }          # 0s = never time out
     # ---- notification-service
     - matches:
         - path: { type: PathPrefix, value: /api/v1/notifications }

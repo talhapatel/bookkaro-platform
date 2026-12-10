@@ -82,6 +82,11 @@ Authorization: Bearer {{token}}
 GET {{base}}/notifications
 Authorization: Bearer {{token}}
 
+### Live stream (Server-Sent Events) - stays open; or: curl -N -H "Authorization: Bearer $TOKEN" localhost:3000/api/v1/notifications/stream
+GET {{base}}/notifications/stream
+Authorization: Bearer {{token}}
+Accept: text/event-stream
+
 ### Gen AI
 GET {{base}}/assistant/status
 

@@ -14,6 +14,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -60,10 +61,12 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
-            MissingRequestHeaderException.class})
+            MissingRequestHeaderException.class, MissingServletRequestParameterException.class})
     ResponseEntity<ProblemDetail> unreadable(Exception ex, HttpServletRequest request) {
         String detail = ex instanceof MissingRequestHeaderException missing
                 ? "Missing required header " + missing.getHeaderName()
+                : ex instanceof MissingServletRequestParameterException param
+                ? "Missing required parameter '" + param.getParameterName() + "'"
                 : "Malformed request: check parameter types and JSON body";
         return problem(ErrorCode.BAD_REQUEST, detail, request, null);
     }

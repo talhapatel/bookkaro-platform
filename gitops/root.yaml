@@ -1,0 +1,28 @@
+# =====================================================================================================
+# GitOps entry point ("app of apps"). Applied ONCE by deploy/k3s/bootstrap.sh; after that, git is the only way
+# to change the cluster: Argo CD keeps the cluster equal to the files in gitops/apps/ on the main branch.
+#
+#   root ──► gitops/apps/*.yaml  (one Argo CD Application each, deployed in "sync waves")
+#             wave -3  external-secrets   Helm chart: the operator that copies secrets from OpenBao
+#             wave -3  openbao            Helm chart: the secrets store (open-source Vault)
+#             wave -2  platform           gitops/platform: how ESO logs in to OpenBao + auto-unseal job
+#             wave  0  bookkaro           k8s/overlays/oracle: the application itself
+# =====================================================================================================
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/talhapatel/bookkaro-platform.git
+    targetRevision: main
+    path: gitops/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true        # an app file deleted from git -> that app is removed
+      selfHeal: true     # someone changes the cluster by hand -> put back to what git says

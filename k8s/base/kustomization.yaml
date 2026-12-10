@@ -26,9 +26,7 @@ resources:
   - app/frontend.yaml
   - app/gateway.yaml
 
-# Secrets are generated from a .env file. Kustomize appends a hash of the content to the name
-# (bookkaro-secrets-7f9c...), so changing a secret automatically rolls the pods that use it.
-secretGenerator:
-  - name: bookkaro-secrets
-    envs:
-      - secrets.env
+# No Secret here on purpose: WHERE secrets come from differs per environment.
+#   learning clusters -> components/demo-secrets (a generated Secret from a file in git)
+#   production        -> overlays/oracle (External Secrets Operator copies them from OpenBao)
+# Every Deployment reads the Secret named "bookkaro-secrets" either way.

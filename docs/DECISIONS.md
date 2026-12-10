@@ -31,6 +31,8 @@ separates a senior answer from a junior one.
 | [023](#adr-023) | API gateway: nginx everywhere, Gateway API as the production path |
 | [024](#adr-024) | Service-to-service security: short-lived SERVICE tokens for `/internal/**` |
 | [025](#adr-025) | Testing services in isolation with fakes + one end-to-end smoke test |
+| [026](#adr-026) | Secrets in OpenBao, delivered by External Secrets Operator |
+| [027](#adr-027) | GitOps: Argo CD deploys what git says; CI only builds and pins images |
 
 ---
 
@@ -268,3 +270,29 @@ separates a senior answer from a junior one.
 - **Next step:** consumer-driven contract tests (Pact / Spring Cloud Contract).
 - **Where:** `*/src/test/java/.../it/`, `.github/workflows/ci.yml` (job `e2e`).
 
+## <a id="adr-026"></a>ADR-026 Secrets in OpenBao, delivered by External Secrets Operator
+
+- **Problem:** the demo kept secrets in a `.env` file on the server (Compose) or in git (`secrets.env`, learning
+  clusters). Neither is acceptable in production: no access control, no versioning, no audit, easy to leak.
+- **Decision:** on the production-style cluster, secrets and environment-specific arguments live in **OpenBao**
+  (the open-source fork of HashiCorp Vault). **External Secrets Operator** logs in with Kubernetes auth and a
+  read-only policy and writes ordinary Kubernetes Secrets. Shared non-secret config stays in git (ConfigMap).
+- **Why ESO instead of Spring Cloud Vault in each service:** no code or dependency in six services, works for any
+  language, one place (the platform) owns the Vault login. **Why OpenBao instead of Vault:** same API, open-source
+  licence (Vault moved to the BSL), free. **Why not Sealed Secrets:** encrypted files in git are fine, but no
+  central store, no versions to roll back, no runtime rotation.
+- **Trade-off:** on one free VM the unseal key is stored in the cluster (auto-unseal CronJob); a company uses a
+  cloud KMS. Learning clusters keep the simple generated Secret (`k8s/components/demo-secrets`).
+- **Where:** `k8s/overlays/oracle/secrets.yaml`, `gitops/platform/`, `deploy/k3s/openbao-init.sh`,
+  [PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md#3-secrets-and-arguments-from-openbao).
+
+## <a id="adr-027"></a>ADR-027 GitOps: Argo CD deploys what git says; CI only builds and pins images
+
+- **Decision:** CI builds multi-arch images tagged with the commit SHA, then commits that SHA into
+  `k8s/overlays/oracle`. Argo CD on the cluster pulls git and applies it (app of apps, sync waves, self-heal, prune).
+- **Why:** CI holds no credentials to the server; git is the record of what runs; rollback is `git revert`; manual
+  drift is undone. Immutable SHA tags instead of `:main` make every deployment reproducible.
+- **Alternatives:** CI running `kubectl apply` over SSH (simpler, but push-based and needs a key in GitHub); Flux
+  (equivalent to Argo CD; Argo CD chosen for its UI, which helps when teaching).
+- **Gotcha handled:** Argo CD ignores `spec.replicas` so it does not fight the HorizontalPodAutoscaler.
+- **Where:** `.github/workflows/ci.yml` (job `gitops`), `gitops/`, [PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md#4-gitops-with-argo-cd).

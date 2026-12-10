@@ -1,0 +1,17 @@
+# DEMO secrets for learning clusters (Docker Desktop, kind, minikube) - values live in git, on purpose.
+# Kustomize appends a hash of the content to the name (bookkaro-secrets-7f9c...), so changing a value
+# rolls the pods that use it.
+#
+# The production overlay (../../overlays/oracle) does NOT use this component: there the Secret
+# "bookkaro-secrets" is written by External Secrets Operator from OpenBao. See docs/PRODUCTION_DEPLOY.md.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+secretGenerator:
+  - name: bookkaro-secrets
+    namespace: bookkaro
+    options:
+      labels:
+        app.kubernetes.io/part-of: bookkaro
+    envs:
+      - secrets.env

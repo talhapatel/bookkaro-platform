@@ -197,6 +197,9 @@ One topic per publishing service; each service subscribes only to what it needs:
 Configured per service in `application.yml` (`bookkaro.events.kafka.publishes / subscribe`). The full story -
 partitions, keys, consumer groups, delivery guarantees, what happens on failure - is in **[KAFKA.md](KAFKA.md)**.
 
+The last hop, from notification-service to the user's open browser tab, is a **Server-Sent Events** stream
+(`GET /api/v1/notifications/stream`) - see **[REALTIME_NOTIFICATIONS.md](REALTIME_NOTIFICATIONS.md)**.
+
 ## 7. Reliable publishing: the transactional outbox
 
 **Problem (dual write).** `save(payment); kafka.send(PaymentSucceeded)` - if the app crashes between the two, the

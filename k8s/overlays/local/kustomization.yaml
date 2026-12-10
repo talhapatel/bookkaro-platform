@@ -6,6 +6,9 @@ kind: Kustomization
 resources:
   - ../../base
 
+components:
+  - ../../components/demo-secrets
+
 # Images built on your machine by scripts/k8s-up.sh. In a real environment this is where you point
 # to your registry - see ../ghcr.
 images:

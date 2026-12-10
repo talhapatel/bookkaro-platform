@@ -52,7 +52,7 @@ Think of the cluster as a **cinema company** 🎬:
 | `services.gateway` | `base/app/gateway.yaml` (NodePort 30080) | the single entry point of the cluster |
 | `services.postgres` + `volumes.pgdata` | `base/data/postgres.yaml` → **StatefulSet** + volume claim | databases need a stable identity and their own disk |
 | `environment:` (the `x-spring-service` anchor) | `base/services-config.yaml` → **ConfigMap** | config is separate from the image and can change without rebuilding |
-| `.env` with passwords | `base/secrets.env` → **Secret** (generated) | secrets are a separate, access-controlled object |
+| `.env` with passwords | `components/demo-secrets/secrets.env` → **Secret** (generated); production: OpenBao → External Secrets | secrets are a separate, access-controlled object |
 | `depends_on` + the `db-init` job | **initContainer** `create-database` + **probes** | K8s doesn't order startup; pods wait/retry until ready |
 | `healthcheck:` | **startup / liveness / readiness probes** | three different questions, three different reactions (below) |
 | `ports: "3000:80"` on the gateway | gateway Service `type: NodePort` (30080) | on a real cluster: Gateway API / cloud load balancer |
@@ -203,8 +203,8 @@ so a typo in YAML fails the build instead of the deployment.
 | nginx gateway on NodePort 30080 | **Gateway API** HTTPRoute + a cloud load balancer + TLS certificates (cert-manager) |
 | one Postgres StatefulSet with 6 databases | a managed database per service (RDS, Cloud SQL) with backups and failover |
 | single Kafka pod | 3+ brokers via Strimzi operator or a managed Kafka |
-| `secrets.env` in git (demo!) | External Secrets Operator / Sealed Secrets / Vault |
-| `kubectl apply` by hand | GitOps: Argo CD or Flux applies what's in git automatically |
+| `secrets.env` in git (demo!) | External Secrets Operator + Vault/OpenBao - done in `k8s/overlays/oracle` ([PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md)) |
+| `kubectl apply` by hand | GitOps: Argo CD applies what's in git automatically - done in `gitops/` ([PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md)) |
 | one node | several nodes across availability zones; PDBs + anti-affinity spread the pods |
 
 > Note: the classic **Ingress + ingress-nginx** combination you'll see in many tutorials was retired by

@@ -1,0 +1,22 @@
+# The way in from the internet. k3s ships Traefik as its Ingress controller, listening on the server's ports
+# 80/443. Everything goes to OUR API gateway, which routes /api/v1/<area> to the owning service:
+#
+#   internet -> Traefik (Ingress) -> gateway Service -> nginx pods -> <name>-service Service -> pods
+#
+# No host here = answers on http://<server-ip>/. For https://your.domain see components/https-domain.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bookkaro
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway
+                port:
+                  number: 80

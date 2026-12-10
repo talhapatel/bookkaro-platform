@@ -12,7 +12,11 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 /**
@@ -38,5 +42,31 @@ class NotificationIT extends IntegrationTest {
                         .andExpect(jsonPath("$.items.length()").value(3))
                         .andExpect(jsonPath("$.items[?(@.title == 'Booking confirmed - BK77')]").isNotEmpty())
                         .andExpect(jsonPath("$.items[?(@.title =~ /Welcome.*/)]").isNotEmpty()));
+    }
+
+    @Test
+    void openStreamReceivesNewNotificationsLive() throws Exception {
+        String token = customerToken();
+        long userId = userIdOf(token);
+
+        // 1. the browser opens the stream: the request stays open ("async started")
+        var stream = getAs(token, "/api/v1/notifications/stream")
+                .andExpect(request().asyncStarted())
+                .andReturn().getResponse();
+        assertThat(stream.getContentType()).startsWith("text/event-stream");
+
+        // 2. something happens elsewhere -> Kafka event -> saved -> pushed into the open stream
+        receive(new PaymentFailed(UUID.randomUUID(), Instant.now(), 9L, 99L, userId, new BigDecimal("100.00"), "declined"));
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(stream.getContentAsString())
+                .contains("event:connected")
+                .contains("event:notification")
+                .contains("\"type\":\"PAYMENT_FAILED\""));
+    }
+
+    @Test
+    void streamNeedsALogin() throws Exception {
+        mvc.perform(get("/api/v1/notifications/stream"))
+                .andExpect(status().isUnauthorized());
     }
 }

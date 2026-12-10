@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * A tiny fake of the Razorpay + Stripe REST APIs (JDK built-in HTTP server, no extra library).
@@ -23,7 +23,11 @@ final class FakePaymentProviders {
     final Map<String, String> razorpayOrderStatus = new ConcurrentHashMap<>();   // orderId -> "created" | "captured"
     final Map<String, String> stripeSessionStatus = new ConcurrentHashMap<>();   // sessionId -> "open" | "paid" | "expired"
     final List<String> refundCalls = new CopyOnWriteArrayList<>();
-    private final AtomicInteger ids = new AtomicInteger();
+    /**
+     * Ids must be unique across ALL test classes: each Spring test context gets its own fake server, but they share
+     * one database, so "order_1" from two contexts would clash. Starting from the clock avoids that.
+     */
+    private final AtomicLong ids = new AtomicLong(System.nanoTime());
     private final HttpServer server;
 
     FakePaymentProviders() {

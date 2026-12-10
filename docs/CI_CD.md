@@ -42,6 +42,12 @@ Other settings worth knowing:
 
 ## 3. Deploying the published images to Kubernetes
 
+**The production-style way (GitOps):** job `gitops` writes the new SHA into `k8s/overlays/oracle` and commits it;
+Argo CD on the server deploys it. CI never logs in to the server. Images are built for amd64 **and** arm64.
+Full guide: [PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md#4-gitops-with-argo-cd).
+
+**By hand, on any cluster:**
+
 ```bash
 kubectl apply -k k8s/overlays/ghcr          # uses ghcr.io/talhapatel/bookkaro-*:main
 kubectl -n bookkaro get pods -w

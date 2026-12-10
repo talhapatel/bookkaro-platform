@@ -1,5 +1,8 @@
 # Deploy a free public demo (Oracle Cloud Always Free)
 
+> **Next level:** the same free server run like production - Kubernetes, GitOps with Argo CD, secrets in OpenBao
+> (Vault): [PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md). Start here first; it is the simpler path.
+
 Goal: a link like **https://bookkaro-you.duckdns.org** (or `https://<random>.trycloudflare.com`) that you can put on
 your CV and open in an interview - for **₹0 / $0 a month**.
 

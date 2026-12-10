@@ -40,7 +40,7 @@ public class NotificationQueryService {
     }
 
     public record NotificationView(long id, String type, String title, String body, Instant createdAt, boolean read) {
-        static NotificationView from(Notification n) {
+        public static NotificationView from(Notification n) {
             return new NotificationView(n.getId(), n.getType(), n.getTitle(), n.getBody(), n.getCreatedAt(),
                     n.getReadAt() != null);
         }

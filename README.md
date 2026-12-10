@@ -44,7 +44,18 @@ First run ~8-20 min (downloads + builds 6 services), afterwards ~1-2 min.
 Stop: `./run.sh stop` · fresh start: `./run.sh reset && ./run.sh` · logs: `./run.sh logs [booking-service]`.
 Details and fixes: [docs/RUNNING_LOCALLY.md](docs/RUNNING_LOCALLY.md). On Kubernetes: `scripts/k8s-up.sh` → http://localhost:30080 ([docs/KUBERNETES.md](docs/KUBERNETES.md)).
 
-**Free public demo URL:** one script on an Oracle Cloud Always Free VM, HTTPS included → [docs/DEPLOY_FREE.md](docs/DEPLOY_FREE.md).
+**Free public demo URL**, two ways on an Oracle Cloud Always Free VM:
+
+| | How | Guide |
+|---|---|---|
+| Simple | Docker Compose, one script, HTTPS included | [docs/DEPLOY_FREE.md](docs/DEPLOY_FREE.md) |
+| **Like production** | **k3s Kubernetes + GitOps (Argo CD) + secrets in OpenBao (Vault)**: `git push` deploys, `git revert` rolls back | [docs/PRODUCTION_DEPLOY.md](docs/PRODUCTION_DEPLOY.md) · [simple version for students](docs/PRODUCTION_DEPLOY_SIMPLE.md) |
+
+```
+git push ─► CI: test, build images (amd64 + arm64) ─► GHCR ─► CI commits the new version to k8s/overlays/oracle
+                                                                  │
+Oracle VM (k3s):  Argo CD pulls git ─► rolls out ─► gateway ─► 6 services   ◄── secrets: OpenBao ─► External Secrets
+```
 
 ### Dummy data (created automatically, each service seeds its own)
 
@@ -73,7 +84,8 @@ Details and fixes: [docs/RUNNING_LOCALLY.md](docs/RUNNING_LOCALLY.md). On Kubern
 4. Apply `FIRST50`, watch the bill (**pricing rules**). **Pay** → seats **held for 8 minutes**.
 5. Pay with the **declined card**, then UPI → the booking turns **CONFIRMED** a moment later: payment-service published
    `PaymentSucceeded`, booking-service confirmed - a **saga over Kafka**.
-6. Open the bell 🔔 - notification-service only *listens to events*.
+6. The bell 🔔 updates and a toast pops up **the moment** the booking is confirmed: notification-service only *listens
+   to events* and pushes them to your open tab with **Server-Sent Events** ([REALTIME_NOTIFICATIONS.md](docs/REALTIME_NOTIFICATIONS.md)).
 7. Ask the ✨ assistant (`./run.sh --ai-groq`): *"Book 2 seats for RRR tomorrow evening"* → it holds the best seats and
    shows a card → **Confirm & pay**. The AI prepares, *you* confirm (**human in the loop**).
 8. As **admin**: schedule a show (overlap → 409), cancel a show → every booking is refunded automatically.
@@ -94,9 +106,10 @@ bookkaro-platform/
 │   ├── contracts/            events + HTTP clients = what services say to each other
 │   └── services/             identity · catalog · booking · payment · notification · assistant  (-service)
 ├── frontend/                 React app: app/, features/<area>/, shared/ (api, components, hooks, hoc)
-├── k8s/                      Kubernetes: base + overlays (local, local-ai, ghcr) + Gateway API example
+├── k8s/                      Kubernetes: base + overlays (local, local-ai, ghcr, oracle = production-style) + components
 ├── infra/                    database-per-service bootstrap
-├── deploy/                   public demo: oracle-setup.sh, compose.public.yml (Caddy HTTPS / Cloudflare tunnel)
+├── deploy/                   public demo: oracle-setup.sh (Compose) · k3s/ (bootstrap.sh, OpenBao setup, admin helpers)
+├── gitops/                   Argo CD "app of apps": OpenBao, External Secrets, platform glue, the app
 ├── scripts/                  smoke-test.sh, k8s-up.sh, k8s-down.sh
 ├── .github/                  CI/CD pipeline + Dependabot
 └── docs/                     ← start here to learn
@@ -115,7 +128,10 @@ learn one, know them all: [docs/CODE_STRUCTURE.md](docs/CODE_STRUCTURE.md).
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | the 6 services, **why these boundaries**, the **database schema of each**, how they work together (saga) |
 | [MICROSERVICES.md](docs/MICROSERVICES.md) | every building block: API gateway, **service discovery (why no Eureka)**, clients, circuit breakers, outbox, saga, security, config, tests |
 | [KAFKA.md](docs/KAFKA.md) | Kafka from zero with BookKaro's real use cases: topics, keys, consumer groups, guarantees, failures |
-| [DECISIONS.md](docs/DECISIONS.md) | **why and how** we did it: 25 decisions with their trade-offs (ADRs) |
+| [PRODUCTION_DEPLOY_SIMPLE.md](docs/PRODUCTION_DEPLOY_SIMPLE.md) | the same, explained simply for students: analogies, stories, experiments, quiz |
+| [PRODUCTION_DEPLOY.md](docs/PRODUCTION_DEPLOY.md) | production-style on the free server: k3s, service discovery, **GitOps with Argo CD**, secrets in **OpenBao (Vault)** |
+| [REALTIME_NOTIFICATIONS.md](docs/REALTIME_NOTIFICATIONS.md) | Live notifications with Server-Sent Events: SSE vs polling vs WebSocket, gateway settings, scaling |
+| [DECISIONS.md](docs/DECISIONS.md) | **why and how** we did it: 27 decisions with their trade-offs (ADRs) |
 | [MONOLITH_TO_MICROSERVICES.md](docs/MONOLITH_TO_MICROSERVICES.md) | how the modular monolith was split (Strangler Fig) - a great interview story |
 | [CODE_STRUCTURE.md](docs/CODE_STRUCTURE.md) | where everything is, one request followed through the code |
 | [DESIGN_PATTERNS.md](docs/DESIGN_PATTERNS.md) | 40+ patterns, each with *where it is in the code* and *why* |
@@ -159,6 +175,8 @@ needs Docker) · `./mvnw -pl services/booking-service -am verify` (one service) 
 | Multi-instance safe (cluster lock for jobs, Redis rate limiter, chat memory in Postgres, outbox `SKIP LOCKED`) | ✅ done |
 | Real payment providers (Razorpay + Stripe test mode), webhooks, reconciliation, refunds | ✅ done |
 | Kubernetes manifests (Kustomize, probes, HPA, init containers) validated in CI; images published to GHCR | ✅ done |
+| GitOps deploy with Argo CD, multi-arch images pinned by commit SHA, secrets in OpenBao via External Secrets, nightly DB backups | ✅ done |
+| Live notifications pushed to the browser (Server-Sent Events) | ✅ done |
 | Contract tests (Pact), Kafka dead-letter topics, schema registry | ⏳ next |
-| Refresh tokens / httpOnly cookies, asymmetric JWT keys (JWKS), mTLS, secrets manager | ⏳ next |
-| GitOps deploy (Argo CD), canary releases, load tests, DB backups | ⏳ next |
+| Refresh tokens / httpOnly cookies, asymmetric JWT keys (JWKS), mTLS, NetworkPolicies, KMS auto-unseal | ⏳ next |
+| Multi-node cluster, canary releases, load tests, off-server backups | ⏳ next |

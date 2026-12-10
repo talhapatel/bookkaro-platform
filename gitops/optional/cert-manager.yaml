@@ -1,0 +1,36 @@
+# OPTIONAL - only for "HTTPS with your own domain" (k8s/components/https-domain).
+# To enable: git mv gitops/optional/cert-manager.yaml gitops/apps/   then commit and push.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  project: default
+  sources:
+    # 1. cert-manager itself
+    - repoURL: https://charts.jetstack.io
+      chart: cert-manager
+      targetRevision: v1.21.3
+      helm:
+        valuesObject:
+          crds:
+            enabled: true
+          resources:
+            requests: { cpu: 10m, memory: 48Mi }
+            limits: { memory: 192Mi }
+    # 2. our ClusterIssuer "letsencrypt" (set your e-mail in that file)
+    - repoURL: https://github.com/talhapatel/bookkaro-platform.git
+      targetRevision: main
+      path: gitops/optional/cert-manager-config
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true   # the ClusterIssuer type arrives with the chart in the same sync

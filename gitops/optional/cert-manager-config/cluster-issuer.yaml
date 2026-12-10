@@ -1,0 +1,16 @@
+# "Who signs our certificates": Let's Encrypt, proving we own the domain with an HTTP-01 challenge that
+# cert-manager answers through Traefik. Cluster-scoped, so the namespace from the overlay does not apply.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: you@example.com            # expiry warnings go here
+    privateKeySecretRef:
+      name: letsencrypt-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik

@@ -1,0 +1,32 @@
+# The application: 6 microservices, gateway, frontend, Postgres, Kafka, Redis, observability.
+# Source = k8s/overlays/oracle. CI changes the image tags there; Argo CD notices the commit and rolls it out.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: bookkaro
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/talhapatel/bookkaro-platform.git
+    targetRevision: main
+    path: k8s/overlays/oracle
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: bookkaro
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions:
+      - SkipDryRunOnMissingResource=true
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 5
+      backoff: { duration: 30s, factor: 2, maxDuration: 5m }
+  # The HorizontalPodAutoscaler owns the replica count of booking and catalog. Without this, Argo CD would
+  # keep resetting it to the "replicas: 1" written in git (selfHeal) - the classic GitOps + HPA fight.
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers: [/spec/replicas]

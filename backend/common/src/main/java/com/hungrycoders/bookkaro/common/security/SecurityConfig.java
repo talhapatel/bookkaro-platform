@@ -1,6 +1,7 @@
 package com.hungrycoders.bookkaro.common.security;
 
 import com.hungrycoders.bookkaro.common.error.ErrorCode;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.MDC;
 import org.springframework.context.annotation.Bean;
@@ -48,6 +49,10 @@ class SecurityConfig {
                         .accessDeniedHandler((req, res, ex) ->
                                 writeProblem(res, ErrorCode.FORBIDDEN, "You are not allowed to do this")))
                 .authorizeHttpRequests(auth -> {
+                    // Server-Sent Events / async responses: Spring re-dispatches the SAME request when the stream ends.
+                    // It was already authorised on the way in, so don't check it a second time (there is no JWT filter
+                    // run on that internal dispatch).
+                    auth.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll();
                     auth.requestMatchers("/actuator/health/**", "/actuator/info", "/error").permitAll();
                     auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
                     for (PublicEndpoints declared : servicePublicEndpoints) {

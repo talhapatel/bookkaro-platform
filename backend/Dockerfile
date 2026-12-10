@@ -5,7 +5,9 @@
 ARG SERVICE=booking-service
 
 # ---------- build stage: compile with Maven ----------
-FROM maven:3.9-eclipse-temurin-21 AS build
+# --platform=$BUILDPLATFORM: compile on the build machine's own CPU even when the image is for ARM (Oracle's free
+# servers). Java bytecode runs everywhere, so only the small runtime stage below is per-architecture.
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-21 AS build
 ARG SERVICE
 WORKDIR /src
 COPY . .

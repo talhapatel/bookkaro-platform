@@ -6,7 +6,9 @@
 #     e2e       -> starts the WHOLE system with docker compose and runs scripts/smoke-test.sh through the gateway
 #     images    -> builds the 8 Docker images (6 services, frontend, gateway) and scans them for vulnerabilities
 #   CD (only on main, after everything above is green):
-#     images    -> PUBLISHES them to GitHub Container Registry: ghcr.io/<owner>/bookkaro-<name>:<sha> and :main
+#     images    -> PUBLISHES them to GitHub Container Registry for Intel AND ARM: ghcr.io/<owner>/bookkaro-<name>:<sha> and :main
+#     gitops    -> writes the new <sha> into k8s/overlays/oracle and commits it; Argo CD on the server deploys it
+#                  (docs/PRODUCTION_DEPLOY.md)
 name: bookkaro-platform CI
 
 on:
@@ -92,10 +94,12 @@ jobs:
       # Render every overlay and validate each object against the Kubernetes API schema.
       - name: Render and validate overlays
         run: |
-          for overlay in local local-ai ghcr; do
+          for overlay in local local-ai ghcr oracle; do
             echo "== $overlay"
-            kustomize build k8s/overlays/$overlay | kubeconform -strict -summary -kubernetes-version 1.33.0
+            # ExternalSecret has no built-in schema: skipped here, its controller validates it in the cluster
+            kustomize build k8s/overlays/$overlay | kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.33.0
           done
+          echo "== gitops" && kubeconform -strict -summary -ignore-missing-schemas gitops
 
   e2e:
     name: End-to-end (all services)
@@ -144,6 +148,7 @@ jobs:
       PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3      # lets this Intel runner produce ARM images too
       - uses: docker/setup-buildx-action@v3
       - name: Lowercase image name
         run: echo "IMAGE=${IMAGE,,}" >> "$GITHUB_ENV"
@@ -151,7 +156,9 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
-          build-args: SERVICE=${{ matrix.service }}
+          build-args: |
+            SERVICE=${{ matrix.service }}
+            VITE_PUBLIC_DEMO=true
           push: false
           load: true
           tags: bookkaro-${{ matrix.name }}:ci
@@ -172,11 +179,60 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Push ${{ matrix.name }} image (:<commit sha> and :main)
+      - name: Short commit id
         if: env.PUBLISH == 'true'
+        run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      # Same Dockerfile, two CPU types in one image name: a laptop/CI pulls amd64, the Oracle server pulls arm64.
+      - name: Push ${{ matrix.name }} image for amd64 + arm64 (:<commit sha> and :main)
+        if: env.PUBLISH == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          build-args: |
+            SERVICE=${{ matrix.service }}
+            VITE_PUBLIC_DEMO=true
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.SHORT_SHA }}
+            ${{ env.IMAGE }}:main
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  # ---------------- GitOps: tell the cluster which version to run ----------------
+  # CI never touches the server. It only edits git; Argo CD (on the server) notices the commit and deploys it.
+  # Rollback = git revert of this commit.
+  gitops:
+    name: GitOps - pin the new images in k8s/overlays/oracle
+    needs: [images]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: gitops-main
+      cancel-in-progress: false
+    permissions:
+      contents: write          # to commit the new tags
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set every image to this commit
+        working-directory: k8s/overlays/oracle
         run: |
-          docker tag bookkaro-${{ matrix.name }}:ci "$IMAGE:${GITHUB_SHA::7}"
-          docker tag bookkaro-${{ matrix.name }}:ci "$IMAGE:main"
-          docker push "$IMAGE:${GITHUB_SHA::7}"
-          docker push "$IMAGE:main"
-          echo "Published $IMAGE:${GITHUB_SHA::7}" >> "$GITHUB_STEP_SUMMARY"
+          # Only the "newTag:" lines change (sed keeps the file's comments, "kustomize edit" would drop them).
+          sed -i -E "s|^(    newTag: ).*|\1${GITHUB_SHA::7}|" kustomization.yaml
+          git diff --stat
+      - name: Commit and push (skipped if nothing changed)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add k8s/overlays/oracle/kustomization.yaml
+          git diff --cached --quiet && { echo "Already pinned"; exit 0; }
+          # [skip ci]: this commit only changes the deployed version, it must not start another pipeline
+          git commit -m "deploy: oracle -> ${GITHUB_SHA::7} [skip ci]"
+          for attempt in 1 2 3; do
+            git push origin HEAD:main && break
+            git pull --rebase origin main
+          done
+          echo "Argo CD will deploy ${GITHUB_SHA::7} within ~2 minutes" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,55 @@
+# Nightly database backup: one compressed dump of ALL databases, last 7 days kept on their own volume.
+# Restore one:  kubectl -n bookkaro exec -i postgres-0 -- sh -c 'gunzip | psql -U bookkaro -d postgres' < dump.sql.gz
+# (A real company also copies the file off the server, e.g. to Object Storage - Oracle gives 20 GB free.)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-backups
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-backup
+spec:
+  schedule: "17 2 * * *"             # 02:17 every night (server time, UTC)
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsUser: 999
+            fsGroup: 999
+          containers:
+            - name: pg-dump
+              image: pgvector/pgvector:pg17
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -e
+                  file=/backups/bookkaro-$(date +%Y%m%d-%H%M).sql.gz
+                  pg_dumpall -h postgres -U bookkaro | gzip > "$file"
+                  find /backups -name 'bookkaro-*.sql.gz' -mtime +7 -delete
+                  ls -lh /backups
+              env:
+                - name: PGPASSWORD
+                  valueFrom: { secretKeyRef: { name: bookkaro-secrets, key: DB_PASSWORD } }
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { memory: 256Mi }
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: postgres-backups

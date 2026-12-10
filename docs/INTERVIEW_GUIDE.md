@@ -119,6 +119,9 @@ BookKaro reuses the chat tools, with read-only/destructive hints.
 contexts (auth, city), local state with `useState`/`useReducer`. No Redux needed.
 **Q: Performance?** `React.memo` on the 200+ seat buttons + `useCallback`/`useMemo`; lazy-loaded admin and help pages.
 **Q: HOC?** `withAuth(AdminPage, {admin:true})`, `withErrorBoundary(AssistantWidget)`; hooks are the modern default.
+**Q: Real-time updates?** Server-Sent Events: one long HTTP response the server writes into; pushed after the DB
+commit, 25 s heartbeat, `fetch` instead of `EventSource` so the JWT goes in a header, Redis pub/sub to scale past one
+instance ([REALTIME_NOTIFICATIONS.md](REALTIME_NOTIFICATIONS.md)).
 
 ### DevOps ([KUBERNETES.md](KUBERNETES.md), [CI_CD.md](CI_CD.md))
 

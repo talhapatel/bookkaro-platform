@@ -1,0 +1,51 @@
+# OpenBao: the open-source fork of HashiCorp Vault (same API, same CLI ideas, MPL licence, free).
+# One server ("standalone") storing its data on a 1 GiB volume. Reach the UI through an SSH tunnel:
+#   docs/PRODUCTION_DEPLOY.md, "Open the dashboards".
+# It starts SEALED (encrypted, unusable). deploy/k3s/openbao-init.sh initialises it once; after a restart
+# gitops/platform/openbao-unsealer.yaml unseals it again.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openbao
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  project: default
+  source:
+    repoURL: https://openbao.github.io/openbao-helm
+    chart: openbao
+    targetRevision: 0.26.0
+    helm:
+      valuesObject:
+        injector:
+          enabled: false            # we use External Secrets Operator instead of sidecar injection
+        ui:
+          enabled: true
+        server:
+          standalone:
+            enabled: true
+            config: |
+              ui = true
+              listener "tcp" {
+                # Plain HTTP inside the cluster only; never exposed outside. A company would turn TLS on here.
+                tls_disable     = 1
+                address         = "[::]:8200"
+                cluster_address = "[::]:8201"
+              }
+              storage "file" {
+                path = "/openbao/data"
+              }
+          dataStorage:
+            enabled: true
+            size: 1Gi
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { memory: 256Mi }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: openbao
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions:
+      - CreateNamespace=true
