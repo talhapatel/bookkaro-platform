@@ -27,8 +27,9 @@ You only need **Docker Desktop** (give it **8 GB RAM**, 12 GB with local AI).
 
 ```bash
 git clone https://github.com/talhapatel/bookkaro-platform.git && cd bookkaro-platform
-./run.sh            # everything: gateway, 6 services, Postgres, Redis, Kafka, Grafana, Kafka UI
-./run.sh --ai       # the same + a local AI model (Ollama in Docker)
+echo "GROQ_API_KEY=gsk_..." >> .env     # free key, no card: https://console.groq.com/keys (powers the AI assistant)
+./run.sh            # everything: gateway, 6 services, Postgres, Redis, Kafka, Grafana, Kafka UI + AI via Groq
+./run.sh --ollama   # optional: the AI runs on your computer instead (Ollama in Docker, slower, no key needed)
 ./run.sh --clean    # if you get "port is already allocated"
 ```
 
@@ -39,7 +40,7 @@ git clone https://github.com/talhapatel/bookkaro-platform.git && cd bookkaro-pla
 | Grafana (traces across services, metrics, logs) | http://localhost:3001 |
 | Kafka UI (watch the events) | http://localhost:8090 |
 
-Two Compose files, that's all: `docker-compose.yml` (everything) and `compose.ai.yml` (local AI, added by `--ai`).
+Two Compose files, that's all: `docker-compose.yml` (everything) and `compose.ollama.yml` (optional local AI, added by `--ollama`).
 
 First run ~8-20 min (downloads + builds 6 services), afterwards ~1-2 min.
 Stop: `./run.sh stop` · fresh start: `./run.sh reset && ./run.sh` · logs: `./run.sh logs [booking-service]`.
@@ -84,7 +85,7 @@ Oracle VM (k3s):  Argo CD pulls git ─► rolls out ─► gateway ─► 6 ser
    `PaymentSucceeded`, booking-service confirmed - a **saga over Kafka**.
 6. The bell 🔔 updates and a toast pops up **the moment** the booking is confirmed: notification-service only *listens
    to events* and pushes them to your open tab with **Server-Sent Events** ([REALTIME_NOTIFICATIONS.md](docs/REALTIME_NOTIFICATIONS.md)).
-7. Ask the ✨ assistant (`./run.sh --ai`, or the public demo): *"Book 2 seats for RRR tomorrow evening"* → it holds the best seats and
+7. Ask the ✨ assistant (needs `GROQ_API_KEY`, or `./run.sh --ollama`): *"Book 2 seats for RRR tomorrow evening"* → it holds the best seats and
    shows a card → **Confirm & pay**. The AI prepares, *you* confirm (**human in the loop**).
 8. As **admin**: schedule a show (overlap → 409), cancel a show → every booking is refunded automatically.
 
@@ -98,7 +99,7 @@ Bonus: `scripts/smoke-test.sh` fires 20 parallel requests at one seat — exactl
 bookkaro-platform/
 ├── run.sh                    one-command start (./run.sh --help)
 ├── docker-compose.yml        everything: gateway, frontend, 6 services, Postgres, Redis, Kafka, Grafana, Kafka UI
-├── compose.ai.yml            + local AI (Ollama), used by ./run.sh --ai
+├── compose.ollama.yml        optional: AI on your computer (Ollama) instead of Groq, used by ./run.sh --ollama
 ├── gateway/                  API gateway: the URL → service routing table (nginx)
 ├── backend/                  Maven multi-module
 │   ├── common/               shared technical library (security, errors, outbox + Kafka, ServiceClient, metrics)

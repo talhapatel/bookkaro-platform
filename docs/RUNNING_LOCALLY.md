@@ -4,12 +4,14 @@
 
 ```bash
 cd bookkaro-platform
-./run.sh            # everything → app http://localhost:3000 · Grafana :3001 · Kafka UI :8090
-./run.sh --ai       # the same + a local AI model (Ollama inside Docker, capped at 4 CPUs)
+./run.sh            # everything → app http://localhost:3000 · Grafana :3001 · Kafka UI :8090 · AI via Groq
+./run.sh --ollama   # optional: AI on your computer (Ollama inside Docker, capped at 4 CPUs) instead of Groq
 ./run.sh --clean    # first stop old BookKaro containers and anything blocking our ports
 ```
 
-Only two Compose files exist: `docker-compose.yml` (everything) and `compose.ai.yml` (the local model, added by `--ai`).
+Only two Compose files exist: `docker-compose.yml` (everything) and `compose.ollama.yml` (the optional local model, added by `--ollama`).
+The AI assistant uses **Groq's free cloud API** by default: put `GROQ_API_KEY=gsk_...` in `.env` (free key, no card:
+https://console.groq.com/keys). Without a key it still works, in basic mode (rules instead of AI).
 `./run.sh` checks Docker and your ports **before** starting, runs everything in the background (`-d`),
 waits until the gateway can reach catalog, booking and the assistant, then prints the URLs and how long it took.
 
@@ -32,7 +34,7 @@ After that, Docker **caches** all of it.
 | Mode | First run (downloads) | Next runs, no code change | After changing code |
 |---|---|---|---|
 | `./run.sh` | **~10–25 min** — ≈3 GB images (incl. Grafana) + Maven/npm deps + 6 service images | **~1–2 min** | ~2–4 min (rebuilds changed services) |
-| `./run.sh --ai` | + ~3–8 min (Ollama ≈1 GB + qwen2.5:1.5b ≈1 GB) — runs **in the background**, the app is usable before | + ~10 s | same |
+| `./run.sh --ollama` | + ~3–8 min (Ollama ≈1 GB + qwen2.5:1.5b ≈1 GB) — runs **in the background**, the app is usable before | + ~10 s | same |
 
 Where the first-run time goes:
 
@@ -42,24 +44,28 @@ Where the first-run time goes:
 | `mvn package` inside Docker | downloads ~300 MB of dependencies (Spring Boot, Spring AI, Hibernate…) into a **cache mount**, reused next time |
 | `npm ci` | ~300 MB of node modules, cached in an image layer |
 | Services start | each service creates its tables with Flyway in its own database; catalog seeds ~240 shows, booking builds ~30 000 seats from the Kafka events (~30-60 s) |
-| Memory | 6 JVMs (≤ 512 MB each) + Kafka + Postgres + Grafana: give Docker **8 GB** (12 GB with `--ai`) |
+| Memory | 6 JVMs (≤ 512 MB each) + Kafka + Postgres + Grafana: give Docker **8 GB** (12 GB with `--ollama`) |
 
-## The local AI (`./run.sh --ai`)
+## The AI: Groq by default, Ollama if you want it local
 
-Docker Desktop on a Mac or Windows laptop **cannot use the GPU**, so the model runs on your CPU. To keep the laptop
-usable `compose.ai.yml` uses a small model (`qwen2.5:1.5b`, ~1 GB download), caps Ollama at 4 CPUs and 6 GB, and
-answers one question at a time. Expect 10-60 s per answer; the app is usable while the model downloads.
+| | `./run.sh` (default) | `./run.sh --ollama` |
+|---|---|---|
+| Where the model runs | Groq's cloud (free tier, rate limited) | on your computer, in Docker |
+| Speed | ⚡ 1-3 s per answer | 10-60 s (Docker has no GPU on a Mac) |
+| Load on your laptop | none | high (capped: 4 CPUs, 6 GB) |
+| Needs | `GROQ_API_KEY` in `.env` | nothing; downloads `qwen2.5:1.5b` (~1 GB) the first time |
+| Works offline | no | yes |
 
-- Slow? In the chat header pick `qwen2.5:0.5b`, or lower the cap in `.env`: `OLLAMA_CPUS=2`, `OLLAMA_NUM_THREADS=2`.
-- Better answers, more CPU: `OLLAMA_CHAT_MODEL=qwen2.5:3b` in `.env`.
-- Embeddings are off by default (keyword search for help articles); `AI_EMBEDDING_PROVIDER=ollama` turns them on.
-- The public demo uses a fast free cloud model (Groq) instead; its key lives in OpenBao
-  ([PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md)). Groq speaks the OpenAI API, so Spring AI uses the same client
-  with another base URL - no code change.
+- Groq speaks the **OpenAI API**, so Spring AI uses its OpenAI client with Groq's base URL - no code change. The same
+  setting runs on the public server (key in OpenBao, [PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md)).
+- Another Groq model: `GROQ_MODEL=...` in `.env` (and `GROQ_MODELS=a,b` for the chat's model picker).
+- The chat text and tool results (show times, demo bookings) go to Groq. Fine for demo data; think twice with real data.
+- Ollama slow? Pick `qwen2.5:0.5b` in the chat header, or lower the cap in `.env`: `OLLAMA_CPUS=2`, `OLLAMA_NUM_THREADS=2`.
+  Better answers, more CPU: `OLLAMA_CHAT_MODEL=qwen2.5:3b`.
 
 Tips to make it faster:
-- Use `./run.sh` without `--ai` unless you are working on the assistant.
-- Give Docker enough memory: **8 GB**, **12 GB** with local AI (Docker Desktop → Settings → Resources).
+- Use Groq (the default) unless you need the AI offline.
+- Give Docker enough memory: **8 GB**, **12 GB** with `--ollama` (Docker Desktop → Settings → Resources).
 - Don't `docker system prune -a` routinely — it deletes the caches that make the next start fast.
 
 ---
@@ -118,8 +124,8 @@ docker builder prune -f           # free build cache (next build is slower again
 | a service keeps restarting / `exited (137)` | out of memory | raise Docker memory to 8–12 GB |
 | page loads but "Cannot reach BookKaro" / 502 from the gateway | a service is still starting | wait for `./run.sh` to finish; `./run.sh status`; `./run.sh logs <service>` |
 | seat map empty right after the first start | booking-service is still reading `ShowScheduled` events | wait ~30 s and reload |
-| assistant says "basic mode" | started without `--ai`, or the model is still downloading | `./run.sh --ai` and wait for `./run.sh logs ollama-init` to finish |
-| Docker CPU at 800-1000 %, app "cannot be reached" | the model is answering on the CPU | pick `qwen2.5:0.5b` in the chat, or `./run.sh` without `--ai`; see "The local AI" |
+| assistant says "basic mode" | no `GROQ_API_KEY` in `.env` (or, with `--ollama`, the model is still downloading) | add the key and `./run.sh`; with Ollama wait for `./run.sh logs ollama-init` |
+| Docker CPU at 800-1000 %, app "cannot be reached" | Ollama is answering on the CPU | `./run.sh stop && ./run.sh` (Groq), or pick `qwen2.5:0.5b` in the chat |
 | old data / weird state | volumes from earlier runs | `./run.sh reset && ./run.sh` |
 | Ctrl+C prints "Gracefully stopping…" | you ran `docker compose up` in the foreground | use `./run.sh` (background) and `./run.sh stop` |
 

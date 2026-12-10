@@ -3,7 +3,8 @@
 #  BookKaro - one command runs everything on your laptop (Docker Compose).
 #
 #   ./run.sh              the whole system: gateway, frontend, 6 services, Postgres, Redis, Kafka, Grafana, Kafka UI
-#   ./run.sh --ai         same + a local LLM (Ollama in Docker, small model, capped at 4 CPUs)
+#                         AI assistant: Groq's FREE cloud API - put GROQ_API_KEY=gsk_... in .env (https://console.groq.com/keys)
+#   ./run.sh --ollama     same, but the AI runs on YOUR computer (Ollama in Docker, small model, capped at 4 CPUs)
 #   ./run.sh --clean ...  first remove old BookKaro containers + anything blocking our ports
 #
 #   ./run.sh stop         stop everything (data is kept)
@@ -11,7 +12,7 @@
 #   ./run.sh logs [svc]   follow logs (all services, or e.g. ./run.sh logs booking-service)
 #   ./run.sh status       show containers
 #
-#  Two compose files only:  docker-compose.yml (everything)  +  compose.ai.yml (local AI).
+#  Two compose files only:  docker-compose.yml (everything)  +  compose.ollama.yml (optional local AI).
 #  The public server runs on Kubernetes instead: docs/PRODUCTION_DEPLOY.md
 # =====================================================================================
 set -euo pipefail
@@ -27,8 +28,8 @@ export UI_PORT GRAFANA_PORT
 SERVICES=(identity-service catalog-service booking-service payment-service notification-service assistant-service)
 
 FILES=(-f docker-compose.yml)
-ALL_FILES=(-f docker-compose.yml -f compose.ai.yml)
-CLEAN=false; WITH_AI=false
+ALL_FILES=(-f docker-compose.yml -f compose.ollama.yml)
+CLEAN=false; WITH_OLLAMA=false
 bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 ok()   { printf '\033[32m✔\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m!\033[0m %s\n' "$*"; }
@@ -42,28 +43,35 @@ case "${1:-}" in
 esac
 for arg in "$@"; do
   case "$arg" in
-    --ai)    WITH_AI=true ;;
+    --ollama) WITH_OLLAMA=true ;;
     --clean) CLEAN=true ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
     *) die "Unknown option $arg (try --help)" ;;
   esac
 done
-$WITH_AI && FILES+=(-f compose.ai.yml)
-# Started without --ai after a run with it: stop the model so it doesn't keep using CPU and memory.
-$WITH_AI || docker compose "${ALL_FILES[@]}" rm -sf ollama ollama-init >/dev/null 2>&1 || true
-
-MODE="everything"; if $WITH_AI; then MODE="everything + local AI"; fi
-bold "BookKaro - starting ($MODE)"
-
-if ! $WITH_AI && [ "${AI_CHAT_PROVIDER:-none}" = "ollama" ]; then
-  warn "Your .env sets AI_CHAT_PROVIDER=ollama but --ai was not given: the assistant will run in basic mode."
+if $WITH_OLLAMA; then
+  FILES+=(-f compose.ollama.yml)
+  AI_SHOWN="Ollama on this computer (${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b})"
+else
+  # Started without --ollama after a run with it: stop the model so it doesn't keep using CPU and memory.
+  docker compose "${ALL_FILES[@]}" rm -sf ollama ollama-init >/dev/null 2>&1 || true
+  if [ -n "${GROQ_API_KEY:-}" ]; then
+    export AI_CHAT_PROVIDER=openai AI_EMBEDDING_PROVIDER=none   # Groq speaks the OpenAI API; no embeddings there
+    AI_SHOWN="Groq (${GROQ_MODEL:-openai/gpt-oss-20b}), free tier"
+  else
+    export AI_CHAT_PROVIDER=none
+    AI_SHOWN="off - add GROQ_API_KEY to .env (free: https://console.groq.com/keys) or use ./run.sh --ollama"
+    warn "No GROQ_API_KEY in .env: the assistant runs in basic mode. Free key, no card: https://console.groq.com/keys"
+  fi
 fi
+
+bold "BookKaro - starting (AI: ${AI_SHOWN})"
 
 # ---------------------------------------------------------------- 1. Docker running?
 docker info >/dev/null 2>&1 || die "Docker is not running. Start Docker Desktop and try again."
 docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is missing (update Docker Desktop)."
 MEM_GB=$(( $(docker info --format '{{.MemTotal}}') / 1024 / 1024 / 1024 ))
-NEED=8; $WITH_AI && NEED=12   # 6 JVMs x ~0.5 GB + Kafka + Postgres + Grafana (+ the model)
+NEED=8; $WITH_OLLAMA && NEED=12   # 6 JVMs x ~0.5 GB + Kafka + Postgres + Grafana (+ the local model)
 if [ "$MEM_GB" -lt "$NEED" ]; then
   warn "Docker has ${MEM_GB} GB RAM; ${NEED} GB recommended (Docker Desktop -> Settings -> Resources)."
 else
@@ -137,7 +145,8 @@ cat <<MSG
   📘 Swagger UI ...... http://localhost:${UI_PORT}/swagger/booking/swagger-ui.html   (identity|catalog|booking|payment|notification|assistant)
   📈 Grafana ......... http://localhost:${GRAFANA_PORT}   (traces, metrics, logs)
   📨 Kafka UI ........ http://localhost:8090
-$( if $WITH_AI; then echo "  ✨ AI model downloads in the background: ./run.sh logs ollama-init"; fi )
+  ✨ AI ............... ${AI_SHOWN}
+$( if $WITH_OLLAMA; then echo "     the model downloads in the background: ./run.sh logs ollama-init"; fi )
   👤 demo@bookkaro.dev / Demo@1234      🔑 admin@bookkaro.dev / Admin@1234
 
   Logs: ./run.sh logs [booking-service]    Stop: ./run.sh stop    Fresh start: ./run.sh reset && ./run.sh

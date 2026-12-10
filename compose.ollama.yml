@@ -1,11 +1,11 @@
-# Add-on: local LLM in Docker. Use with  ./run.sh --ai
+# OPTIONAL: run the AI on your own computer instead of Groq. Use with  ./run.sh --ollama
 #
 # Docker on a Mac/Windows laptop has NO GPU, so the model runs on the CPU. To keep your laptop usable we:
 #   - use a small model by default (qwen2.5:1.5b, ~1 GB download)          OLLAMA_CHAT_MODEL=qwen2.5:3b for better answers
 #   - cap Ollama at 4 CPUs and 6 GB RAM                                      OLLAMA_CPUS / OLLAMA_MEMORY
 #   - answer one question at a time, keep only one model in memory
 #   - skip the embedding model (RAG uses keyword search)                     AI_EMBEDDING_PROVIDER=ollama to enable
-# The public server uses a free cloud model (Groq) instead, configured in OpenBao (docs/PRODUCTION_DEPLOY.md).
+# (Default, without this file: Groq's free cloud API - fast, nothing heavy on your laptop.)
 services:
   ollama:
     image: ollama/ollama:latest
@@ -31,6 +31,7 @@ services:
   assistant-service:              # only the assistant talks to the LLM
     environment:
       AI_CHAT_PROVIDER: ollama
+      AI_PROVIDER_LABEL: ollama
       AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-none}
       OLLAMA_BASE_URL: http://ollama:11434
       OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b}

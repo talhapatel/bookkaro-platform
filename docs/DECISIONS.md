@@ -166,7 +166,7 @@ separates a senior answer from a junior one.
 - **Decision:** the assistant-service talks to Spring AI's `ChatClient`. The model is configuration: local Ollama, or any
   OpenAI-compatible API (Groq and Gemini have free tiers) via `spring.ai.openai.base-url`.
 - **Why:** no vendor lock-in; free local development; switch to a stronger model without code changes.
-- **Where:** `application.yml` (`spring.ai.*`), `compose.ai.yml` (local Ollama), OpenBao `secret/bookkaro/assistant` (Groq on the public server), [GEN_AI.md](GEN_AI.md).
+- **Where:** `application.yml` (`spring.ai.*`), Groq by default (`docker-compose.yml`, key in `.env`; OpenBao `secret/bookkaro/assistant` on the public server), `compose.ollama.yml` for a local model, [GEN_AI.md](GEN_AI.md).
 
 ## <a id="adr-014"></a>ADR-014 The AI prepares, the human confirms
 

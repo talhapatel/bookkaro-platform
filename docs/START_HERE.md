@@ -23,7 +23,8 @@ cd bookkaro-platform
 
 Open **http://localhost:3000** and sign in with `demo@bookkaro.dev` / `Demo@1234` (admin: `admin@bookkaro.dev` / `Admin@1234`).
 
-Want the AI assistant? `./run.sh --ai` (a small model on your computer). Grafana (http://localhost:3001) and
+AI assistant: put a free Groq key in `.env` (`GROQ_API_KEY=gsk_...`, https://console.groq.com/keys), or run
+`./run.sh --ollama` for a small model on your own computer. Grafana (http://localhost:3001) and
 Kafka UI (http://localhost:8090) are always on. Want the public demo, run like production?
 [PRODUCTION_DEPLOY_SIMPLE.md](PRODUCTION_DEPLOY_SIMPLE.md). More: [RUNNING_LOCALLY.md](RUNNING_LOCALLY.md).
 

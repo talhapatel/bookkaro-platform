@@ -7,8 +7,8 @@
 #                                                   │ each service: its OWN database (one Postgres server)
 #                                                   └ events between services: Kafka   · cache: Redis
 #
-#   ./run.sh          everything below (checks ports, builds, starts, waits, prints URLs)
-#   ./run.sh --ai     + a local LLM (Ollama in Docker)  -> compose.ai.yml, the ONLY other compose file
+#   ./run.sh            everything below; the AI assistant uses Groq's FREE cloud API (GROQ_API_KEY in .env)
+#   ./run.sh --ollama   the AI runs on your computer instead (Ollama in Docker) -> compose.ollama.yml, the ONLY other file
 #   Plain:            docker compose up -d --build
 #
 # THIS file has everything: the app, Grafana (traces/metrics/logs) and Kafka UI. Containers talk to each other on
@@ -164,11 +164,16 @@ services:
     ports: ["127.0.0.1:8086:8086"]
     environment:
       <<: *spring-env
-      # AI is OFF here (the assistant answers with rules). ./run.sh --ai (compose.ai.yml) switches Ollama on.
+      # AI = Groq's free cloud API (OpenAI-compatible, so Spring AI's OpenAI client is used with Groq's URL).
+      # run.sh sets AI_CHAT_PROVIDER=openai when GROQ_API_KEY is in .env; without a key: basic mode (rules).
+      # ./run.sh --ollama (compose.ollama.yml) replaces this with a local model.
       AI_CHAT_PROVIDER: ${AI_CHAT_PROVIDER:-none}
       AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-none}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-not-set}
-      OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-gpt-4o-mini}
+      AI_PROVIDER_LABEL: groq
+      OPENAI_API_KEY: ${GROQ_API_KEY:-not-set}
+      OPENAI_BASE_URL: https://api.groq.com/openai/v1
+      OPENAI_CHAT_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
+      OPENAI_MODELS: ${GROQ_MODELS:-openai/gpt-oss-20b,openai/gpt-oss-120b}
 
   # ---------------------------------------------------------------- the front door
   frontend:

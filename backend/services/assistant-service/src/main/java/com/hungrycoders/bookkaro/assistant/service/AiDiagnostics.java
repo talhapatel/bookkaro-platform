@@ -87,15 +87,15 @@ public class AiDiagnostics {
 
     private String hint() {
         if (chatModel == null) {
-            return "AI is off (basic mode). Start with ./run.sh --ai for a local model, "
-                    + "or set AI_CHAT_PROVIDER=openai and OPENAI_API_KEY in .env.";
+            return "AI is off (basic mode). Add a free GROQ_API_KEY to .env and run ./run.sh, "
+                    + "or ./run.sh --ollama for a local model.";
         }
         if (modelReady == null) return "Checking the model...";
         if (!modelReady && "ollama".equals(provider)) {
             return "Model " + model + " is not available yet at " + ollamaUrl
-                    + ". First start downloads it (~2 GB): docker compose logs -f ollama-init";
+                    + ". First start downloads it: ./run.sh logs ollama-init";
         }
-        if (!modelReady) return "The API key is not set (OPENAI_API_KEY; on the public server it comes from OpenBao).";
+        if (!modelReady) return "The API key is not set (GROQ_API_KEY in .env; on the public server it comes from OpenBao).";
         if (!warmedUp) return "Model found, loading it into memory...";
         return "ollama".equals(provider)
                 ? "Ready. On a CPU expect 10-60 s per answer; pick a smaller model above if it is slow."
