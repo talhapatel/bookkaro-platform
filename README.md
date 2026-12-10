@@ -4,7 +4,7 @@ A **BookMyShow-style movie ticketing platform** and a **one-stop learning projec
 Java microservices, Kafka, React, Gen AI, Docker, Kubernetes and CI/CD - every decision explained, interview-ready.
 
 - **Backend:** Java 21 · Spring Boot 4 · **6 microservices** · Spring Data JPA · Spring Security (JWT) · Flyway · PostgreSQL (database per service) · **Kafka** · Redis · Resilience4j
-- **Gateway & platform:** nginx API gateway · Docker Compose · Kubernetes (Kustomize, Gateway API) · GitHub Actions → GHCR
+- **Gateway & platform:** nginx API gateway · Docker Compose · Kubernetes (k3s, Kustomize) · Traefik ingress + cert-manager · Argo CD · OpenBao · GitHub Actions → GHCR
 - **Gen AI:** Spring AI 2 · free Groq / Gemini APIs or local Ollama · RAG with pgvector · tool calling · chat memory · structured output · MCP server
 - **Frontend:** React 19 · Vite · React Router · TanStack Query · Tailwind CSS
 
@@ -12,10 +12,13 @@ Java microservices, Kafka, React, Gen AI, Docker, Kubernetes and CI/CD - every d
 |---|---|---|
 | ![home](docs/images/home.png) | ![seats](docs/images/seat-selection.png) | ![ticket](docs/images/ticket-and-assistant.png) |
 
-```
-browser ─► API gateway (nginx :3000) ─► identity · catalog · booking · payment · notification · assistant
-                                         each with its OWN database   ═══ Kafka events between them ═══
-```
+### Architecture at a glance (HLD)
+
+![BookKaro high-level architecture: browser → DNS → ingress → API gateway → microservices → databases and Kafka](docs/images/hld.svg)
+
+**One request, step by step:** **1** browser → DuckDNS turns the name into the server's IP → **2** Ingress (Traefik) handles
+HTTPS → **3** API gateway (nginx) reads the URL and picks the service → **4** that microservice does the work → **5** it
+reads/writes its **own** database and tells others through Kafka. Full walkthrough: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#0-high-level-design-hld---the-whole-system-in-one-picture).
 
 > **New here? Read [docs/START_HERE.md](docs/START_HERE.md)** - run it, play, then read the code in the right order.
 

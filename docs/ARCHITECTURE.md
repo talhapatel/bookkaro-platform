@@ -4,7 +4,55 @@
 > are explained in [MICROSERVICES.md](MICROSERVICES.md). This page answers: **what are the services, why are they cut
 > this way, what data does each own, and how do they work together?**
 
-## 1. The big picture
+## 0. High-level design (HLD) - the whole system in one picture
+
+![BookKaro high-level architecture](images/hld.svg)
+
+### Follow one click: "book seat F7"
+
+| # | Box | What it does | Simple analogy |
+|---|---|---|---|
+| 1 | **Browser** | The React app sends `POST https://bookkaro-talha.duckdns.org/api/v1/bookings` | You post a letter |
+| - | **DNS (DuckDNS)** | Turns the name `bookkaro-talha.duckdns.org` into the server's IP address | The address book |
+| 2 | **Ingress (Traefik)** | The **front door of the server**. Ends HTTPS (padlock, certificate from cert-manager), checks the domain, passes the request inside the cluster | Building reception |
+| 3 | **API gateway (nginx)** | The **receptionist for the app**. Reads the path `/api/v1/bookings` and sends it to booking-service; adds rate limits and a request id | Reception sends you to the right office |
+| 4 | **Microservice** (booking-service) | Business logic: checks the JWT, holds the seat. Finds other services by name (`http://catalog-service`) through Kubernetes DNS | The office that does the work |
+| 5 | **Data** | Writes to its **own** database `booking_db`, then publishes a `booking-events` message on Kafka. Payment and notification react to it later. Redis is the fast cache | The office's own filing cabinet + a notice board |
+
+### "Gateway first or ingress first?"
+
+**Ingress first, then the gateway.** They sound similar but have different jobs:
+
+- **Ingress** = the *server's* door. Kubernetes-level: one domain, HTTPS certificate, "let traffic into the cluster". It
+  knows nothing about bookings or payments.
+- **API gateway** = the *application's* router. It knows the business URLs (`/api/v1/auth`, `/api/v1/bookings`, ...)
+  and which service owns each.
+
+On your laptop there is **no ingress**: `docker compose` publishes the gateway directly on `http://localhost:3000`, so
+the path is just `browser → gateway → service → DB`. On the Oracle server the ingress is added in front for HTTPS.
+The **Cloudflare tunnel** is a backup door that skips the ingress and goes straight to the gateway.
+
+### How new code reaches that picture (delivery)
+
+```mermaid
+flowchart LR
+  DEV["💻 Your Mac<br/>code + docker compose"] -->|"git push"| GH["GitHub<br/>repository"]
+  GH --> CI["GitHub Actions (CI)<br/>tests → build 8 images"]
+  CI -->|"push images"| REG[("GHCR<br/>image warehouse")]
+  CI -->|"commit new version<br/>k8s/overlays/oracle"| GH
+  subgraph VM["Oracle VM · k3s"]
+    ARGO["Argo CD"] -->|"apply"| APP["BookKaro pods"]
+    BAO["OpenBao<br/>(passwords)"] --> ESO["External Secrets"] -->|"Secret"| APP
+  end
+  ARGO -->|"reads every 2 min"| GH
+  APP -->|"pull images"| REG
+```
+
+The platform tools in the bottom strip of the HLD (Argo CD, OpenBao, cert-manager, Grafana) are **not in the request
+path** - they deploy, hold passwords, renew certificates and watch. Step-by-step deploy guide:
+[bookkaro-deploy-handbook.html](bookkaro-deploy-handbook.html).
+
+## 1. The big picture (zoomed in: services and data, local view)
 
 ```
                          ┌──────────────────────── your browser ────────────────────────┐
