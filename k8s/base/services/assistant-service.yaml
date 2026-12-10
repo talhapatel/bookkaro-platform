@@ -67,10 +67,10 @@ spec:
                 name: assistant-config
             - secretRef:
                 name: bookkaro-secrets
-          startupProbe:
+          startupProbe:            # up to 10 min: on a 2-CPU server a deploy starts 6+ JVMs at once
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 5
-            failureThreshold: 36
+            failureThreshold: 120
           livenessProbe:
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 10
