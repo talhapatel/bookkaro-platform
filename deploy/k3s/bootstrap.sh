@@ -66,6 +66,8 @@ chmod 600 "$HOME/.kube/config"
 export KUBECONFIG="$HOME/.kube/config"
 grep -q 'KUBECONFIG=' "$HOME/.bashrc" 2>/dev/null || echo 'export KUBECONFIG="$HOME/.kube/config"' >> "$HOME/.bashrc"
 command -v kubectl >/dev/null 2>&1 || sudo ln -sf "$(command -v k3s)" /usr/local/bin/kubectl
+# A fresh k3s needs a few seconds before its node even exists; "kubectl wait" fails if there is none yet.
+for _ in $(seq 1 60); do kubectl get nodes --no-headers 2>/dev/null | grep -q . && break; sleep 3; done
 kubectl wait --for=condition=Ready node --all --timeout=180s >/dev/null
 ok "Kubernetes is up: $(kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.kubeletVersion}')"
 
