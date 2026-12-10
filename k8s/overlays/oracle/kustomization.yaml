@@ -30,28 +30,28 @@ resources:
 images:
   - name: bookkaro-identity-service
     newName: ghcr.io/talhapatel/bookkaro-identity-service
-    newTag: d1a632d
+    newTag: d502bf8
   - name: bookkaro-catalog-service
     newName: ghcr.io/talhapatel/bookkaro-catalog-service
-    newTag: d1a632d
+    newTag: d502bf8
   - name: bookkaro-booking-service
     newName: ghcr.io/talhapatel/bookkaro-booking-service
-    newTag: d1a632d
+    newTag: d502bf8
   - name: bookkaro-payment-service
     newName: ghcr.io/talhapatel/bookkaro-payment-service
-    newTag: d1a632d
+    newTag: d502bf8
   - name: bookkaro-notification-service
     newName: ghcr.io/talhapatel/bookkaro-notification-service
-    newTag: d1a632d
+    newTag: d502bf8
   - name: bookkaro-assistant-service
     newName: ghcr.io/talhapatel/bookkaro-assistant-service
-    newTag: d1a632d
+    newTag: d502bf8
   - name: bookkaro-frontend
     newName: ghcr.io/talhapatel/bookkaro-frontend
-    newTag: d1a632d
+    newTag: d502bf8
   - name: bookkaro-gateway
     newName: ghcr.io/talhapatel/bookkaro-gateway
-    newTag: d1a632d
+    newTag: d502bf8
 
 patches:
   # The gateway is reached through the Ingress / tunnel now, not a NodePort.
