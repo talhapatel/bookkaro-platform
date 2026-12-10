@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Download dependencies from Google's mirror of Maven Central instead of repo.maven.apache.org.
+  Why: Maven Central rate-limits busy IP addresses. GitHub Actions runners share IPs, and one CI run downloads the
+  same libraries many times (one Docker build per service), so Central answered "429 Too Many Requests".
+  The mirror holds exactly the same files (same checksums) and has no such limit.
+  Used automatically: .mvn/maven.config passes it as GLOBAL settings to every Maven run started in backend/,
+  so your own ~/.m2/settings.xml (if you have one) still wins.
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+  <mirrors>
+    <mirror>
+      <id>google-maven-central</id>
+      <name>Google mirror of Maven Central</name>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+      <mirrorOf>central</mirrorOf>
+    </mirror>
+  </mirrors>
+</settings>
