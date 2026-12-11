@@ -65,7 +65,7 @@ Spring AI agent with human confirmation, Kubernetes with GitOps.*
 | Question | Answer |
 |---|---|
 | How does the AI book safely? | Tools only prepare (hold seats, quote refund). Money moves in plain Java after the customer clicks Confirm. |
-| What is RAG? | Find the right policy section and put it in the prompt, so the answer comes from our rules. We use keyword search; a vector store is the next step. |
+| What is RAG? | Find the right policy section and put it in the prompt, so the answer comes from our rules. We store each section's embedding in Postgres with pgvector and search by cosine distance; keyword search is the fallback when no embedding model is available. The model calls a `searchPolicies` tool only for policy questions. |
 | Where are the prompts? | In `prompts/*.txt` with `{placeholders}`, filled by `PromptTemplates`. Change wording without changing Java. |
 | Slow model? | 60 s timeout, then a smaller model, then a clear "AI isn't responding" message |
 | What is MCP? | A standard way to offer our tools to any AI app. Same tools as the chat. |

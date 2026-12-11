@@ -92,11 +92,37 @@ sections really used. This is called *agentic RAG*: the model decides when it ne
 
 ![RAG](images/diagrams/ai-rag.png)
 
-The search is **keyword search (TF-IDF)**: plain Java, no extra database. For thousands of documents the next step
-would be embeddings and a vector store, which understand that "money back" means "refund".
+### Vector search (pgvector)
 
-`PolicyRetrievalTest` checks that common questions find the right section.
-`BookKaroToolsTest` checks that sources appear only when `searchPolicies` was used.
+An **embedding model** turns text into a list of numbers (a *vector*) that stands for its meaning. Texts with a
+similar meaning get similar vectors, so "money back" finds the "refund" section even though no word matches.
+
+| When | What happens | Code |
+|---|---|---|
+| App starts | every document whose text changed is split into `## ` sections, each section is embedded and saved | `PolicyVectorIndex.indexAllDocuments` |
+| Admin uploads | the **original text** is saved in `policy_document` (shown on the admin page); then its sections are embedded and saved in `policy_chunk` | `PolicyDocumentService.save` → event `PolicyDocumentChanged` → `PolicyVectorIndex` |
+| Admin deletes | the document and its vectors are removed | same event |
+| Customer asks | the question is embedded; Postgres returns the nearest sections | `PolicyChunkVectorRepository.findNearest` |
+
+The search is one SQL query. `<=>` is pgvector's *cosine distance* (0 = same meaning):
+
+```sql
+select section, content, 1 - (embedding <=> cast(:question as vector)) as score
+from assistant.policy_chunk
+order by embedding <=> cast(:question as vector)
+limit 3;
+```
+
+**Good to know:**
+
+- The embedding call happens **outside** the database transaction (never hold a transaction during a remote call).
+- A section is re-embedded only when its document's text or the embedding model changes (`content_hash`).
+- **Safety net:** with no embedding model set (`AI_EMBEDDING_PROVIDER=none`) or if it fails, search falls back to
+  **keyword search (TF-IDF)**. The chat status shows which one is in use (`ragStrategy`).
+
+Tests: `PolicyVectorSearchIT` (upload → vectors in Postgres → search finds it → delete removes them, with a small
+fake embedding model), `PolicyRetrievalTest` (keyword search), and `BookKaroToolsTest` (sources only appear when
+`searchPolicies` was used).
 
 ## 7. Data saved with JPA
 
@@ -106,7 +132,8 @@ All in `assistant_db`, schema `assistant`:
 |---|---|---|
 | `ChatMessage` | `chat_message` | last 12 messages of each chat, so memory survives restarts |
 | `PendingAction` | `pending_action` | what the AI prepared, waiting for your confirm |
-| `UploadedDocument` | `policy_document` | documents uploaded by an admin |
+| `UploadedDocument` | `policy_document` | documents uploaded by an admin: the **original text** |
+| `PolicyChunkVector` | `policy_chunk` | each policy section + its **vector**, for search |
 
 Repositories are normal Spring Data interfaces, e.g. `PendingActionRepository extends JpaRepository<PendingAction, UUID>`.
 Tables are created by Flyway (`db/migration/assistant/`), and JPA checks they match (`ddl-auto: validate`).
@@ -120,6 +147,14 @@ Spring AI talks to any OpenAI-style API, so switching model is only settings:
 | Laptop with Groq (free, fast) | `.env`: `AI_CHAT_PROVIDER=openai`, `GROQ_API_KEY=...` |
 | Laptop with Ollama (on your computer, slow) | `.env`: `AI_CHAT_PROVIDER=ollama`, `COMPOSE_PROFILES=full,ollama` |
 | Live server | in OpenBao: `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODELS` (see [DEPLOY.md](DEPLOY.md)) |
+
+Embedding model (for vector search), same idea:
+
+| Where | Settings |
+|---|---|
+| Laptop | Groq has no embedding model: use Ollama, `.env`: `AI_EMBEDDING_PROVIDER=ollama` (pulls `nomic-embed-text`) |
+| Live server (Gemini) | in OpenBao `secret/bookkaro/assistant`: `AI_EMBEDDING_PROVIDER=openai`, `EMBEDDING_MODEL=gemini-embedding-001` |
+| Not set | keyword search, everything else works |
 
 The chat header shows the provider, the model and a green/yellow light. You can pick a smaller model there.
 No model set? The chat says the AI is off and the rest of the app works.

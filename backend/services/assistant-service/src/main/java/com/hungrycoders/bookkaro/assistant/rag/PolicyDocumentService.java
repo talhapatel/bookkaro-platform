@@ -4,6 +4,7 @@ import com.hungrycoders.bookkaro.assistant.entity.UploadedDocument;
 import com.hungrycoders.bookkaro.assistant.rag.PolicyDocument.Source;
 import com.hungrycoders.bookkaro.assistant.repository.UploadedDocumentRepository;
 import com.hungrycoders.bookkaro.common.error.BookKaroException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,11 +28,14 @@ public class PolicyDocumentService {
 
     private final UploadedDocumentRepository uploads;
     private final Map<String, String> builtIn;   // name -> Markdown
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    PolicyDocumentService(UploadedDocumentRepository uploads, PolicyDocumentLoader loader, Clock clock) {
+    PolicyDocumentService(UploadedDocumentRepository uploads, PolicyDocumentLoader loader,
+                          ApplicationEventPublisher events, Clock clock) {
         this.uploads = uploads;
         this.builtIn = loader.loadBuiltInDocuments();
+        this.events = events;
         this.clock = clock;
     }
 
@@ -71,7 +75,8 @@ public class PolicyDocumentService {
         UploadedDocument document = uploads.findById(name).orElseGet(() -> new UploadedDocument(name, now));
         String finalTitle = title == null || title.isBlank() ? PolicyDocumentLoader.titleOf(content, name) : title.strip();
         document.update(finalTitle, content, now);
-        uploads.save(document);
+        uploads.save(document);                            // the original text, shown on the admin page
+        events.publishEvent(new PolicyDocumentChanged(name));   // after commit: PolicyVectorIndex embeds it
         return find(name).orElseThrow();
     }
 
@@ -80,5 +85,6 @@ public class PolicyDocumentService {
         if (builtIn.containsKey(name)) throw BookKaroException.conflict("Built-in documents cannot be deleted");
         if (!uploads.existsById(name)) throw BookKaroException.notFound("Document", name);
         uploads.deleteById(name);
+        events.publishEvent(new PolicyDocumentChanged(name));   // after commit: its vectors are removed
     }
 }

@@ -1,28 +1,47 @@
 package com.hungrycoders.bookkaro.assistant.rag;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
 /**
  * The "R" in RAG: finds the policy sections that best match a question.
- * Uses keyword search (TF-IDF, see {@link KeywordKnowledgeBase}) over every built-in and uploaded document.
- * The index is rebuilt for each question: there are only a few dozen sections, and uploads show up at once.
+ *
+ * <ol>
+ *   <li>Vector search ({@link PolicyVectorIndex}): finds sections by meaning, so "money back" finds "refund".</li>
+ *   <li>Keyword search ({@link KeywordKnowledgeBase}) when no embedding model is set up or it fails:
+ *       finds sections that share words with the question. The chat never breaks because of search.</li>
+ * </ol>
  */
 @Service
 public class PolicyKnowledgeBase {
 
-    /** How policies are searched, shown in the chat status. */
-    public static final String STRATEGY = "keyword-tfidf";
+    private static final Logger log = LoggerFactory.getLogger(PolicyKnowledgeBase.class);
 
     private final PolicyDocumentService documents;
+    private final PolicyVectorIndex vectors;
 
-    PolicyKnowledgeBase(PolicyDocumentService documents) {
+    PolicyKnowledgeBase(PolicyDocumentService documents, PolicyVectorIndex vectors) {
         this.documents = documents;
+        this.vectors = vectors;
     }
 
     public List<RetrievedChunk> search(String question, int topK) {
+        if (vectors.isReady()) {
+            try {
+                return vectors.search(question, topK);
+            } catch (RuntimeException e) {
+                log.warn("Vector search failed, using keyword search: {}", e.toString());
+            }
+        }
         return new KeywordKnowledgeBase(documents.allChunks()).search(question, topK);
+    }
+
+    /** How policies are searched right now, shown in the chat status. */
+    public String strategy() {
+        return vectors.isReady() ? "vector (" + vectors.modelName() + ")" : "keyword-tfidf";
     }
 
     /** The 1 or 2 sections that best answer the question (used by the chat's searchPolicies tool). */

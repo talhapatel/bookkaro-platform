@@ -64,7 +64,7 @@ deploy/
 | OpenBao path | Kubernetes Secret | What's inside |
 |---|---|---|
 | `secret/bookkaro/app` | `bookkaro-secrets` | DB password, JWT key, admin password, `PUBLIC_URL`, payment keys |
-| `secret/bookkaro/assistant` | `assistant-settings` | AI settings: `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODELS` |
+| `secret/bookkaro/assistant` | `assistant-settings` | AI settings: `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODELS`, `AI_EMBEDDING_PROVIDER`, `EMBEDDING_MODEL` |
 
 The Java code has no OpenBao code. It just reads environment variables.
 

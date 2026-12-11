@@ -114,7 +114,7 @@ Every database has these platform tables: `outbox_event`, `processed_event`, `id
 | booking_db | `show_info` and `show_seat` (copies built from catalog's events), `booking`, `booking_seat`, `coupon` |
 | payment_db | `payment` |
 | notification_db | `notification` |
-| assistant_db | `chat_message`, `pending_action`, `policy_document` |
+| assistant_db | `chat_message`, `pending_action`, `policy_document` (original text), `policy_chunk` (section + vector, pgvector) |
 
 Booking keeps its **own copy** of show data from `ShowScheduled` events. So the seat map works even if catalog is down.
 

@@ -1,6 +1,16 @@
-flowchart LR
-  Q["Policy question<br/>'refund if I cancel?'"] --> M["Model calls<br/>searchPolicies"]
-  M --> K["Keyword search<br/>over every '## ' section"]
-  K --> T["Best 1-2 sections"]
-  T --> A["Model answers from them<br/>and names the section"]
-  T --> S["Section names shown<br/>as sources under the answer"]
+flowchart TB
+  subgraph UP["When an admin uploads a document"]
+    direction LR
+    U1["Markdown upload"] --> U2["policy_document<br/>original text<br/>(shown on admin page)"]
+    U1 --> U3["Split into '## ' sections"]
+    U3 --> U4["Embedding model<br/>text → numbers"]
+    U4 --> U5[("policy_chunk<br/>section text + vector")]
+  end
+  subgraph ASK["When a customer asks a policy question"]
+    direction LR
+    Q1["'money back if I cancel?'"] --> Q2["Model calls<br/>searchPolicies"]
+    Q2 --> Q3["Embedding model<br/>question → numbers"]
+    Q3 --> Q4["pgvector: nearest sections<br/>ORDER BY embedding <=> question"]
+    Q4 --> Q5["Model answers from them<br/>+ sources under the answer"]
+  end
+  U5 -.-> Q4

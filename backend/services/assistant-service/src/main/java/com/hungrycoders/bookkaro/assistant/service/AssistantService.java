@@ -46,6 +46,7 @@ public class AssistantService {
             + "Please try again in a minute, or pick a movie and your seats from the home page.";
 
     private final ChatAgent agent;
+    private final PolicyKnowledgeBase policies;
     private final PendingActionStore pendingActions;
     private final ActionService actionService;
     private final ChatMemory memory;
@@ -57,11 +58,12 @@ public class AssistantService {
     private final AssistantProperties props;
     private final MeterRegistry metrics;
 
-    AssistantService(ChatAgent agent, PendingActionStore pendingActions,
+    AssistantService(ChatAgent agent, PolicyKnowledgeBase policies, PendingActionStore pendingActions,
                      ActionService actionService, ChatMemory memory, ChatContextStore contexts,
                      CircuitBreakerRegistry breakers, RateLimiter rateLimiter, AiDiagnostics diagnostics,
                      AiModelService models, AssistantProperties props, MeterRegistry metrics) {
         this.agent = agent;
+        this.policies = policies;
         this.pendingActions = pendingActions;
         this.actionService = actionService;
         this.memory = memory;
@@ -183,7 +185,7 @@ public class AssistantService {
     }
 
     public Status status() {
-        return new Status(diagnostics.report(), PolicyKnowledgeBase.STRATEGY,
+        return new Status(diagnostics.report(), policies.strategy(),
                 List.of("searchMovies", "findShowtimes", "searchPolicies", "checkSeatAvailability", "myBookings",
                         "holdSeats", "requestCancellation"),
                 "/api/v1/mcp", models.smallerModelThan(models.defaultModel()).orElse(null), props.timeout().toSeconds());

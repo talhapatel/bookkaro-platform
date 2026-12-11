@@ -85,7 +85,7 @@ public class BookKaroMcpServer {
     }
 
     @McpTool(name = "search_policies", title = "Search policies (RAG)",
-            description = "Keyword search over BookKaro policies: refunds, cancellation, seat holds, payments, offers.",
+            description = "Search BookKaro policies by meaning: refunds, cancellation, seat holds, payments, offers.",
             annotations = @McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
     public List<String> searchPolicies(@McpToolParam(description = "The question") String question) {
         return knowledgeBase.search(question, 3).stream()
