@@ -35,6 +35,7 @@ spec:
       labels:
         app.kubernetes.io/name: booking-service
     spec:
+      enableServiceLinks: false
       terminationGracePeriodSeconds: 40
       securityContext:
         runAsNonRoot: true

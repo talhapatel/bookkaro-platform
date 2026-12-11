@@ -28,6 +28,7 @@ spec:
       labels:
         app.kubernetes.io/name: frontend
     spec:
+      enableServiceLinks: false
       containers:
         - name: frontend
           image: bookkaro-frontend:local

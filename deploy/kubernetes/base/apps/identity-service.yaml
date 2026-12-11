@@ -35,6 +35,8 @@ spec:
       labels:
         app.kubernetes.io/name: identity-service
     spec:
+      # Don't inject env vars like REDIS_PORT=tcp://10.43.x.x:6379 for every Service; they clash with our own settings
+      enableServiceLinks: false
       terminationGracePeriodSeconds: 40
       securityContext:
         runAsNonRoot: true
