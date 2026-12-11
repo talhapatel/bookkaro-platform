@@ -1,0 +1,10 @@
+flowchart TD
+  U["Browser (React app)"] --> I["Ingress: Traefik<br/>HTTPS"]
+  I --> G["API Gateway<br/>checks login, picks the service"]
+  subgraph SV["6 microservices (Spring Boot)"]
+    direction LR
+    ID["identity<br/>login"] ~~~ CA["catalog<br/>movies, shows"] ~~~ BO["booking<br/>seats"] ~~~ PA["payment<br/>pay, refund"] ~~~ NO["notification<br/>inbox"] ~~~ AS["assistant<br/>AI chat"]
+  end
+  G --> SV
+  SV --> DB[("PostgreSQL<br/>one database per service")]
+  SV <-.->|"events"| K{{"Kafka"}}

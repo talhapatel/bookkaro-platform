@@ -1,0 +1,14 @@
+sequenceDiagram
+  actor C as Customer
+  participant B as booking
+  participant P as payment
+  participant N as notification
+  C->>B: hold seats F7, F8
+  B-->>C: HELD for 8 minutes
+  C->>P: pay
+  P->>B: ask: amount? still held?
+  P->>P: charge card
+  P--)B: PaymentSucceeded (Kafka)
+  B->>B: seats CONFIRMED
+  B--)N: BookingConfirmed (Kafka)
+  N-->>C: e-ticket + live toast

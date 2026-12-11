@@ -4,15 +4,7 @@ What the services are, what data each one owns, and how they work together.
 
 ## 1. One request, step by step
 
-```mermaid
-flowchart LR
-  B["1. Browser"] --> D["2. DuckDNS<br/>name to IP"]
-  D --> I["3. Ingress (Traefik)<br/>HTTPS"]
-  I --> G["4. API Gateway<br/>login check, routing"]
-  G --> S["5. booking-service<br/>does the work"]
-  S --> DB[("6. booking_db")]
-  S -.->|event| K{{"Kafka"}}
-```
+![One request step by step](images/diagrams/request-flow.png)
 
 | Step | Box | Job |
 |---|---|---|
@@ -80,22 +72,7 @@ Message key = `booking-<id>`, so all events of one booking stay in order.
 There is no database transaction across services. Instead each service does its own step and publishes an event.
 This chain is a **saga**. Nobody is in charge; each service reacts (**choreography**).
 
-```mermaid
-sequenceDiagram
-  actor C as Customer
-  participant B as booking
-  participant P as payment
-  participant N as notification
-  C->>B: hold seats F7, F8
-  B-->>C: HELD for 8 minutes
-  C->>P: pay
-  P->>B: ask: amount? still held?
-  P->>P: charge card
-  P--)B: PaymentSucceeded (Kafka)
-  B->>B: seats CONFIRMED
-  B--)N: BookingConfirmed (Kafka)
-  N-->>C: e-ticket + live toast
-```
+![Booking saga](images/diagrams/booking-saga.png)
 
 **When it goes wrong:**
 

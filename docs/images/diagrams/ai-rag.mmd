@@ -1,0 +1,5 @@
+flowchart LR
+  Q["Question"] --> K["Keyword search<br/>over every '## ' section"]
+  K --> T["Best 2 sections"]
+  T --> P["Put in prompt as<br/>{policies}"]
+  P --> M["Model answers and<br/>names the section"]

@@ -1,0 +1,12 @@
+flowchart TD
+  Q["Customer message"] --> V{"Too long or<br/>too many messages?"}
+  V -->|yes| E1["Polite error"]
+  V -->|no| Y{"Just 'yes' or 'no'<br/>to a confirm card?"}
+  Y -->|yes| J["Handled in plain Java<br/>(no AI)"]
+  Y -->|no| R["RAG: find 2 best<br/>policy sections"]
+  R --> P["Fill the prompt file<br/>prompts/chat-system.txt"]
+  P --> M["ChatAgent calls the model<br/>model may call tools"]
+  M -->|answer| A["Reply + Confirm card"]
+  M -->|error or too slow| S["Try a smaller model"]
+  S -->|answer| A
+  S -->|fails too| X["'The AI assistant isn't<br/>responding right now'"]

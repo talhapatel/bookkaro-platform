@@ -1,0 +1,13 @@
+sequenceDiagram
+  actor U as Customer
+  participant A as Assistant
+  participant M as AI model
+  participant B as booking-service
+  U->>A: "Book 2 seats for RRR tomorrow evening"
+  A->>M: prompt + tools
+  M->>A: call findShowtimes(...)
+  M->>A: call holdSeats(showId, 2)
+  A->>B: hold the best 2 seats
+  A-->>U: "G8, G9 held, Rs 910" + [Confirm & pay]
+  U->>A: clicks Confirm (or types "yes")
+  A->>A: ActionService pays (plain Java)

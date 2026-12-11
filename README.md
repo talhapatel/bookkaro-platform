@@ -15,20 +15,7 @@ A movie-ticket booking app, like BookMyShow, built to learn and show full-stack 
 
 ## The whole system in one picture
 
-```mermaid
-flowchart TD
-  U["Browser (React app)"] --> I["Ingress: Traefik<br/>HTTPS"]
-  I --> G["API Gateway<br/>checks login, picks the service"]
-  G --> ID["identity<br/>login"]
-  G --> CA["catalog<br/>movies, shows"]
-  G --> BO["booking<br/>seats"]
-  G --> PA["payment<br/>pay, refund"]
-  G --> NO["notification<br/>inbox"]
-  G --> AS["assistant<br/>AI chat"]
-  ID & CA & BO & PA & NO & AS --> DB[("PostgreSQL<br/>one database each")]
-  CA & BO & PA --> K{{"Kafka<br/>events between services"}}
-  K --> BO & PA & NO
-```
+![The whole system](docs/images/diagrams/system-overview.png)
 
 On your laptop there is no Ingress: you open the gateway directly on http://localhost:3000.
 
@@ -100,6 +87,9 @@ Every service has the same folders: `controller/ service/ repository/ entity/ dt
 | [CI_CD.md](docs/CI_CD.md) | from `git push` to the live site, and the tests |
 | [INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) | how to explain this project, and a 10-minute live demo |
 | [api.http](docs/api.http) | every API call, runnable from IntelliJ or VS Code |
+
+The diagrams are PNG files in `docs/images/diagrams/`. To change one, edit its `.mmd` file next to it, then run
+`npx -p @mermaid-js/mermaid-cli mmdc -i <name>.mmd -o <name>.png -s 2 -b white`.
 
 ## Run a service from IntelliJ
 

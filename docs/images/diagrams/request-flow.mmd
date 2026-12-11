@@ -1,0 +1,7 @@
+flowchart LR
+  B["1. Browser"] --> D["2. DuckDNS<br/>name to IP"]
+  D --> I["3. Ingress (Traefik)<br/>HTTPS"]
+  I --> G["4. API Gateway<br/>login check, routing"]
+  G --> S["5. booking-service<br/>does the work"]
+  S --> DB[("6. booking_db")]
+  S -.->|event| K{{"Kafka"}}

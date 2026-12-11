@@ -1,0 +1,13 @@
+flowchart TB
+  NET["Internet"] --> SL["Oracle Security List<br/>ports 80, 443 open"]
+  subgraph VM["Oracle VM (ARM, 2 CPU, 12 GB) - k3s"]
+    T["Traefik (Ingress)<br/>HTTPS"] --> GW["gateway"]
+    GW --> APP["6 services + frontend"]
+    APP --> DATA[("Postgres, Kafka, Redis")]
+    ARGO["Argo CD"] -->|creates / updates| APP
+    BAO["OpenBao"] --> ESO["External Secrets"] -->|Secret| APP
+    CM["cert-manager"] -->|certificate| T
+  end
+  SL --> T
+  GIT["GitHub repo"] -->|Argo CD reads every 2 min| ARGO
+  GHCR["GHCR images"] -->|pods download| APP

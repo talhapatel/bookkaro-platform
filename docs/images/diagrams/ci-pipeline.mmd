@@ -1,0 +1,12 @@
+flowchart TD
+  P["git push to main"] --> C["1. What changed?<br/>backend / frontend"]
+  C --> BT["2. Backend tests<br/>mvn verify"]
+  C --> FT["3. Frontend tests<br/>lint, test, build"]
+  C --> K8["4. Check Kubernetes files"]
+  BT --> BI["5. Backend images<br/>7 images, amd64 + arm64"]
+  K8 --> BI
+  FT --> FI["5. Frontend image"]
+  K8 --> FI
+  BI --> D["6. Deploy<br/>commit new tag to Git"]
+  FI --> D
+  D -.-> A["Argo CD on the server<br/>rolls out (within 2 min)"]

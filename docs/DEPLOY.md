@@ -32,21 +32,7 @@ How BookKaro runs on a free Oracle Cloud server at https://bookkaro-talha.duckdn
 
 ## 3. The server in one picture
 
-```mermaid
-flowchart TB
-  NET["Internet"] --> SL["Oracle Security List<br/>ports 80, 443 open"]
-  subgraph VM["Oracle VM (ARM, 2 CPU, 12 GB) - k3s"]
-    T["Traefik (Ingress)<br/>HTTPS"] --> GW["gateway"]
-    GW --> APP["6 services + frontend"]
-    APP --> DATA[("Postgres, Kafka, Redis")]
-    ARGO["Argo CD"] -->|creates / updates| APP
-    BAO["OpenBao"] --> ESO["External Secrets"] -->|Secret| APP
-    CM["cert-manager"] -->|certificate| T
-  end
-  SL --> T
-  GIT["GitHub repo"] -->|Argo CD reads every 2 min| ARGO
-  GHCR["GHCR images"] -->|pods download| APP
-```
+![The server](images/diagrams/server-overview.png)
 
 ## 4. The files
 
@@ -73,12 +59,7 @@ deploy/
 
 ## 5. How a password reaches the app
 
-```mermaid
-flowchart LR
-  A["OpenBao<br/>secret/bookkaro/app<br/>DB_PASSWORD=..."] -->|External Secrets reads| B["Kubernetes Secret<br/>bookkaro-secrets"]
-  B -->|envFrom| C["Pod environment<br/>DB_PASSWORD"]
-  C -->|Spring reads| D["application.yml<br/>${DB_PASSWORD}"]
-```
+![How a password reaches the app](images/diagrams/secret-flow.png)
 
 | OpenBao path | Kubernetes Secret | What's inside |
 |---|---|---|
@@ -93,14 +74,7 @@ on the server: **keep a copy somewhere safe**.
 
 ## 6. How a change goes live
 
-```mermaid
-flowchart LR
-  P["git push"] --> CI["CI: test,<br/>build images"]
-  CI --> R["GHCR"]
-  CI --> C["CI commits new tag<br/>to kustomization.yaml"]
-  C --> A["Argo CD sees it<br/>(within 2 min)"]
-  A --> K["new pods start;<br/>old ones stop when new are ready"]
-```
+![How a change goes live](images/diagrams/change-goes-live.png)
 
 CI never logs in to the server. **Rollback:** `git revert` the `deploy: <sha>` commit and push.
 

@@ -1,0 +1,6 @@
+flowchart LR
+  P["git push"] --> CI["CI: test,<br/>build images"]
+  CI --> R["GHCR"]
+  CI --> C["CI commits new tag<br/>to kustomization.yaml"]
+  C --> A["Argo CD sees it<br/>(within 2 min)"]
+  A --> K["new pods start;<br/>old ones stop when new are ready"]
