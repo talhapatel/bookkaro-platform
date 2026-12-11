@@ -2,7 +2,7 @@
 #   docker build --build-arg SERVICE=booking-service -t bookkaro-booking-service backend
 #
 # Locally the jar is compiled inside Docker (stage "build").
-# CI compiles it on the runner, where Maven's downloads are cached, and builds the "prebuilt" target
+# CI reuses the jar its backend job already built and tested, and builds the "prebuilt" target
 # with app.jar as the whole build context. That way CI never downloads dependencies inside Docker.
 
 # The build stage runs on the build host's architecture; only the runtime stage is per-platform.
