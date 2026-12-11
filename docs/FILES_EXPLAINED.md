@@ -130,6 +130,7 @@ Small helpers.
 |---|---|---|---|---|
 | `infra/postgres/create-databases.sql` | Creates the six databases (identity_db, booking_db…) in the one Postgres on your Mac. | Database per service, without running six Postgres servers. | 💻 your Mac | Services can't connect: their database doesn't exist. |
 | `scripts/ci-changes.sh` | Tells CI which of the 8 images a commit touched, by comparing each image's files with the version the server runs. | A frontend fix rebuilds and restarts only the frontend, not six Java services. | 🤖 GitHub CI | Every push restarts everything: slow deploys and a CPU storm on a small server. |
+| `scripts/demo-check.sh` | Pre-flight check before showing the live site: site, database, live version, HTTPS certificate, git status, and pods if ssh works. | No surprises on stage. | 💻 🤖 🖥 everywhere | You find out the site is down while presenting. |
 | `scripts/smoke-test.sh` | The end-to-end test. Quick by default (catalog data, login, one authenticated call); --full browses, books, pays, races 20 people for one seat, cancels, refunds, checks notifications and the AI. | Proves the services work TOGETHER. CI runs it on every push; you can run it too. | 🤖 GitHub CI | Each service could pass alone while the whole system is broken. |
 
 ### .github/workflows/ci.yml - the robots
