@@ -5,7 +5,7 @@ change at minute 1**, then talk while the pipeline runs (a frontend-only change 
 
 ## The day before
 
-- [ ] `scripts/demo-check.sh` prints **READY FOR THE DEMO** (site, database, version, HTTPS, git).
+- [ ] The site opens, `curl -s https://bookkaro-talha.duckdns.org/gateway/health` returns UP, and `git status` is clean.
 - [ ] The last CI run on `main` is green. If not, fix it first: a red pipeline on stage is the worst start.
 - [ ] Pick a fresh run in GitHub → Actions as a **backup**: if the live run is slow, you show that one.
 - [ ] `ssh bookkaro` works (to show pods and to nudge Argo CD).
@@ -13,14 +13,14 @@ change at minute 1**, then talk while the pipeline runs (a frontend-only change 
 
 ## 30 minutes before
 
-Run `scripts/demo-check.sh` again, then open these tabs, in this order:
+Check the site once more, then open these tabs, in this order:
 
 1. **The live site** https://bookkaro-talha.duckdns.org (scroll to the footer: "Live version …").
 2. **GitHub Actions** of the repo.
 3. **The slides.**
 4. **Terminal** in the repo folder, plus a second tab with `ssh bookkaro`.
 5. *(Optional)* **Argo CD**: in a third tab `ssh -L 8080:localhost:8080 bookkaro`, then on the server
-   `bash deploy/server/dashboards.sh`, then http://localhost:8080.
+   `kubectl -n argocd port-forward svc/argocd-server 8080:80`, then http://localhost:8080.
 
 ## The 10 minutes
 

@@ -120,7 +120,7 @@ bookkaro-platform/
 │   ├── argocd/               what Argo CD installs on the server
 │   ├── server/               one-time server setup and admin scripts
 │   └── docker/               local Postgres init script
-├── scripts/                  CI and test helpers (smoke-test.sh, demo-check.sh, ci-changes.sh)
+├── scripts/                  CI and test helpers (smoke-test.sh, ci-changes.sh)
 ├── .github/                  CI/CD pipeline (workflows/ci.yml)
 └── docs/                     ← start here to learn
 ```
@@ -136,7 +136,7 @@ learn one, know them all: [docs/CODE_STRUCTURE.md](docs/CODE_STRUCTURE.md).
 |---|---|
 | ⭐ [START_HERE.md](docs/START_HERE.md) | run it, fix problems, first hour, reading order, tests, IDE setup, 2-week plan, exercises |
 | ⭐ [FILES_EXPLAINED.md](docs/FILES_EXPLAINED.md) | Docker, Kubernetes and deployment from zero, and **what every file is for** |
-| [DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | a 10-minute live demo: push a change, watch only that part deploy, prove it's live, roll back (+ `scripts/demo-check.sh`) |
+| [DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | a 10-minute live demo: push a change, watch only that part deploy, prove it's live, roll back |
 | [PRODUCTION_EXPLAINED.md](docs/PRODUCTION_EXPLAINED.md) | how real production works vs ours, uptime monitor, off-server backups, **runbook when the site is down** |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | the 6 services, **why these boundaries**, the **database schema of each**, how they work together (saga) |
 | [MICROSERVICES.md](docs/MICROSERVICES.md) | every building block: API gateway, **service discovery (why no Eureka)**, clients, circuit breakers, outbox, saga, security, config, tests |

@@ -232,7 +232,8 @@ Ingress Rule → source `0.0.0.0/0`, TCP, port `80,443`.
 # on your laptop
 ssh -L 8080:localhost:8080 -L 8200:localhost:8200 -L 3001:localhost:3001 opc@<server-ip>
 # then, in that SSH session
-bash deploy/server/dashboards.sh
+kubectl -n argocd port-forward svc/argocd-server 8080:80 &
+kubectl -n openbao port-forward svc/openbao 8200:8200 &
 ```
 
 Argo CD on http://localhost:8080, OpenBao on http://localhost:8200, Grafana on http://localhost:3001.

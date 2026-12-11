@@ -192,7 +192,7 @@ git push</pre></div>
     <div><h3>On the server</h3><pre>kubectl get applications -n argocd
 kubectl -n bookkaro get pods
 kubectl -n bookkaro logs deploy/booking-service
-bash deploy/server/dashboards.sh</pre></div>
+kubectl -n argocd port-forward svc/argocd-server 8080:80</pre></div>
   </div>
 </div></section>
 

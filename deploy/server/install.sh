@@ -70,6 +70,6 @@ Done. BookKaro is running.
   Site          https://$DOMAIN  (certificate can take a few minutes)
   Admin login   admin@bookkaro.dev, password:
                 bash deploy/server/bao.sh kv get -field=DEMO_ADMIN_PASSWORD secret/bookkaro/app
-  Admin UIs     bash deploy/server/dashboards.sh
+  Argo CD UI    kubectl -n argocd port-forward svc/argocd-server 8080:80  (through an SSH tunnel, see deploy/README.md)
   Deploy        git push to main. CI builds the images, Argo CD rolls them out.
 EOF

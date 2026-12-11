@@ -20,7 +20,7 @@ Every box was checked against the real config:
 | Services also **call each other** | `backend/contracts/*Client.java` → `/internal/...` endpoints (e.g. payment asks booking the price) | ✅ added to the picture ("ask = HTTP /internal") |
 | Nightly backup | `deploy/kubernetes/production/backup.yaml` | ✅ added to the picture |
 | Argo CD, OpenBao + External Secrets, cert-manager | `deploy/argocd/` | ✅ not in the request path |
-| Monitoring | Grafana Cloud, **outside** the VM (`deploy/server/grafana-cloud.sh`) | ✅ survives the server |
+| Monitoring | Grafana Cloud, **outside** the VM (set up in `deploy/README.md`) | ✅ survives the server |
 
 So yes: **browser → DNS → ingress → API gateway → microservice → its own DB (+ Kafka, Redis)** is right.
 
@@ -139,9 +139,8 @@ than this app sends).
 3. On the server, in the repo folder:
    ```bash
    git pull
-   bash deploy/server/grafana-cloud.sh https://otlp-gateway-prod-....grafana.net/otlp <instance-id>
-   # paste the token when asked (hidden). It checks the key, stores everything in OpenBao and restarts the
-   # services one at a time.
+   # follow "Monitoring" in deploy/README.md: it stores the endpoint and token in OpenBao
+   # and restarts the services
    ```
 4. After 5-10 minutes: Grafana Cloud → **Explore** → *Tempo* (search traces by service) or *Prometheus*
    (`http_server_requests_seconds_count`). One booking shows as one trace across gateway → booking → payment.

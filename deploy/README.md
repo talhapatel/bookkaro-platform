@@ -17,9 +17,7 @@ deploy/
 ├── server/              scripts you run on the server
 │   ├── install.sh       one-time setup: k3s, Argo CD, OpenBao
 │   ├── setup-openbao.sh called by install.sh
-│   ├── bao.sh           read or change a secret
-│   ├── dashboards.sh    open the Argo CD and OpenBao UIs
-│   └── grafana-cloud.sh send metrics and traces to Grafana Cloud
+│   └── bao.sh           read or change a secret
 └── docker/              local Postgres init script (used by docker-compose.yml)
 ```
 
@@ -63,3 +61,38 @@ kubectl -n bookkaro rollout restart deploy
 # check what Argo CD will apply
 kubectl kustomize deploy/kubernetes/production
 ```
+
+## Admin UIs (not public)
+
+```bash
+# on your laptop: forward the ports over SSH
+ssh -L 8080:localhost:8080 -L 8200:localhost:8200 opc@<server-ip>
+
+# on the server
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
+kubectl -n argocd port-forward svc/argocd-server 8080:80 &
+kubectl -n openbao port-forward svc/openbao 8200:8200 &
+```
+
+Argo CD: http://localhost:8080 (user `admin`). OpenBao: http://localhost:8200 (root token in `~/.bookkaro/openbao-init.json`).
+
+## Monitoring (optional, Grafana Cloud)
+
+Create a free Grafana Cloud stack, open its OpenTelemetry page and note the OTLP endpoint, instance ID and a token
+with metrics:write and traces:write. Then on the server:
+
+```bash
+read -rp "OTLP endpoint (ends in /otlp): " ENDPOINT
+read -rp "Instance ID: " INSTANCE
+read -rsp "Token: " TOKEN; echo
+AUTH="Basic $(printf '%s:%s' "$INSTANCE" "$TOKEN" | base64 -w0)"
+bash deploy/server/bao.sh kv patch secret/bookkaro/app OTEL_EXPORT=true TRACING_SAMPLING=1.0 \
+  MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT="$ENDPOINT/v1/traces" \
+  OTEL_METRICS_ENDPOINT="$ENDPOINT/v1/metrics" \
+  MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_HEADERS_AUTHORIZATION="$AUTH" \
+  MANAGEMENT_OTLP_METRICS_EXPORT_HEADERS_AUTHORIZATION="$AUTH"
+kubectl -n bookkaro annotate externalsecret bookkaro-secrets force-sync=$(date +%s) --overwrite
+kubectl -n bookkaro rollout restart deploy
+```
+
+To turn it off: `bash deploy/server/bao.sh kv patch secret/bookkaro/app OTEL_EXPORT=false TRACING_SAMPLING=0.0`, then restart.
