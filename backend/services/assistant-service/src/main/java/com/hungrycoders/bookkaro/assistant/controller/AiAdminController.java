@@ -5,6 +5,9 @@ import com.hungrycoders.bookkaro.assistant.rag.PolicyDocument;
 import com.hungrycoders.bookkaro.assistant.rag.PolicyDocumentService;
 import com.hungrycoders.bookkaro.assistant.rag.PolicyKnowledgeBase;
 import com.hungrycoders.bookkaro.common.error.BookKaroException;
+import com.hungrycoders.bookkaro.assistant.rag.PolicyEmbeddingJob;
+import com.hungrycoders.bookkaro.common.security.AuthenticatedUser;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -31,8 +34,10 @@ class AiAdminController {
     private final PolicyDocumentService documents;
     private final PolicyKnowledgeBase policies;
     private final AiModelService models;
+    private final PolicyEmbeddingJob embeddingJob;
 
-    AiAdminController(PolicyDocumentService documents, PolicyKnowledgeBase policies, AiModelService models) {
+    AiAdminController(PolicyDocumentService documents, PolicyKnowledgeBase policies, AiModelService models, PolicyEmbeddingJob embeddingJob) {
+        this.embeddingJob = embeddingJob;
         this.documents = documents;
         this.policies = policies;
         this.models = models;
@@ -57,8 +62,8 @@ class AiAdminController {
 
     /** Create or replace an uploaded Markdown document. Embedding runs in the background (status PENDING). */
     @PutMapping("/documents/{name}")
-    PolicyDocument.Summary save(@PathVariable String name, @Valid @RequestBody DocumentRequest request) {
-        documents.save(name, request.title(), request.content());
+    PolicyDocument.Summary save(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable String name, @Valid @RequestBody DocumentRequest request) {
+        documents.save(name, request.title(), request.content(), user.id());
         return summaryOf(name);
     }
 
@@ -69,11 +74,11 @@ class AiAdminController {
         return summaryOf(name);
     }
 
-    /** Embed the document again, e.g. after it FAILED. Runs in the background (status PENDING). */
+    /** Embed the document again, e.g. after it FAILED. Runs the embedding worker immediately. */
     @PostMapping("/documents/{name}/embed")
-    @ResponseStatus(HttpStatus.ACCEPTED)
     PolicyDocument.Summary reembed(@PathVariable String name) {
         documents.reembed(name);
+        embeddingJob.embed(name);
         return summaryOf(name);
     }
 

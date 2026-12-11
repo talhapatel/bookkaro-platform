@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.format.DateTimeFormatter;
 import java.util.UUID;
+import com.hungrycoders.bookkaro.contracts.assistant.PolicyEmbeddingFinished;
 
 /**
  * Turns integration events into human messages. Every handler is idempotent: a duplicate event
@@ -88,6 +89,15 @@ class NotificationEventHandlers {
         if (firstTime(e.eventId(), "payment-refunded")) {
             dispatcher.send(e.userId(), "REFUND_ISSUED", "Refund issued: Rs " + e.amount(),
                     "We have refunded Rs " + e.amount() + " to your original payment method.");
+        }
+    }
+
+    @EventListener
+    @Transactional
+    public void on(PolicyEmbeddingFinished event) {
+        if (firstTime(event.eventId(), "policy-embedding")) {
+            dispatcher.send(event.userId(), "POLICY_EMBEDDING", event.succeeded() ? "Policy embedded" : "Policy embedding failed",
+                    event.documentName() + (event.succeeded() ? " is ready for vector search." : " needs attention in AI & RAG."));
         }
     }
 

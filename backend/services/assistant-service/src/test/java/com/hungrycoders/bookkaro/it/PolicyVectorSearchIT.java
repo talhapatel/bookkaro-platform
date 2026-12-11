@@ -89,14 +89,14 @@ class PolicyVectorSearchIT extends IntegrationTest {
                         .andExpect(jsonPath("$.embeddingStatus").value("FAILED"))
                         .andExpect(jsonPath("$.embeddingAttempts").value(1))
                         .andExpect(jsonPath("$.statusMessage").value(containsString("Embedding API is down (fake)")))
-                        .andExpect(jsonPath("$.statusMessage").value(containsString("Next try in about"))));
+                        .andExpect(jsonPath("$.statusMessage").value(containsString("Embed now"))));
         // not every switched-on document has vectors: keyword search is used, and it still finds it
         assertThat(policies.strategy()).startsWith("keyword-tfidf");
         assertThat(sectionsFoundFor("popcorn refills tuesday")).contains("Popcorn refills");
 
         // Re-embed: back to PENDING with a fresh count (it fails again, the fake API is still "down")
         mvc.perform(post("/api/v1/admin/ai/documents/" + name + "/embed").header("Authorization", "Bearer " + admin))
-                .andExpect(status().isAccepted());
+                .andExpect(status().isOk());
         await().atMost(WAIT).untilAsserted(() ->
                 getAs(admin, "/api/v1/admin/ai/documents/" + name).andExpect(jsonPath("$.embeddingAttempts").value(1)));
 

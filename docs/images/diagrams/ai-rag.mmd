@@ -1,22 +1,8 @@
-flowchart TB
-  subgraph SAVE["1 · Save (upload, or built-in .md at start-up)"]
-    direction LR
-    S1["Upload / built-in file"] --> S2["One DB transaction:<br/>policy_document = original text,<br/>status PENDING<br/>+ outbox row"]
-    S2 --> S3{{"Kafka<br/>assistant-events"}}
-  end
-  subgraph JOB["2 · PolicyEmbeddingJob (background)"]
-    direction LR
-    J0["Kafka event arrives<br/>OR every 30 s: find<br/>PENDING / FAILED due"] --> J1["Claim it:<br/>PENDING → EMBEDDING<br/>(only one worker wins)"]
-    J1 --> J2["Embedding model<br/>sections → vectors"]
-    J2 -->|ok| J3[("policy_chunk<br/>section + vector")]
-    J2 -->|ok| J4["status EMBEDDED"]
-    J2 -->|error| J5["status FAILED + error<br/>retry in 1, 2, 4, 8 min"]
-  end
-  subgraph ASK["3 · Customer asks a policy question"]
-    direction LR
-    Q1["searchPolicies"] --> Q2{"All switched-on<br/>documents EMBEDDED?"}
-    Q2 -->|yes| Q3["pgvector nearest sections"]
-    Q2 -->|no| Q4["keyword search"]
-  end
-  S3 --> J0
-  J3 -.-> Q3
+flowchart TD
+    Upload["Upload or replace document"] --> Pending["Pending revision"]
+    Pending --> Worker["20-minute job or Embed now"]
+    Worker --> API["Embedding API"]
+    API -->|Success| Saved["Commit vectors and embedded status"]
+    API -->|Failure| Failed["Commit failure status"]
+    Saved --> Bell["Outbox to uploader notification"]
+    Failed --> Bell

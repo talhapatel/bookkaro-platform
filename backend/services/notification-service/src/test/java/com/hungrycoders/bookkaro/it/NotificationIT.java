@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import com.hungrycoders.bookkaro.contracts.assistant.PolicyEmbeddingFinished;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -30,13 +31,17 @@ class NotificationIT extends IntegrationTest {
         receive(UserRegistered.of(userId, "Asha", "asha@it.bookkaro.dev"));
         var confirmed = new BookingConfirmed(UUID.randomUUID(), Instant.now(), 77L, "BK77", userId, 5L, "RRR", "Cineverse",
                 LocalDateTime.now().plusDays(1), List.of("B1", "B2"), new BigDecimal("670.80"));
+        var embedded = new PolicyEmbeddingFinished(UUID.randomUUID(), Instant.now(), "refunds", userId, true);
+        receive(embedded);
+        redeliver(embedded);
         receive(confirmed);
         redeliver(confirmed);   // duplicate delivery still produces one message
         receive(new PaymentFailed(UUID.randomUUID(), Instant.now(), 3L, 77L, userId, new BigDecimal("670.80"), "declined"));
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                 getAs(token, "/api/v1/notifications")
-                        .andExpect(jsonPath("$.items.length()").value(3))
+                        .andExpect(jsonPath("$.items.length()").value(4))
+                        .andExpect(jsonPath("$.items[?(@.title == 'Policy embedded')]").isNotEmpty())
                         .andExpect(jsonPath("$.items[?(@.title == 'Booking confirmed - BK77')]").isNotEmpty())
                         .andExpect(jsonPath("$.items[?(@.title =~ /Welcome.*/)]").isNotEmpty()));
     }

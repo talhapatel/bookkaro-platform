@@ -14,9 +14,6 @@ import org.springframework.ai.embedding.EmbeddingRequest;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The vector part of RAG (pgvector). Two jobs:
@@ -31,17 +28,15 @@ public class PolicyVectorIndex {
 
     private final EmbeddingModel embeddings;   // null when no embedding model is configured
     private final PolicyChunkVectorRepository rows;
-    private final TransactionTemplate newTransaction;
+
     private final String model;
     private final Clock clock;
 
     PolicyVectorIndex(ObjectProvider<EmbeddingModel> embeddingModel, PolicyChunkVectorRepository rows,
-                      PlatformTransactionManager transactions,
                       @Value("${bookkaro.ai.embedding-model}") String model, Clock clock) {
         this.embeddings = embeddingModel.getIfAvailable();
         this.rows = rows;
-        this.newTransaction = new TransactionTemplate(transactions);
-        this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
         this.model = model;
         this.clock = clock;
     }
@@ -55,12 +50,12 @@ public class PolicyVectorIndex {
         return model;
     }
 
-    /** Embeds every section and replaces the document's rows. Throws if the embedding API fails. */
-    public void replaceVectors(String document, List<PolicyChunk> chunks) {
+    /** Builds replacement rows before the result transaction starts. */
+    List<PolicyChunkVector> prepareVectors(String document, List<PolicyChunk> chunks) {
         // 1. Ask the embedding model (a remote call: outside any database transaction)
         List<float[]> vectors = embed(chunks.stream().map(PolicyChunk::indexText).toList());
 
-        // 2. Replace the rows in one transaction
+
         Instant now = clock.instant();
         List<PolicyChunkVector> newRows = new ArrayList<>();
         for (int i = 0; i < chunks.size(); i++) {
@@ -68,11 +63,7 @@ public class PolicyVectorIndex {
             newRows.add(new PolicyChunkVector(chunk.id(), document, chunk.title(), chunk.section(), chunk.content(),
                     model, toVectorText(vectors.get(i)), now));
         }
-        newTransaction.executeWithoutResult(status -> {
-            rows.deleteByDocument(document);
-            rows.flush();   // delete before insert: the ids are the same
-            rows.saveAll(newRows);
-        });
+        return newRows;
     }
 
     /** The sections closest in meaning to the question, best first. Throws if the embedding API fails. */

@@ -1,14 +1,10 @@
 package com.hungrycoders.bookkaro.assistant.repository;
 
-import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 
 import com.hungrycoders.bookkaro.assistant.entity.PolicyDocumentEntity;
 import com.hungrycoders.bookkaro.assistant.entity.PolicyDocumentEntity.EmbeddingStatus;
-import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -41,38 +37,12 @@ public interface PolicyDocumentRepository extends JpaRepository<PolicyDocumentEn
 
     // --- for the embedding job
 
-    /** Documents waiting for the job: PENDING, or FAILED and their wait is over. Oldest first. */
-    @Query("""
-            select d.name from PolicyDocumentEntity d
-            where d.embeddingStatus in :waiting and d.nextAttemptAt <= :now and d.embeddingAttempts < :maxAttempts
-            order by d.nextAttemptAt
-            """)
-    List<String> findDue(@Param("waiting") Collection<EmbeddingStatus> waiting, @Param("now") Instant now,
-                         @Param("maxAttempts") int maxAttempts, Limit limit);
+    @Query("select d.name from PolicyDocumentEntity d where d.embeddingStatus = :status order by d.name")
+    List<String> findNamesByStatus(@Param("status") EmbeddingStatus status);
 
-    /**
-     * Takes one document for this worker: PENDING/FAILED -> EMBEDDING. Returns 1 if this worker got it,
-     * 0 if another worker (or the Kafka listener) was faster. This "compare and set" means two pods never
-     * embed the same document at the same time.
-     */
-    @Modifying(clearAutomatically = true)
-    @Query("""
-            update PolicyDocumentEntity d set d.embeddingStatus = :embedding, d.claimedAt = :now
-            where d.name = :name and d.embeddingStatus in :waiting
-              and d.nextAttemptAt <= :now and d.embeddingAttempts < :maxAttempts
-            """)
-    int claim(@Param("name") String name, @Param("now") Instant now,
-              @Param("waiting") Collection<EmbeddingStatus> waiting, @Param("embedding") EmbeddingStatus embedding,
-              @Param("maxAttempts") int maxAttempts);
-
-    /** A worker that crashed mid-way leaves EMBEDDING behind: put those back to PENDING. */
-    @Modifying(clearAutomatically = true)
-    @Query("""
-            update PolicyDocumentEntity d set d.embeddingStatus = :pending
-            where d.embeddingStatus = :embedding and d.claimedAt < :before
-            """)
-    int releaseStuck(@Param("before") Instant before, @Param("embedding") EmbeddingStatus embedding,
-                     @Param("pending") EmbeddingStatus pending);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select d from PolicyDocumentEntity d where d.name = :name")
+    java.util.Optional<PolicyDocumentEntity> lockDocument(@Param("name") String name);
 
     /** Embedded with another model (or before we stored the model): must be embedded again. */
     @Query("""

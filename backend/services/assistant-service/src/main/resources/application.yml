@@ -58,13 +58,12 @@ bookkaro:
   database: assistant_db
   events:
     kafka:
-      publishes: assistant-events     # PolicyDocumentChanged (upload / delete / re-embed)
-      subscribe: assistant-events     # ...which the vector index listens to, to embed in the background
+      publishes: assistant-events     # embedding outcomes for the uploader
   ai:
     embedding-model: ${EMBEDDING_MODEL:gemini-embedding-001}   # Ollama: nomic-embed-text
     embedding-job:                    # PolicyEmbeddingJob: embeds PENDING / FAILED documents
       initial-delay-ms: 10000
-      interval-ms: 30000
+      interval-ms: 1200000
     timeout: ${AI_TIMEOUT:PT60S}            # per model attempt
     fallback-model: ${AI_FALLBACK_MODEL:}    # empty = next smaller local model
     requests-per-minute: 12

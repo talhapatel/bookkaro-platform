@@ -12,4 +12,4 @@ bookkaro:
   database: notification_db
   events:
     kafka:
-      subscribe: identity-events,booking-events,payment-events
+      subscribe: identity-events,booking-events,payment-events,assistant-events

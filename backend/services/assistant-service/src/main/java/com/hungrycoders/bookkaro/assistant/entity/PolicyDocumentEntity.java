@@ -1,6 +1,6 @@
 package com.hungrycoders.bookkaro.assistant.entity;
 
-import java.time.Duration;
+import java.util.UUID;
 import java.time.Instant;
 
 import jakarta.persistence.Column;
@@ -14,11 +14,6 @@ import jakarta.persistence.Table;
  * A policy document the assistant can use (table assistant.policy_document).
  * Holds the ORIGINAL Markdown (shown on the admin page), whether it is switched on, and where its embedding is.
  *
- * <pre>
- * PENDING ──job claims it──► EMBEDDING ──ok──► EMBEDDED
- *    ▲                           │
- *    └── wait 1, 2, 4, 8 min ◄── FAILED   (after 5 failures: wait for the "Re-embed" button)
- * </pre>
  */
 @Entity
 @Table(name = "policy_document", schema = "assistant")
@@ -28,8 +23,7 @@ public class PolicyDocumentEntity {
 
     public enum EmbeddingStatus { PENDING, EMBEDDING, EMBEDDED, FAILED }
 
-    /** After this many failures the job stops trying until an admin clicks "Re-embed". */
-    public static final int MAX_ATTEMPTS = 5;
+
 
     @Id
     private String name;           // e.g. "food-and-beverages"
@@ -49,8 +43,12 @@ public class PolicyDocumentEntity {
     private String embeddingModel;
     private String embeddingError;
     private int embeddingAttempts;
-    private Instant nextAttemptAt;
-    private Instant claimedAt;
+    private Long uploadedBy;
+    private UUID embeddingRevision;
+
+    public void setUploadedBy(long id) { uploadedBy = id; }
+    public Long uploadedBy() { return uploadedBy; }
+    public UUID embeddingRevision() { return embeddingRevision; }
     private Instant embeddedAt;
     private Instant createdAt;
     private Instant updatedAt;
@@ -80,7 +78,7 @@ public class PolicyDocumentEntity {
         this.embeddingStatus = EmbeddingStatus.PENDING;
         this.embeddingAttempts = 0;
         this.embeddingError = null;
-        this.nextAttemptAt = now;
+        this.embeddingRevision = UUID.randomUUID();
     }
 
     public void setEnabled(boolean enabled) {
@@ -95,21 +93,19 @@ public class PolicyDocumentEntity {
         this.embeddedAt = now;
     }
 
-    /** Failed: try again later, waiting 1, 2, 4, 8 minutes (exponential backoff). */
+    /** Keep the failure visible until the admin retries. */
     public void markFailed(String error, Instant now) {
         this.embeddingStatus = EmbeddingStatus.FAILED;
         this.embeddingAttempts++;
         this.embeddingError = error == null ? "unknown error" : error.substring(0, Math.min(500, error.length()));
-        this.nextAttemptAt = now.plus(Duration.ofMinutes(1L << Math.min(embeddingAttempts - 1, 4)));
+
     }
 
     public boolean isBuiltIn() {
         return source == Source.BUILT_IN;
     }
 
-    public boolean willRetry() {
-        return embeddingStatus == EmbeddingStatus.FAILED && embeddingAttempts < MAX_ATTEMPTS;
-    }
+
 
     public String name() { return name; }
     public String title() { return title; }
@@ -120,7 +116,7 @@ public class PolicyDocumentEntity {
     public String embeddingModel() { return embeddingModel; }
     public String embeddingError() { return embeddingError; }
     public int embeddingAttempts() { return embeddingAttempts; }
-    public Instant nextAttemptAt() { return nextAttemptAt; }
+
     public Instant embeddedAt() { return embeddedAt; }
     public Instant updatedAt() { return updatedAt; }
 }

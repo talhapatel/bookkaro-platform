@@ -19,7 +19,6 @@ import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.embedding.EmbeddingRequest;
 import org.springframework.ai.embedding.EmbeddingResponse;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.transaction.PlatformTransactionManager;
 
 class PolicyVectorIndexTest {
 
@@ -33,7 +32,7 @@ class PolicyVectorIndexTest {
         when(provider.getIfAvailable()).thenReturn(embeddings);
         PolicyChunkVectorRepository rows = mock(PolicyChunkVectorRepository.class);
         when(rows.findNearest(anyString(), anyString(), anyInt())).thenReturn(List.of());
-        var index = new PolicyVectorIndex(provider, rows, mock(PlatformTransactionManager.class),
+        var index = new PolicyVectorIndex(provider, rows,
                 "gemini-embedding-001", Clock.systemUTC());
 
         index.search("refund if I cancel", 3);

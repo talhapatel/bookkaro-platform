@@ -4,13 +4,6 @@ import { Alert, Badge } from '../../../shared/components/ui'
 import { useToast } from '../../../shared/components/Toaster'
 import { adminApi, adminKeys } from '../api'
 
-/**
- * AI admin:
- *  - Documents: the policy documents the assistant answers from (built-in + uploaded, all in one table).
- *    Saving a document stores it as "waiting"; a background job (started by a Kafka event, and checking every
- *    30 s) turns each "## " section into a vector. The table shows where each document is, from the database.
- *  - Models: download local Ollama models for the chat model picker.
- */
 export function AiTab() {
   const [selected, setSelected] = useState(null)
   return (
@@ -39,11 +32,11 @@ function EmbeddingBadge({ doc }) {
 
 const isWaiting = (d) => d.embeddingStatus === 'PENDING' || d.embeddingStatus === 'EMBEDDING'
 
-/** Ask the server again every 3 s while a document is still waiting for its vectors. */
+/** Ask the server again every 30 s while a document is still waiting for its vectors. */
 const whileEmbedding = (query) => {
   const data = query.state.data
   const docs = Array.isArray(data) ? data : data ? [data] : []
-  return docs.some(isWaiting) ? 3000 : false
+  return docs.some(isWaiting) ? 30_000 : false
 }
 
 function useToggleDocument() {
@@ -73,7 +66,7 @@ function Documents({ selected, onSelect }) {
       </div>
       <p className="mt-1 text-xs text-slate-500">
         Search mode: <span className="font-semibold text-ink">{rag?.searchMode ?? '...'}</span>.
-        Vectors = sections with a vector in <code>policy_chunk</code>. Hover a status for details.
+        Documents are embedded every 20 minutes. Select a document to embed it now.
       </p>
       <table className="mt-3 w-full text-left text-sm">
         <thead className="text-xs uppercase text-slate-400">
@@ -88,7 +81,7 @@ function Documents({ selected, onSelect }) {
               <td>{d.vectors}</td>
               <td><EmbeddingBadge doc={d} />{d.embeddingStatus === 'FAILED' && <p className="mt-1 max-w-[14rem] truncate text-[11px] text-red-600" title={d.statusMessage}>{d.embeddingError}</p>}</td>
               <td onClick={(e) => e.stopPropagation()}>
-                <input type="checkbox" className="h-4 w-4 cursor-pointer" checked={d.enabled} aria-label={`Use ${d.title}`}
+                <input type="checkbox" role="switch" disabled={toggle.isPending} className="h-5 w-9 cursor-pointer appearance-none rounded-full bg-slate-400 p-0.5 checked:bg-emerald-600 before:block before:h-4 before:w-4 before:rounded-full before:bg-white before:transition-transform checked:before:translate-x-4" checked={d.enabled} aria-label={`Use ${d.title}`}
                   onChange={(e) => toggle.mutate({ name: d.name, enabled: e.target.checked })} />
               </td>
             </tr>
@@ -108,8 +101,8 @@ function DocumentView({ name, onClose }) {
   const toggle = useToggleDocument()
   const reembed = useMutation({
     mutationFn: () => adminApi.reembedDocument(name),
-    onSuccess: () => {
-      toast('Queued: the embedding job will pick it up in a moment', 'success')
+    onSuccess: (result) => {
+      toast(result.statusMessage, result.embeddingStatus === 'FAILED' ? 'error' : 'success')
       queryClient.invalidateQueries({ queryKey: adminKeys.documents })
       queryClient.invalidateQueries({ queryKey: adminKeys.document(name) })
     },
@@ -136,13 +129,13 @@ function DocumentView({ name, onClose }) {
       </div>
       <div className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 p-3 text-xs">
         <label className="flex cursor-pointer items-center gap-2 font-semibold text-ink">
-          <input type="checkbox" className="h-4 w-4" checked={doc.enabled} onChange={(e) => toggle.mutate({ name, enabled: e.target.checked })} />
+          <input type="checkbox" role="switch" disabled={toggle.isPending} className="h-5 w-9 cursor-pointer appearance-none rounded-full bg-slate-400 p-0.5 checked:bg-emerald-600 before:block before:h-4 before:w-4 before:rounded-full before:bg-white before:transition-transform checked:before:translate-x-4" checked={doc.enabled} onChange={(e) => toggle.mutate({ name, enabled: e.target.checked })} />
           Used by the assistant
         </label>
         <EmbeddingBadge doc={doc} />
         <span className="text-slate-500">{doc.vectors} of {doc.chunks.length} sections have a vector</span>
         {doc.embeddedAt && <span className="text-slate-400">· embedded {new Date(doc.embeddedAt).toLocaleString()}</span>}
-        <button className="btn-outline ml-auto py-1 text-xs" disabled={reembed.isPending || isWaiting(doc)} onClick={() => reembed.mutate()}>Re-embed</button>
+        <button className="btn-outline ml-auto py-1 text-xs" disabled={reembed.isPending} onClick={() => reembed.mutate()}>{reembed.isPending ? 'Embedding…' : 'Embed now'}</button>
       </div>
       {doc.embeddingStatus === 'FAILED'
         ? <Alert>{doc.statusMessage}</Alert>
