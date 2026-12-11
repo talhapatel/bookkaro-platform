@@ -25,16 +25,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 /**
- * Base class for this service's integration tests: the whole service (security, Flyway, outbox) against a real
- * Postgres, called through its real HTTP layer with MockMvc.
+ * Base class for integration tests: the full service against a real Postgres, through MockMvc.
  *
- * <p>The OTHER services are not running. We stand in for them the way they would talk to us:
- * <ul>
- *   <li>their events -> {@link #receive(IntegrationEvent)} (as if it came from Kafka)</li>
- *   <li>their JWTs -> {@link #customerToken()} (any service can sign/verify with the shared secret)</li>
- *   <li>their HTTP APIs -> test fakes (see the Fake* classes, when this service calls others)</li>
- * </ul>
- * And we check what we tell THEM with {@link #publishedEvents(Class)} (rows in our outbox).
+ * <p>Other services are simulated: incoming events via {@link #receive(IntegrationEvent)}, user tokens via
+ * {@link #customerToken()}, HTTP dependencies via Fake* beans. Outgoing events are read from the outbox with
+ * {@link #publishedEvents(Class)}.
  */
 @SpringBootTest(properties = {
         "bookkaro.demo.enabled=false",
@@ -69,7 +64,7 @@ abstract class IntegrationTest {
     @Autowired
     private ApplicationEventPublisher spring;
 
-    /** A JWT for a new customer, exactly like identity-service would issue at login. */
+    /** A customer JWT as issued by identity-service. */
     protected String customerToken() {
         return token(Role.CUSTOMER);
     }
@@ -87,20 +82,17 @@ abstract class IntegrationTest {
         return jwt.verify(token).orElseThrow().id();
     }
 
-    /** "Another service published this event": it goes through our outbox -> our listeners, like from Kafka. */
+    /** Delivers an event as if it came from Kafka. */
     protected void receive(IntegrationEvent event) {
         tx.executeWithoutResult(status -> events.publish(event));
     }
 
-    /**
-     * Delivers an event to our listeners AGAIN, the way Kafka does after a consumer crash ("at least once").
-     * Same eventId -> the idempotent consumer must ignore it.
-     */
+    /** Delivers the same event again (at-least-once delivery); the consumer must ignore it. */
     protected void redeliver(IntegrationEvent event) {
         tx.executeWithoutResult(status -> spring.publishEvent(event));
     }
 
-    /** JSON payloads of the events THIS service published (its outbox), newest last. */
+    /** Payloads of events published by this service, oldest first. */
     protected List<String> publishedEvents(Class<? extends IntegrationEvent> type) {
         return db.sql("select payload from platform.outbox_event where event_type = :type order by id")
                 .param("type", type.getName()).query(String.class).list();

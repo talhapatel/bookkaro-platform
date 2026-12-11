@@ -1,9 +1,5 @@
-# The API GATEWAY (Spring Cloud Gateway, backend/services/gateway-service): the single entry point of the app.
-#   /api/v1/<area>/... -> the owning service     /  -> frontend
-# It also checks JWTs at the edge, rate-limits per visitor (counters in Redis) and adds a request id.
-# Only reachable inside the cluster (ClusterIP). The internet reaches it through Traefik (overlays/oracle/ingress.yaml)
-# or the Cloudflare tunnel (overlays/oracle/tunnel.yaml). The Service keeps port 80, so those two did not change
-# when nginx was replaced; the Java app itself listens on 8080.
+# API gateway (backend/services/gateway-service). Reached through Traefik and the Cloudflare tunnel; the Service
+# keeps port 80 so those did not change when nginx was replaced. The container listens on 8080.
 apiVersion: v1
 kind: Service
 metadata:
@@ -26,14 +22,13 @@ metadata:
   labels:
     app.kubernetes.io/name: gateway
 spec:
-  # One copy on our 2-CPU server: a JVM costs ~300 MB. In real production: 2+ copies in different zones, and the
-  # Redis-backed rate limit would still count each visitor once across all of them.
+  # One replica on the single node; the Redis-backed rate limit works unchanged with more.
   replicas: 1
   revisionHistoryLimit: 3
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxUnavailable: 0        # the new gateway must be READY before the old one stops: no closed front door
+      maxUnavailable: 0
       maxSurge: 1
   selector:
     matchLabels:
@@ -52,13 +47,13 @@ spec:
           imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef:
-                name: services-config      # REDIS_HOST, the services' addresses, tracing settings
+                name: services-config
             - secretRef:
-                name: bookkaro-secrets     # JWT_SECRET: the same key the services use
+                name: bookkaro-secrets     # JWT_SECRET
           ports:
             - name: http
               containerPort: 8080
-          startupProbe:            # up to 10 min: on a 2-CPU server a deploy can start several JVMs at once
+          startupProbe:            # up to 10 min
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 5
             failureThreshold: 120
@@ -69,7 +64,7 @@ spec:
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 15
           lifecycle:
-            preStop:               # let Traefik stop sending traffic before shutdown starts
+            preStop:
               sleep:
                 seconds: 5
           resources:

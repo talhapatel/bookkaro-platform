@@ -1,4 +1,4 @@
-# identity-service. Shared settings (database pool, Kafka, JWT, metrics...) come from bookkaro-common.yml in the common library.
+# identity-service (shared settings: common/src/main/resources/bookkaro-common.yml)
 spring:
   application:
     name: identity-service
@@ -9,9 +9,9 @@ server:
   port: ${SERVER_PORT:8081}
 
 bookkaro:
-  database: identity_db          # DATABASE PER SERVICE: no other service connects to it
+  database: identity_db
   events:
     kafka:
-      publishes: identity-events                  # the topic this service OWNS (only it writes there)
+      publishes: identity-events
   demo:
-    admin-password: ${DEMO_ADMIN_PASSWORD:Admin@1234}   # set a secret one on a public demo server
+    admin-password: ${DEMO_ADMIN_PASSWORD:Admin@1234}   # overridden in production

@@ -13,14 +13,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Optional real posters from TMDB (themoviedb.org - free API key: Settings -> API).
- *
- * <p>Set {@code TMDB_API_KEY} in .env and every movie without a poster gets one: we search TMDB by title + year
- * and store {@code https://image.tmdb.org/t/p/w500/<poster_path>}. No key -> nothing happens and the UI keeps its
- * gradient posters. We look the URL up instead of hard-coding it, so it is always a real, current image.
- *
- * <p>Pattern: <b>Anti-corruption layer</b> - TMDB's JSON never leaks past this class; the rest of the code only
- * sees a poster URL. Attribution required by TMDB is shown in the app footer.
+ * Looks up posters on TMDB (requires {@code TMDB_API_KEY}) for movies without one, by title and year, and
+ * stores the image URL. Without a key it does nothing. TMDB's response format stays inside this class.
  */
 @Service
 public class TmdbPosterService {
@@ -39,7 +33,7 @@ public class TmdbPosterService {
         this.apiKey = apiKey == null ? "" : apiKey.trim();
     }
 
-    /** Runs shortly after start-up (after the demo data) and then twice a day for newly added movies. */
+    /** Runs shortly after startup and then twice a day. */
     @Scheduled(initialDelay = 20_000, fixedDelay = 12 * 60 * 60 * 1000)
     public void fillMissingPosters() {
         if (apiKey.isEmpty()) return;
@@ -53,7 +47,7 @@ public class TmdbPosterService {
                 }
             } catch (RuntimeException e) {
                 log.warn("TMDB lookup failed for '{}': {}", movie.getTitle(), e.getMessage());
-                return; // bad key or no network: try again next run, don't spam the log
+                return; // invalid key or no network: retry on the next run
             }
         }
         if (found > 0) log.info("TMDB: added {} poster images", found);
@@ -61,7 +55,7 @@ public class TmdbPosterService {
 
     @SuppressWarnings("unchecked")
     String lookup(String title, Integer year) {
-        boolean bearer = apiKey.startsWith("eyJ"); // v4 "read access token" vs v3 "API key"
+        boolean bearer = apiKey.startsWith("eyJ"); // v4 read access token vs v3 API key
         Map<String, Object> body = tmdb.get()
                 .uri(b -> {
                     b.path("/search/movie").queryParam("query", title);

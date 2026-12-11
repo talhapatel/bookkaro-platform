@@ -16,35 +16,27 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * REAL-TIME notifications with Server-Sent Events (SSE).
- *
- * <p>Before: the bell asked "anything new?" every 15 seconds (polling). Now: the browser opens ONE long-lived HTTP
- * request (GET /api/v1/notifications/stream) and the server writes a line into it the moment a notification is saved:
+ * Pushes notifications to open browser tabs over Server-Sent Events (GET /api/v1/notifications/stream).
  * <pre>
  *   event: notification
- *   data: {"id":42,"type":"BOOKING_CONFIRMED","title":"Booking confirmed - BK7X...","read":false,...}
+ *   data: {"id":42,"type":"BOOKING_CONFIRMED",...}
  * </pre>
- * The whole path: booking-service -> Kafka "booking-events" -> NotificationEventHandlers -> InAppChannel saves ->
- * NotificationCreated -> HERE -> the open browser tab shows a toast and updates the bell. Usually well under a second.
- *
- * <p>Each open tab is one {@link SseEmitter}, kept in memory per user. Note: this registry lives in ONE instance.
- * With several notification-service replicas, a user connected to replica A would miss what replica B saves - the
- * usual fix is to fan out through Redis pub/sub. See docs/REALTIME_NOTIFICATIONS.md.
+ * Emitters are held in memory per user, so this only reaches tabs connected to this instance. Running
+ * several replicas would need a fan-out (e.g. Redis pub/sub).
  */
 @Component
 public class NotificationStream {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationStream.class);
-    /** Reconnecting is cheap and automatic in the UI, so streams are closed after a while (frees memory of dead tabs). */
+    /** Streams are closed periodically; the client reconnects automatically. */
     private static final Duration STREAM_LIFETIME = Duration.ofMinutes(30);
 
-    /** "Inside this service, a notification was saved" - published by InAppChannel. */
+    /** Published by InAppChannel when a notification has been stored. */
     public record NotificationCreated(Notification notification) {
     }
 
     private final Map<Long, Set<SseEmitter>> openStreams = new ConcurrentHashMap<>();
 
-    /** Called by the controller when a browser tab connects. */
     public SseEmitter subscribe(long userId) {
         SseEmitter emitter = new SseEmitter(STREAM_LIFETIME.toMillis());
         openStreams.computeIfAbsent(userId, id -> ConcurrentHashMap.newKeySet()).add(emitter);
@@ -52,14 +44,11 @@ public class NotificationStream {
         emitter.onCompletion(remove);
         emitter.onTimeout(remove);
         emitter.onError(error -> remove.run());
-        send(userId, emitter, SseEmitter.event().name("connected").data("ok"));   // the UI knows it is live
+        send(userId, emitter, SseEmitter.event().name("connected").data("ok"));
         return emitter;
     }
 
-    /**
-     * AFTER_COMMIT: push only notifications that are really saved (if the transaction rolls back, nothing is sent).
-     * fallbackExecution: also works when there is no transaction.
-     */
+    /** Sent only after commit, so rolled-back notifications are never pushed. */
     @TransactionalEventListener(fallbackExecution = true)
     public void on(NotificationCreated created) {
         Notification notification = created.notification();
@@ -73,17 +62,14 @@ public class NotificationStream {
         }
     }
 
-    /**
-     * Every 25 s a comment line (": keep-alive") so proxies (nginx, Cloudflare, load balancers) don't close an idle
-     * connection, and so we notice tabs that were closed without saying goodbye.
-     */
+    /** Keep-alive comment every 25 s so proxies keep the connection open and dead emitters are detected. */
     @Scheduled(fixedRate = 25_000, initialDelay = 25_000)
     void heartbeat() {
         openStreams.forEach((userId, streams) ->
                 streams.forEach(emitter -> send(userId, emitter, SseEmitter.event().comment("keep-alive"))));
     }
 
-    /** How many tabs are connected right now (handy for tests and metrics). */
+    /** Number of open streams (tests, metrics). */
     public int openStreamCount() {
         return openStreams.values().stream().mapToInt(Set::size).sum();
     }
@@ -91,7 +77,7 @@ public class NotificationStream {
     private void send(long userId, SseEmitter emitter, SseEmitter.SseEventBuilder event) {
         try {
             emitter.send(event);
-        } catch (IOException | IllegalStateException gone) {   // tab closed / connection broken
+        } catch (IOException | IllegalStateException gone) {
             forget(userId, emitter);
             log.debug("Dropped SSE stream of user {}: {}", userId, gone.toString());
         }

@@ -4,10 +4,7 @@ import com.hungrycoders.bookkaro.booking.entity.Booking;
 
 import java.time.LocalDateTime;
 
-/**
- * <b>Strategy</b> for "how much do we refund if the customer cancels now?".
- * Swap the bean to run a festival-season policy without touching BookingService.
- */
+/** Decides the refund for a cancellation. Replace the bean to change the policy. */
 public interface RefundPolicy {
 
     RefundQuote quote(Booking booking, LocalDateTime now);

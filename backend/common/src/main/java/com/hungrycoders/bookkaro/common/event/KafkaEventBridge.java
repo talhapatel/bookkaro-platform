@@ -14,14 +14,11 @@ import tools.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Consumes events from Kafka and re-publishes them as local Spring events.
+ * Consumes Kafka records and republishes them as Spring application events, so listeners are plain
+ * {@code @EventListener} methods.
  *
- * <p>Why? Listeners are written ONCE as plain {@code @EventListener} methods and work the same
- * with or without Kafka. Pattern: <b>Adapter</b> (Kafka record -> domain event object).
- *
- * <p>Each service subscribes only to the topics it needs ({@code bookkaro.events.kafka.subscribe}) and uses its
- * own CONSUMER GROUP (= its name): every service gets every message once, and two replicas of the same service
- * share the work (each partition is read by one replica).
+ * <p>Each service subscribes to the topics in {@code bookkaro.events.kafka.subscribe} with its own consumer
+ * group (the service name): every service gets each event, and replicas of one service share partitions.
  */
 @Component
 @ConditionalOnExpression("'${bookkaro.events.transport:in-process}' == 'kafka' and '${bookkaro.events.kafka.subscribe:}' != ''")
@@ -48,7 +45,7 @@ class KafkaEventBridge {
         }
         Class<?> type = Class.forName(new String(typeHeader.value(), StandardCharsets.UTF_8));
         Object event = json.readValue(record.value(), type);
-        // Listener DB work + "processed" marker commit together. A failure -> Kafka redelivers.
+        // listener changes and the processed marker commit together; on failure Kafka redelivers
         tx.executeWithoutResult(status -> spring.publishEvent(event));
     }
 }

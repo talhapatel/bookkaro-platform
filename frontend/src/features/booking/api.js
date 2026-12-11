@@ -20,8 +20,8 @@ export const useBooking = (id, options = {}) =>
 export const useMyBookings = () => useQuery({ queryKey: keys.bookings, queryFn: () => get('/bookings') })
 
 /**
- * Hold seats. The Idempotency-Key is created ONCE per click; axios retries or a double click
- * send the same key, so the server returns the same booking instead of creating two.
+ * Holds seats. The Idempotency-Key is created once per click, so retries and double clicks return the
+ * same booking.
  */
 export function useHoldSeats() {
   const queryClient = useQueryClient()

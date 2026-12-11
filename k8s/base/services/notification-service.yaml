@@ -1,4 +1,4 @@
-# notification-service: messages, driven by Kafka events. Same shape as booking-service.yaml (read that one for the explanations).
+# notification-service: messages, driven by Kafka events.
 apiVersion: v1
 kind: Service
 metadata:
@@ -65,7 +65,7 @@ spec:
                 name: services-config
             - secretRef:
                 name: bookkaro-secrets
-          startupProbe:            # up to 10 min: on a 2-CPU server a deploy starts 6+ JVMs at once
+          startupProbe:            # up to 10 min; cold starts are slow when several JVMs start together
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 5
             failureThreshold: 120
@@ -83,7 +83,7 @@ spec:
                 seconds: 5
           resources:
             requests:
-              cpu: 50m             # small on purpose: fits a 2-CPU free server; Java still bursts above it
+              cpu: 50m             # sized for the 2-CPU node; no CPU limit, so the JVM can burst
               memory: 384Mi
             limits:
               memory: 768Mi

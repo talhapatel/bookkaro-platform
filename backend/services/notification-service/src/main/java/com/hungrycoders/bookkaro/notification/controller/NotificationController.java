@@ -34,8 +34,8 @@ class NotificationController {
     }
 
     /**
-     * Server-Sent Events: the response never "finishes" - new notifications are written into it as they happen.
-     * Content-Type text/event-stream. X-Accel-Buffering: no tells nginx not to hold the events back.
+     * Server-Sent Events stream (text/event-stream). New notifications are pushed as they arrive.
+     * {@code X-Accel-Buffering: no} disables proxy buffering.
      */
     @GetMapping(path = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     SseEmitter stream(@AuthenticationPrincipal AuthenticatedUser user, HttpServletResponse response) {

@@ -14,15 +14,12 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /**
- * "Give me the 2 best seats" - what a chatbot (or a "Best available" button) asks for.
- *
- * <p>A pure function (no database, no Spring), so it is trivial to unit test. Rules, in plain words:
+ * Picks the best block of N adjacent seats (used by the assistant and "best available").
  * <ol>
- *   <li>Seats must sit <b>together</b>: same row, neighbouring grid columns. An aisle is a gap in the
- *       grid columns, so a block never spans an aisle.</li>
- *   <li>The best row is about two thirds back from the screen (row A is nearest the screen).</li>
- *   <li>Within a row, the block closest to the centre wins.</li>
- *   <li>No category asked? Try PRIME first (best value), then CLASSIC, then RECLINER.</li>
+ *   <li>seats must be adjacent in the same row; aisles break a block</li>
+ *   <li>rows about two thirds back from the screen score best</li>
+ *   <li>within a row, the block closest to the centre wins</li>
+ *   <li>without a requested category: PRIME, then CLASSIC, then RECLINER</li>
  * </ol>
  */
 public final class BestSeatFinder {
@@ -74,7 +71,7 @@ public final class BestSeatFinder {
         return true;
     }
 
-    /** Geometry of the whole screen: used to score how good a block's position is. Lower score = better. */
+    /** Screen geometry for scoring a block's position; lower is better. */
     private record Hall(List<String> rows, double centreColumn) {
 
         static Hall of(List<ShowSeat> seats) {

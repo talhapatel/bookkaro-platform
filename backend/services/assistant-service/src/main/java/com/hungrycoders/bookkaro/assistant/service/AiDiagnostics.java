@@ -12,12 +12,8 @@ import java.time.Clock;
 import java.time.Instant;
 
 /**
- * Answers "why is the AI not working?" - the most common question when running an LLM locally.
- *
- * <p>Every 30 s it checks that the model is really there (for Ollama: is the model downloaded?). The first time
- * it is, it sends a tiny warm-up prompt so the model is loaded into memory BEFORE the first customer asks
- * (otherwise the first answer pays the 10-30 s model load time). The result is shown by
- * {@code GET /api/v1/assistant/status} and in the chat window.
+ * Checks every 30 s whether the configured model is available (for Ollama: downloaded) and warms it up once
+ * so the first user request does not pay the model load time. Exposed via GET /api/v1/assistant/status.
  */
 @Component
 public class AiDiagnostics {
@@ -32,7 +28,7 @@ public class AiDiagnostics {
     private final Clock clock;
     private final AiModelService models;
 
-    private volatile Boolean modelReady;         // null = not checked yet
+    private volatile Boolean modelReady;         // null until checked
     private volatile boolean warmedUp;
     private volatile String lastError;
     private volatile Instant lastErrorAt;
@@ -71,7 +67,7 @@ public class AiDiagnostics {
             chatModel.call("Reply with the single word OK.");
             log.info("LLM {} warmed up in {} ms", model, (System.nanoTime() - start) / 1_000_000);
         } catch (RuntimeException e) {
-            warmedUp = false; // try again on the next check
+            warmedUp = false; // retried on the next check
             recordFailure(e);
         }
     }
@@ -102,9 +98,7 @@ public class AiDiagnostics {
                 : "Ready.";
     }
 
-    /**
-     * @param modelReady null = not checked yet, false = missing / unreachable
-     */
+    /** @param modelReady null until checked; false if missing or unreachable */
     public record Report(boolean aiEnabled, String chatProvider, String chatModel, Boolean modelReady,
                          boolean warmedUp, String hint, String lastError, Instant lastErrorAt) {
     }

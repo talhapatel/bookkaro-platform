@@ -11,12 +11,7 @@ import jakarta.persistence.PreUpdate;
 import java.time.Instant;
 import java.util.Objects;
 
-/**
- * Common columns for every table: surrogate id + audit timestamps.
- *
- * <p>Pattern: <b>Layer Supertype</b> (Martin Fowler). Put what is common to all entities in one
- * place so each entity only declares what makes it special.
- */
+/** Base class for entities: generated id and audit timestamps. */
 @MappedSuperclass
 public abstract class BaseEntity {
 
@@ -53,7 +48,7 @@ public abstract class BaseEntity {
         return updatedAt;
     }
 
-    /** Entities are equal when they are the same row (same class + same non-null id). */
+    /** Equal when same class and same non-null id. */
     @Override
     public boolean equals(Object other) {
         if (this == other) return true;

@@ -11,10 +11,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * <b>Specification</b> pattern: each filter is a small reusable object; the service ANDs together
- * only the filters the user actually sent. No "if city != null then add SQL string" spaghetti.
- */
+/** JPA Specifications for movie search; the service combines only the filters present in the request. */
 public final class MovieSpecifications {
 
     private MovieSpecifications() {
@@ -50,7 +47,7 @@ public final class MovieSpecifications {
         };
     }
 
-    /** "Now showing in Mumbai" = there EXISTS an upcoming scheduled show of this movie in a Mumbai venue. */
+    /** Movies with an upcoming scheduled show at a venue in the given city. */
     static Specification<Movie> nowShowingIn(String city, LocalDateTime now) {
         return (movie, query, cb) -> {
             Subquery<Long> upcoming = query.subquery(Long.class);

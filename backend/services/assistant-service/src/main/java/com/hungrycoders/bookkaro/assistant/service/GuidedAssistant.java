@@ -27,17 +27,16 @@ import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
 /**
- * "Guided" chat: the intent is known (rules or one small LLM call), so plain Java does the work -
- * search shows, ask for what is missing, hold seats. Fast and predictable even on a laptop CPU or with
- * NO model at all.
+ * Rule-driven chat flow: once the intent is known (rules or one small LLM call), plain Java searches shows,
+ * asks for missing details and holds seats. Works without a model.
  *
  * <pre>
- *  ChatIntent --> FIND_SHOWS  -> list shows (cards)                      remember them for "the 2nd one"
- *             --> BOOK        -> which show? how many seats? -> holdSeats -> Confirm card (human in the loop)
- *             --> CANCEL      -> requestCancellation                      -> Confirm card
- *             --> POLICY      -> RAG: best policy section (LLM rewrites it when a model is available)
+ *  FIND_SHOWS  list shows as cards, remembered for follow-ups ("the 2nd one")
+ *  BOOK        resolve show and seat count, holdSeats, confirmation card
+ *  CANCEL      requestCancellation, confirmation card
+ *  POLICY      best matching policy section (rewritten by the LLM if available)
  * </pre>
- * It uses the SAME tools as the LLM agent ({@link BookKaroTools}), so the business rules are shared.
+ * Uses the same {@link BookKaroTools} as the agent, so business rules are shared.
  */
 @Service
 public class GuidedAssistant {
@@ -57,9 +56,7 @@ public class GuidedAssistant {
         this.contexts = contexts;
     }
 
-    /**
-     * @param policyWriter optional LLM: (question, policy text) -> a friendly answer. Null = quote the policy.
-     */
+    /** @param policyWriter optional LLM that rewrites the policy text as an answer; null quotes the policy */
     public Result answer(long userId, String conversationKey, String requestCity, ChatIntent intent, String question,
                          ToolFindings findings, BiFunction<String, String, String> policyWriter) {
         ChatContext ctx = contexts.load(conversationKey);
@@ -77,7 +74,7 @@ public class GuidedAssistant {
         };
     }
 
-    // ------------------------------------------------------------------ intents
+    // --- intents
 
     private Result findShows(Turn turn, ChatIntent intent) {
         List<ShowSnapshot> shows = search(intent, turn.city());
@@ -90,7 +87,7 @@ public class GuidedAssistant {
     }
 
     private Result book(Turn turn, ChatIntent intent) {
-        // 1. Which show? From the list we showed last ("the 2nd one"), or search.
+        // Resolve the show: from the last listed shows, or by searching.
         List<ShowSnapshot> candidates;
         if (intent.pick() != null && !turn.ctx().listed().isEmpty()) {
             candidates = pickFromListed(turn.ctx(), intent.pick());
@@ -109,7 +106,7 @@ public class GuidedAssistant {
                     + "\n\nReply with the number (for example \"1\")" + (seats == null ? " and how many seats." : "."),
                     List.of());
         }
-        // 2. How many seats?
+        // Seat count
         ShowSnapshot show = candidates.getFirst();
         if (seats == null) {
             remember(turn, List.of(show), intent, null, "SEATS");
@@ -118,7 +115,7 @@ public class GuidedAssistant {
         return hold(turn, show, seats, category);
     }
 
-    /** The customer answered our last question: a number of seats, or the number of a listed show. */
+    /** Handles a reply to our last question: a seat count or the number of a listed show. */
     private Result answerToQuestion(Turn turn, ChatIntent intent) {
         ChatContext ctx = turn.ctx();
         Integer number = intent.seats() != null ? intent.seats() : intent.pick();
@@ -136,7 +133,7 @@ public class GuidedAssistant {
     private Result hold(Turn turn, ShowSnapshot show, int seats, String category) {
         Object result = turn.tools().holdSeats(show.showId(), seats, category);
         if (result instanceof HoldResult held) {
-            contexts.save(turn.key(), ChatContext.EMPTY); // done - the next message starts fresh
+            contexts.save(turn.key(), ChatContext.EMPTY); // conversation step complete
             return new Result("I've held your seats: " + held.summary() + ".\nPress \"Confirm & pay\" below (or reply \"yes\") within "
                     + held.holdMinutesLeft() + " minutes. Reply \"no\" to release them.", List.of());
         }
@@ -183,9 +180,9 @@ public class GuidedAssistant {
         return new Result("From our " + best.title() + " (" + best.section() + "):\n\n" + best.content(), sources);
     }
 
-    // ------------------------------------------------------------------ helpers
+    // --- helpers
 
-    /** Shows matching the intent, soonest first. Genre/language narrow the movies; a time narrows the start time. */
+    /** Matching shows, soonest first, filtered by genre, language and time. */
     private List<ShowSnapshot> search(ChatIntent intent, String city) {
         Long movieId = null;
         if (intent.movie() != null) {
@@ -212,7 +209,7 @@ public class GuidedAssistant {
         return catalog.findShow(ctx.listed().get(pick - 1).showId()).map(List::of).orElse(List.of());
     }
 
-    /** Store the list (for "the 2nd one") and show it as clickable cards in the UI. */
+    /** Remembers the list for follow-ups and returns it as cards. */
     private void remember(Turn turn, List<ShowSnapshot> shows, ChatIntent intent, Integer seats, String awaiting) {
         List<ListedShow> listed = shows.stream().map(s -> new ListedShow(s.showId(), label(s))).toList();
         contexts.save(turn.key(), new ChatContext(listed, intent.movie() != null ? intent.movie() : turn.ctx().movie(),
@@ -265,11 +262,11 @@ public class GuidedAssistant {
             - your bookings: "show my bookings", "cancel my latest booking"
             - questions: "refund if I cancel 5 hours before?\"""";
 
-    /** Everything one chat turn needs. */
+    /** Input for one chat turn. */
     private record Turn(String key, ToolFindings findings, ChatContext ctx, String city, BookKaroTools tools) {
     }
 
-    /** The text answer + policy sections it was based on. Show cards / confirm cards are in the ToolFindings. */
+    /** Answer text plus the policy sections used. Cards are returned through ToolFindings. */
     public record Result(String answer, List<String> sources) {
     }
 }

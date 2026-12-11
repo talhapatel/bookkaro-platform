@@ -1,5 +1,4 @@
-# The application: 6 microservices, gateway, frontend, Postgres, Kafka, Redis (monitoring: Grafana Cloud, outside).
-# Source = k8s/overlays/oracle. CI changes the image tags there; Argo CD notices the commit and rolls it out.
+# The application, from k8s/overlays/oracle.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -24,8 +23,7 @@ spec:
     retry:
       limit: 5
       backoff: { duration: 30s, factor: 2, maxDuration: 5m }
-  # The HorizontalPodAutoscaler owns the replica count of booking and catalog. Without this, Argo CD would
-  # keep resetting it to the "replicas: 1" written in git (selfHeal) - the classic GitOps + HPA fight.
+  # replicas of booking and catalog are owned by their HPAs
   ignoreDifferences:
     - group: apps
       kind: Deployment

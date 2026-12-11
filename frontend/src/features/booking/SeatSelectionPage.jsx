@@ -19,8 +19,7 @@ export function SeatSelectionPage() {
   const { data: price } = usePricePreview(showId, selection.seatIds, appliedCoupon)
   const hold = useHoldSeats()
   const idempotencyKey = useRef(newIdempotencyKey()) // one key per "Proceed" intent
-  // useCallback: the SAME function object on every render, so the memoized seats below are not re-rendered.
-  // (dispatch from useReducer never changes, hence the empty dependency list.)
+  // stable callback so memoized seats do not re-render (dispatch never changes)
   const toggleSeat = useCallback((seat) => dispatch({ type: 'toggle', seat }), [])
 
   // When the seat map refreshes, deselect seats someone else just took.

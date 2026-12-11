@@ -1,17 +1,11 @@
-# CI/CD for bookkaro-platform (explained step by step in docs/CI_CD.md)
-#   changes   -> decides WHICH of the 8 images this commit touches (scripts/ci-changes.sh); everything below
-#                works only on those, so a frontend fix rebuilds and restarts only the frontend
-#   CI (every push + pull request):
-#     backend   -> per service, in parallel: unit + architecture + Testcontainers integration tests (mvn verify)
-#     frontend  -> lint + unit tests + production build
-#     k8s       -> renders the server's Kustomize overlay and validates it against the Kubernetes schema
-#     e2e       -> starts the WHOLE system with docker compose and runs scripts/smoke-test.sh through the gateway
-#     images    -> builds the 8 Docker images (6 services, frontend, gateway) and scans them for vulnerabilities
-#   CD (only on main, after everything above is green):
-#     images    -> PUBLISHES them to GitHub Container Registry for Intel AND ARM: ghcr.io/<owner>/bookkaro-<name>:<sha> and :main
-#     gitops    -> writes the new <sha> into k8s/overlays/oracle for the CHANGED images only and commits it;
-#                  Argo CD on the server deploys it
-#                  (docs/PRODUCTION_DEPLOY.md)
+# CI/CD pipeline (see docs/CI_CD.md)
+#   changes   which images this commit affects (scripts/ci-changes.sh); later jobs only handle those
+#   backend   mvn verify per affected service (unit, ArchUnit, Testcontainers)
+#   frontend  lint, unit tests, build
+#   k8s       render and validate the production overlay
+#   e2e       docker compose + smoke test
+#   images    build, scan and (on main) push multi-arch images to GHCR
+#   gitops    pin the new tags in k8s/overlays/oracle; Argo CD deploys from there
 name: bookkaro-platform CI
 
 on:
@@ -22,7 +16,6 @@ on:
     paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
 
-# A newer push to the same branch cancels the older, still-running pipeline.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -43,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0       # full history: we compare with the commit each image was last deployed from
+          fetch-depth: 0       # needed to diff against the deployed tags
       - id: pick
         env:
           EVENT: ${{ github.event_name }}
@@ -58,7 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
-      fail-fast: false         # one red service must not hide the results of the others
+      fail-fast: false
       matrix:
         service: ${{ fromJSON(needs.changes.outputs.services) }}
     defaults:
@@ -71,8 +64,6 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      # -pl = this service only, -am = also build (and test) the libraries it uses: common + contracts.
-      # GitHub-hosted Ubuntu runners have Docker, so Testcontainers can start Postgres.
       - name: Build + unit, architecture and integration tests
         run: |
           chmod +x mvnw
@@ -118,24 +109,22 @@ jobs:
         run: |
           curl -sSL https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.7.1/kustomize_v5.7.1_linux_amd64.tar.gz | tar xz -C /usr/local/bin
           curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar xz -C /usr/local/bin
-      # Render the server's manifests and validate each object against the Kubernetes API schema.
       - name: Render and validate k8s/overlays/oracle + gitops
         run: |
-          # ExternalSecret, Middleware have no built-in schema: skipped here, their controllers validate them
+          # CRDs (ExternalSecret, Middleware) have no schema here and are skipped
           kustomize build k8s/overlays/oracle | kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.33.0
           echo "== gitops" && kubeconform -strict -summary -ignore-missing-schemas gitops
 
   e2e:
     name: End-to-end (all services)
     needs: [changes, backend, frontend]
-    # runs when something that ships changed, even if backend/frontend were skipped (nothing of theirs changed)
+    # also runs when backend/frontend were skipped
     if: ${{ !cancelled() && needs.changes.outputs.e2e == 'true' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      # Build ONE service first: it downloads the Maven libraries into the shared build cache, so the other five
-      # reuse them instead of six parallel downloads (Maven Central answers "429 Too Many Requests" to that).
+      # Warm the Maven cache with one build first; parallel cold builds get rate-limited by Maven Central.
       - name: Start the whole system (gateway, 6 services, Postgres, Kafka, Redis)
         run: |
           docker compose build identity-service
@@ -147,8 +136,6 @@ jobs:
             sleep 5
           done
           exit 1
-      # QUICK smoke test (~1 min): gateway, catalog demo data, login, an authenticated call.
-      # The whole booking story runs by hand:  scripts/smoke-test.sh --full
       - name: Quick smoke test - catalog, login, one authenticated call
         run: scripts/smoke-test.sh http://localhost:3000
       - name: Service logs
@@ -163,13 +150,12 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      packages: write          # allows pushing to ghcr.io with the built-in GITHUB_TOKEN (no secret to create)
+      packages: write
     strategy:
       matrix:
-        name: ${{ fromJSON(needs.changes.outputs.images) }}   # only the images whose files changed
+        name: ${{ fromJSON(needs.changes.outputs.images) }}
     env:
-      # one Dockerfile in backend/ builds the six services AND the gateway (build arg SERVICE); frontend has its own.
-      # The image is still called "gateway" (not gateway-service), so the server pulls the same package as before.
+      # backend/Dockerfile builds every Java module; the gateway image keeps its historical name "gateway".
       CONTEXT: ${{ (endsWith(matrix.name, '-service') || matrix.name == 'gateway') && 'backend' || matrix.name }}
       SERVICE: ${{ matrix.name == 'gateway' && 'gateway-service' || endsWith(matrix.name, '-service') && matrix.name || '' }}
       # ghcr.io names must be lowercase
@@ -177,7 +163,7 @@ jobs:
       PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3      # lets this Intel runner produce ARM images too
+      - uses: docker/setup-qemu-action@v3      # arm64 images for the Oracle server
       - uses: docker/setup-buildx-action@v3
       - name: Lowercase image name
         run: echo "IMAGE=${IMAGE,,}" >> "$GITHUB_ENV"
@@ -197,13 +183,13 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
       - name: Scan for critical vulnerabilities
-        uses: aquasecurity/trivy-action@v0.36.0   # immutable release; older tags were rewritten in the March 2026 Trivy attack
+        uses: aquasecurity/trivy-action@v0.36.0   # pinned: older tags were rewritten in the March 2026 incident
         with:
           image-ref: bookkaro-${{ matrix.name }}:ci
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          exit-code: "0"         # report only; switch to "1" to block merges on fixable CVEs
-      # ---------------- CD: publish (main branch only) ----------------
+          exit-code: "0"         # report only
+      # publish (main only)
       - name: Log in to GitHub Container Registry
         if: env.PUBLISH == 'true'
         uses: docker/login-action@v3
@@ -214,7 +200,6 @@ jobs:
       - name: Short commit id
         if: env.PUBLISH == 'true'
         run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
-      # Same Dockerfile, two CPU types in one image name: a laptop/CI pulls amd64, the Oracle server pulls arm64.
       - name: Push ${{ matrix.name }} image for amd64 + arm64 (:<commit sha> and :main)
         if: env.PUBLISH == 'true'
         uses: docker/build-push-action@v6
@@ -234,9 +219,7 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
-  # ---------------- GitOps: tell the cluster which version to run ----------------
-  # CI never touches the server. It only edits git; Argo CD (on the server) notices the commit and deploys it.
-  # Rollback = git revert of this commit.
+  # CI never talks to the cluster: it commits the new tags and Argo CD syncs. Roll back by reverting that commit.
   gitops:
     name: GitOps - pin the new images in k8s/overlays/oracle
     needs: [changes, images]
@@ -247,9 +230,9 @@ jobs:
       group: gitops-main
       cancel-in-progress: false
     permissions:
-      contents: write          # to commit the new tags
+      contents: write
     env:
-      IMAGES: ${{ needs.changes.outputs.images }}   # e.g. ["booking-service","frontend"]
+      IMAGES: ${{ needs.changes.outputs.images }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -257,8 +240,7 @@ jobs:
       - name: Point ONLY the rebuilt images at this commit (the others keep running their version)
         working-directory: k8s/overlays/oracle
         run: |
-          # Only the newTag line under "- name: bookkaro-<image>" changes (keeps the file's comments,
-          # "kustomize edit" would drop them).
+          # edit newTag in place; `kustomize edit` would drop the file's comments
           for name in $(echo "$IMAGES" | jq -r '.[]'); do
             awk -v n="bookkaro-$name" -v t="${GITHUB_SHA::7}" \
               '$0 ~ ("name: " n "$") {f=1} f && /newTag:/ {sub(/newTag: .*/, "newTag: " t); f=0} {print}' \
@@ -271,7 +253,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add k8s/overlays/oracle/kustomization.yaml
           git diff --cached --quiet && { echo "Already pinned"; exit 0; }
-          # [skip ci]: this commit only changes the deployed version, it must not start another pipeline
           git commit -m "deploy: oracle -> ${GITHUB_SHA::7} ($(echo "$IMAGES" | jq -r 'join(", ")')) [skip ci]"
           for attempt in 1 2 3; do
             git push origin HEAD:main && break

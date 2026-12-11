@@ -7,11 +7,11 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
- * Sandbox card processor. Test cards (like Stripe/Razorpay test mode):
+ * Sandbox card processor. Test cards:
  * <ul>
- *   <li>4111 1111 1111 1111 - success</li>
- *   <li>4000 0000 0000 0002 - declined</li>
- *   <li>4000 0000 0000 9995 - insufficient funds</li>
+ *   <li>4111 1111 1111 1111: success</li>
+ *   <li>4000 0000 0000 0002: declined</li>
+ *   <li>4000 0000 0000 9995: insufficient funds</li>
  * </ul>
  */
 @Component

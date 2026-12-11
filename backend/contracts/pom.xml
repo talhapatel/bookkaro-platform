@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Library: the CONTRACTS between services - the "public API" of each service in Java form.
-    contracts/<service>/*Event records   facts a service publishes on Kafka (BookingConfirmed, PaymentSucceeded...)
-    contracts/<service>/*Queries/*Commands  what other services may ask it over HTTP (+ the records they get back)
-    contracts/<service>/*Client          the ready-made HTTP client for those interfaces
-  Changing a record here changes a contract: add fields, never rename or remove them (backward compatibility).
+  Inter-service contracts: event records published to Kafka and the HTTP query/command clients.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">

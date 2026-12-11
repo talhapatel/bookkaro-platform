@@ -1,10 +1,9 @@
 import axios from 'axios'
 
 /**
- * ONE configured HTTP client for the whole app (no fetch() calls scattered around).
- * - adds the JWT to every request (request interceptor)
- * - turns every backend error into an ApiError with the server's machine-readable `code`
- *   (response interceptor), so components never parse raw axios errors.
+ * Shared axios instance.
+ * - adds the JWT to each request
+ * - converts error responses to ApiError with the server's `code`
  */
 export class ApiError extends Error {
   constructor(status, code, message, fieldErrors) {
@@ -45,11 +44,11 @@ http.interceptors.response.use(
   },
 )
 
-/** Small helper: unwrap `response.data`. */
+/** Unwraps `response.data`. */
 export const get = (url, params) => http.get(url, { params }).then((r) => r.data)
 export const post = (url, body, headers) => http.post(url, body, { headers }).then((r) => r.data)
 export const put = (url, body) => http.put(url, body).then((r) => r.data)
 export const del = (url) => http.delete(url).then((r) => r.data)
 
-/** A fresh Idempotency-Key per user action (retries of the SAME action reuse it). */
+/** New Idempotency-Key for a user action; retries of that action reuse it. */
 export const newIdempotencyKey = () => crypto.randomUUID()

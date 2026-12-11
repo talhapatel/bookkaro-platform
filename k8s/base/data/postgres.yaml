@@ -1,6 +1,4 @@
-# PostgreSQL (+ pgvector) as a StatefulSet: a pod with a STABLE name (postgres-0) and its OWN disk
-# (PersistentVolumeClaim) that survives pod restarts. Use a Deployment for stateless apps, a
-# StatefulSet for databases. (In the cloud you'd usually rent a managed DB: RDS, Cloud SQL, Azure DB.)
+# Single PostgreSQL instance (with pgvector) as a StatefulSet with a persistent volume.
 apiVersion: v1
 kind: Service
 metadata:
@@ -39,7 +37,7 @@ spec:
             - containerPort: 5432
           env:
             - name: POSTGRES_DB
-              value: postgres              # the services create their own databases (see their init containers)
+              value: postgres              # per-service databases are created by init containers
             - name: POSTGRES_USER
               value: bookkaro
             - name: POSTGRES_PASSWORD

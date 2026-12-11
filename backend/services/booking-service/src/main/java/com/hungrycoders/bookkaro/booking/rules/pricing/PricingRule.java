@@ -1,11 +1,8 @@
 package com.hungrycoders.bookkaro.booking.rules.pricing;
 
 /**
- * One step of the price calculation.
- *
- * <p>Pattern: <b>Chain of Responsibility / Pipeline</b>. The {@link PricingEngine} runs every rule in
- * {@code @Order}. Want a "weekend surcharge" or "student discount"? Add ONE new class implementing this
- * interface - no existing code changes (Open/Closed principle).
+ * A step in the price calculation. {@link PricingEngine} applies all rules in {@code @Order}; add a new
+ * implementation to add a rule.
  */
 public interface PricingRule {
 

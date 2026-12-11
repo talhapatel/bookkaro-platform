@@ -21,14 +21,10 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Executes what the AI prepared, but ONLY after the customer said yes.
+ * Executes actions prepared by the assistant once the user has confirmed them.
  *
- * <pre>
- *   AI tool  ── prepares ──►  PendingAction (PENDING)  ──► UI shows a "Confirm" card
- *   customer ── confirms ──►  ActionService.confirm()  ──► payment / cancellation (plain Java, no LLM)
- * </pre>
- * Why: an LLM can misunderstand, hallucinate or be tricked by prompt injection. Letting it PROPOSE but
- * not EXECUTE gives us the convenience of a chatbot with the safety of a button click ("human in the loop").
+ * <p>Tools only create a {@link PendingAction}; payments and cancellations run here, in plain Java, after the
+ * user clicks Confirm. This keeps a misinterpreting or prompt-injected model from moving money.
  */
 @Service
 public class ActionService {
@@ -58,7 +54,7 @@ public class ActionService {
 
     public ActionResult confirm(long userId, UUID actionId) {
         PendingAction action = open(userId, actionId);
-        // Compare-and-set: a double click runs the payment once, the second click gets a polite answer.
+        // compare-and-set, so a double click executes once
         if (!actions.transition(action.id(), Status.PENDING, Status.RUNNING, null)) {
             return ActionResult.of(action, "This request is already being handled.");
         }
@@ -85,7 +81,7 @@ public class ActionService {
         }
         String message = "OK, your booking stays as it is.";
         if (action.type() == Type.PAY_BOOKING) {
-            bookingCommands.cancel(action.userId(), action.bookingId()); // give the held seats back right away
+            bookingCommands.cancel(action.userId(), action.bookingId()); // release the held seats immediately
             message = "OK, I released the seats. Nothing was charged.";
         }
         rememberInConversation(action, message);
@@ -99,7 +95,7 @@ public class ActionService {
                     + ". Your seats are still on hold - you can try another method on the checkout page.",
                     action.bookingId(), "PENDING_PAYMENT");
         }
-        // Payment -> PaymentSucceeded event -> booking-service confirms (the saga, over Kafka). Usually < 1 second.
+        // booking-service confirms asynchronously on PaymentSucceeded
         String status = waitForBookingStatus(action);
         String ref = bookingQueries.findPayable(action.bookingId(), action.userId())
                 .map(BookingQueries.PayableBooking::bookingRef).orElse("");
@@ -145,7 +141,7 @@ public class ActionService {
         return status;
     }
 
-    /** So the model knows what happened if the customer keeps chatting ("did my booking go through?"). */
+    /** Stored in chat memory so the model knows the outcome in later turns. */
     private void rememberInConversation(PendingAction action, String message) {
         try {
             memory.add(action.conversationKey(), new AssistantMessage(message));
@@ -154,7 +150,7 @@ public class ActionService {
         }
     }
 
-    /** What the UI shows after the click. */
+    /** Result shown in the UI. */
     public record ActionResult(UUID actionId, Status status, String message, long bookingId, String bookingStatus) {
         static ActionResult of(PendingAction action, String message) {
             return new ActionResult(action.id(), action.status(), message, action.bookingId(), null);

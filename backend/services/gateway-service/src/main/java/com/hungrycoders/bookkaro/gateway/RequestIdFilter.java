@@ -11,9 +11,8 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 /**
- * Every request gets an X-Request-Id. If the caller sent a sensible one we keep it, otherwise we make one.
- * The services log it on every line (CorrelationIdFilter in common), and we return it to the caller,
- * so "it failed" becomes "request 3f2a... failed" - one grep across all services' logs.
+ * Ensures every request carries an X-Request-Id (kept if valid, generated otherwise) and returns it in the
+ * response. Services include it in their log lines.
  */
 @Component
 class RequestIdFilter implements GlobalFilter, Ordered {
@@ -34,6 +33,6 @@ class RequestIdFilter implements GlobalFilter, Ordered {
 
     @Override
     public int getOrder() {
-        return Ordered.HIGHEST_PRECEDENCE;   // first, so even a rejected request has an id
+        return Ordered.HIGHEST_PRECEDENCE;   // first, so rejected requests also get an id
     }
 }

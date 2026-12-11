@@ -1,15 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  BookKaro backend: MICROSERVICES in one Git repository ("monorepo").
-
-      common/       library: technical building blocks every service needs (security, errors, outbox, Kafka...)
-      contracts/    library: what services SAY to each other (event records + small HTTP clients)
-      services/     one Spring Boot app per business capability, each with its OWN database:
-                    identity · catalog · booking · payment · notification · assistant
-
-  This parent pom only lists the modules and the shared versions. Build everything: ./mvnw verify
-  Build one service (and the libraries it needs): ./mvnw -pl services/booking-service -am package
-  Why one repo? See docs/DECISIONS.md (ADR-002).
+  BookKaro backend (multi-module).
+    common/     shared technical code: security, error handling, outbox, Kafka, HTTP clients
+    contracts/  event records and HTTP clients shared between services
+    services/   one Spring Boot application per bounded context, plus the API gateway
+  Build all: ./mvnw verify    Build one: ./mvnw -pl services/booking-service -am package
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -45,7 +40,7 @@
         <java.version>21</java.version>
         <spring-ai.version>2.1.0</spring-ai.version>
         <jjwt.version>0.12.6</jjwt.version>
-        <!-- Spring Cloud release train for Spring Boot 4.0/4.1 (only the gateway uses Spring Cloud) -->
+        <!-- Spring Cloud train for Boot 4.0/4.1, used by gateway-service -->
         <spring-cloud.version>2025.1.4</spring-cloud.version>
         <resilience4j.version>2.3.0</resilience4j.version>
         <springdoc.version>3.1.1</springdoc.version>
@@ -61,14 +56,14 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-            <!-- Spring AI and Hibernate both use ANTLR: pin one version for the whole build -->
+            <!-- Spring AI and Hibernate both depend on ANTLR -->
             <dependency><groupId>org.antlr</groupId><artifactId>antlr4-runtime</artifactId><version>4.13.2</version></dependency>
             <dependency><groupId>com.hungrycoders.bookkaro</groupId><artifactId>common</artifactId><version>${project.version}</version></dependency>
             <dependency><groupId>com.hungrycoders.bookkaro</groupId><artifactId>contracts</artifactId><version>${project.version}</version></dependency>
         </dependencies>
     </dependencyManagement>
 
-    <!-- Test tools for every module: unit (*Test) + integration with a real Postgres (*IT) + architecture rules -->
+    <!-- test dependencies for all modules -->
     <dependencies>
         <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
         <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc-test</artifactId><scope>test</scope></dependency>
@@ -81,7 +76,6 @@
     <build>
         <pluginManagement>
             <plugins>
-                <!-- every service: an executable jar named after the service, e.g. booking-service.jar -->
                 <plugin>
                     <groupId>org.springframework.boot</groupId>
                     <artifactId>spring-boot-maven-plugin</artifactId>
@@ -96,10 +90,7 @@
                     <parameters>true</parameters>
                 </configuration>
             </plugin>
-            <!--
-              Unit tests (*Test) run with Surefire in "mvn test": fast, no Docker.
-              Integration tests (*IT) run with Failsafe in "mvn verify": they need Docker for Testcontainers.
-            -->
+            <!-- *Test: surefire (mvn test); *IT: failsafe (mvn verify), needs Docker for Testcontainers -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>

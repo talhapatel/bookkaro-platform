@@ -49,15 +49,14 @@ import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 /**
- * The BookKaro chat assistant ("agent"). One chat turn:
+ * Chat assistant. Handling of one turn:
  * <ol>
- *   <li><b>Guardrails</b> - length limit, per-user rate limit.</li>
- *   <li><b>Confirmation shortcut</b> - a plain "yes"/"no" answers the open Confirm card with NO LLM call
- *       (money must never depend on how a model interprets "ok").</li>
- *   <li><b>Retrieve</b> - the most relevant policy sections for the question (RAG).</li>
- *   <li><b>Augment</b> - system prompt = role + rules + how-to-book steps + retrieved policy text.</li>
- *   <li><b>Generate + act</b> - the LLM answers, calling tools when it needs live data or wants to hold seats.</li>
- *   <li><b>Resilience</b> - timeout + circuit breaker; if the model fails, a rule-based fallback still answers.</li>
+ *   <li>guardrails: message length and per-user rate limit</li>
+ *   <li>a plain yes/no answers the pending confirmation directly, without an LLM call</li>
+ *   <li>retrieve relevant policy sections (RAG)</li>
+ *   <li>build the system prompt from rules, booking steps and retrieved text</li>
+ *   <li>generate, calling tools for live data or to hold seats</li>
+ *   <li>timeout and circuit breaker per model, with a rule-based fallback</li>
  * </ol>
  */
 @Service
@@ -66,10 +65,7 @@ public class AssistantService {
     private static final Logger log = LoggerFactory.getLogger(AssistantService.class);
     private static final DateTimeFormatter TODAY = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH);
 
-    /**
-     * Written for SMALL local models too: short rules, numbered steps, explicit "never" lines.
-     * Big models follow vague prompts; 3B-8B models need the recipe spelled out.
-     */
+    /** Kept short and explicit so that small local models (3B-8B) follow it reliably. */
     private static final String SYSTEM_PROMPT = """
             You are BookKaro Buddy, the assistant of BookKaro, an Indian movie ticket app.
             Today is %s (%s). The customer is %s. Their city is %s unless they name another one.
@@ -106,7 +102,7 @@ public class AssistantService {
     private final ActionService actionService;
     private final ChatMemory memory;
     private final CircuitBreaker breaker;          // guided-mode helper calls
-    private final CircuitBreakerRegistry breakers; // one breaker PER MODEL: a slow 3b does not block the 1.5b
+    private final CircuitBreakerRegistry breakers; // one breaker per model, so a slow model does not trip the others
     private final RateLimiter rateLimiter;
     private final AiDiagnostics diagnostics;
     private final AiModelService models;
@@ -143,7 +139,7 @@ public class AssistantService {
         log.info("Assistant ready: chat={}, rag={}", chat != null, knowledgeBase.strategyName());
     }
 
-    /** Every turn is timed and tagged with how it was answered - see GEN_AI.md "Observability". */
+    /** Records duration and answer path for every turn. */
     public AssistantReply chat(AuthenticatedUser user, String conversationId, String message, String city) {
         return chat(user, conversationId, message, city, null);
     }
@@ -153,8 +149,8 @@ public class AssistantService {
     }
 
     /**
-     * @param model optional: a model from the picker (see {@link AiModelService}); null = default model
-     * @param mode  optional: "agent" or "guided" (see {@link #chooseMode}); null = bookkaro.ai.chat-mode
+     * @param model model from the picker ({@link AiModelService}); null for the default
+     * @param mode  "agent" or "guided" ({@link #chooseMode}); null for bookkaro.ai.chat-mode
      */
     public AssistantReply chat(AuthenticatedUser user, String conversationId, String message, String city, String model,
                                String mode) {
@@ -176,7 +172,7 @@ public class AssistantService {
         rateLimiter.check("chat:" + user.id(), props.requestsPerMinute());
         String conversation = conversationId == null || conversationId.isBlank()
                 ? UUID.randomUUID().toString() : conversationId;
-        String memoryKey = memoryKey(user, conversation); // includes the user id: nobody can read another's chat
+        String memoryKey = memoryKey(user, conversation); // keyed by user id
 
         var shortcut = answerOpenConfirmation(user, conversation, memoryKey, question);
         if (shortcut != null) return shortcut;
@@ -186,7 +182,7 @@ public class AssistantService {
         if (chat == null || "guided".equals(mode)) {
             return guided(user, conversation, memoryKey, city, question, findings, chat == null ? null : model, "");
         }
-        // AI first: the chosen model, then ONE smaller model if it is too slow, then quick rules (auto mode only).
+        // Chosen model, then one smaller model on timeout, then rules (auto mode only).
         List<RetrievedChunk> context = relevant(knowledgeBase.search(question, 3));
         List<String> sources = context.stream().map(r -> r.chunk().citation()).distinct().toList();
         String fallbackModel = models.smallerModelThan(model).orElse(null);
@@ -202,7 +198,7 @@ public class AssistantService {
             } catch (Exception failure) {
                 log.warn("Model {} failed: {}", attempt, failure.toString());
                 if (!(failure instanceof CallNotPermittedException)) diagnostics.recordFailure(failure);
-                if (!findings.actions().isEmpty()) { // seats were already held - still show the Confirm card
+                if (!findings.actions().isEmpty()) { // seats are already held; still show the confirmation
                     return new AssistantReply(conversation, "I held the seats below. Please confirm to pay.", "ai",
                             List.of(), findings.shows(), cards(findings), withModel(findings.toolsUsed(), attempt));
                 }
@@ -225,10 +221,10 @@ public class AssistantService {
     }
 
     /**
-     * Guided mode: understand the message (rules first, the LLM only if the rules give up), then let plain Java
-     * do the work ({@link GuidedAssistant}). One small LLM call at most - fast on a laptop CPU, works with no model.
+     * Guided mode: classify the message (rules first, LLM only as a fallback) and let {@link GuidedAssistant}
+     * do the work. At most one small LLM call, and it also works without a model.
      *
-     * @param model null = do not use the LLM at all
+     * @param model null to skip the LLM entirely
      */
     private AssistantReply guided(AuthenticatedUser user, String conversation, String memoryKey, String city,
                                   String question, ToolFindings findings, String model, String prefix) {
@@ -253,16 +249,16 @@ public class AssistantService {
     }
 
     /**
-     * auto   = AI first (the LLM plans and calls tools), a smaller model if it is too slow, quick rules as last resort.
-     * agent  = AI only (chosen model, then the smaller one) - no rules.
-     * guided = rules + Java first, the LLM only for messages the rules do not understand (fastest on a CPU).
+     * auto   - LLM with tools, smaller model on timeout, rules as last resort
+     * agent  - LLM only (chosen model, then the smaller one)
+     * guided - rules first, LLM only for messages the rules cannot classify
      */
     String chooseMode(String requested, String model) {
         String mode = requested != null && !requested.isBlank() ? requested : props.chatMode();
         return "agent".equals(mode) || "guided".equals(mode) ? mode : "auto";
     }
 
-    /** Structured output: one short LLM call that only classifies the message (no tools, small prompt). */
+    /** Single classification call: no tools, small prompt. */
     private ChatIntent intentFromModel(String question, String model, LocalDate today) {
         String system = """
                 Classify a message sent to a movie ticket app. Today is %s.
@@ -281,7 +277,7 @@ public class AssistantService {
         }
     }
 
-    /** RAG answer without tools: rewrite the retrieved policy text as a short, friendly answer. */
+    /** Answers from the retrieved policy text without tools. */
     private String writePolicyAnswer(String question, String policy, String model) {
         try {
             return withTimeout(() -> chat.prompt()
@@ -312,7 +308,7 @@ public class AssistantService {
         return findings.actions().stream().map(ActionCard::from).toList();
     }
 
-    /** What the LLM fills in (strings: small models are better at strings than at enums and dates). */
+    /** Fields are strings because small models handle them more reliably than enums or dates. */
     record LlmIntent(String type, String movie, String genre, String language, String city, String date, Integer seats) {
         ChatIntent toIntent(LocalDate today) {
             ChatIntent.Type parsed;
@@ -331,7 +327,7 @@ public class AssistantService {
         }
     }
 
-    /** "yes" / "no" while a Confirm card is open -> run it directly. Returns null when it is not that case. */
+    /** Handles yes/no while a confirmation is pending; returns null otherwise. */
     private AssistantReply answerOpenConfirmation(AuthenticatedUser user, String conversation, String memoryKey,
                                                   String question) {
         ConfirmationIntent intent = ConfirmationIntent.of(question);
@@ -381,8 +377,7 @@ public class AssistantService {
                 user.name(), city == null || city.isBlank() ? "not chosen yet" : city, policyContext);
         var turnTools = tools.forChat(user.id(), memoryKey, findings);
 
-        // Memory, done by hand so the prompt order is exactly what small models expect:
-        // [ONE system message (rules + RAG context + notes)] [earlier user/assistant turns] [new question]
+        // Prompt order: one system message (rules, RAG context, notes), previous turns, new question.
         List<Message> history = memory.get(memoryKey);
         String notes = history.stream().filter(SystemMessage.class::isInstance)
                 .map(m -> ChatContextStore.readablePart(m.getText())).collect(Collectors.joining("\n"));
@@ -393,7 +388,7 @@ public class AssistantService {
                 .system(fullSystem)
                 .messages(turns)
                 .user(question)
-                .options(ToolCallingChatOptions.builder().model(model)) // the model picked in the chat
+                .options(ToolCallingChatOptions.builder().model(model))
                 .tools(turnTools)
                 .call()
                 .content());
@@ -411,10 +406,9 @@ public class AssistantService {
     }
 
     /**
-     * Tool results are NOT kept in chat memory, so in the next turn the model would no longer know which
-     * showId "the 9 pm one" was. We keep a one-line note of the shows we listed as a system message in memory
-     * (MessageWindowChatMemory keeps only the newest system message, so notes do not pile up) and merge it into
-     * the system prompt of the next turn.
+     * Tool results are not stored in chat memory, so the next turn would lose e.g. which showId "the 9 pm one"
+     * meant. A one-line note of listed shows is stored as a system message (MessageWindowChatMemory keeps only
+     * the latest) and merged into the next system prompt.
      */
     private void rememberShows(String memoryKey, List<ShowOption> shows) {
         if (shows.isEmpty()) return;
@@ -424,8 +418,8 @@ public class AssistantService {
     }
 
     /**
-     * Keep the prompt small and on-topic: at most 2 chunks, and only those scoring at least half of the best one.
-     * (A "relative cut-off" works for both keyword and vector scores, which live on different scales.)
+     * At most 2 chunks, each scoring at least half of the best one. A relative cut-off works for both keyword
+     * and vector scores.
      */
     static List<RetrievedChunk> relevant(List<RetrievedChunk> found) {
         if (found.isEmpty()) return found;

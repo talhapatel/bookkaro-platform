@@ -1,5 +1,4 @@
-# cert-manager: gets free Let's Encrypt certificates for https://bookkaro-talha.duckdns.org and renews them.
-# Used by k8s/components/https-domain (the Ingress asks for a certificate with an annotation).
+# cert-manager and the Let's Encrypt ClusterIssuer used by k8s/components/https-domain.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -10,7 +9,6 @@ metadata:
 spec:
   project: default
   sources:
-    # 1. cert-manager itself
     - repoURL: https://charts.jetstack.io
       chart: cert-manager
       targetRevision: v1.21.3
@@ -21,7 +19,7 @@ spec:
           resources:
             requests: { cpu: 10m, memory: 48Mi }
             limits: { memory: 192Mi }
-    # 2. our ClusterIssuer "letsencrypt" (set your e-mail in that file)
+    # ClusterIssuer
     - repoURL: https://github.com/talhapatel/bookkaro-platform.git
       targetRevision: main
       path: gitops/cert-manager-config
@@ -33,4 +31,4 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true
-      - SkipDryRunOnMissingResource=true   # the ClusterIssuer type arrives with the chart in the same sync
+      - SkipDryRunOnMissingResource=true   # CRD is installed in the same sync

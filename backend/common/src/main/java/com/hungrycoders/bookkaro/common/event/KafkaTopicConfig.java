@@ -11,9 +11,9 @@ import org.springframework.kafka.core.KafkaAdmin;
 import java.util.Arrays;
 
 /**
- * Creates the topics this service writes to and reads from on startup (KafkaAdmin; existing topics are left alone).
- * 3 partitions = up to 3 replicas of a consumer can work in parallel; events with the same key stay ordered.
- * Replication factor 1 because the local broker is a single node - production uses 3.
+ * Creates the topics this service uses at startup; existing topics are left unchanged.
+ * 3 partitions so up to 3 consumer replicas can share the load. Replication factor 1 for the single-node
+ * broker; use 3 on a real cluster.
  */
 @Configuration
 @ConditionalOnProperty(name = "bookkaro.events.transport", havingValue = "kafka")

@@ -42,14 +42,14 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Booking use cases. Each public method = one transaction = one business operation.
+ * Booking use cases; each public method is one transaction.
  *
- * <p>Flow (a choreographed <b>Saga</b> across services):
+ * <p>Part of a choreographed saga:
  * <pre>
- *  1. hold()            seats HELD for N minutes, booking PENDING_PAYMENT
- *  2. payment-service   charges the customer -> PaymentSucceeded / PaymentFailed event
- *  3. confirmPaid()     seats BOOKED, booking CONFIRMED -> BookingConfirmed event -> e-ticket
- *     ...or if the hold expired meanwhile -> BookingConfirmationFailed -> payment refunds (compensation)
+ *  1. hold()            seats HELD, booking PENDING_PAYMENT
+ *  2. payment-service   PaymentSucceeded / PaymentFailed
+ *  3. confirmPaid()     seats BOOKED, booking CONFIRMED, BookingConfirmed published
+ *     if the hold expired in the meantime: BookingConfirmationFailed, payment refunds
  * </pre>
  */
 @Service
@@ -85,9 +85,9 @@ public class BookingService {
         this.metrics = metrics;
     }
 
-    // ---------------------------------------------------------------- customer commands
+    // --- customer commands
 
-    /** Price the selected seats WITHOUT holding them (live bill on the seat-selection screen). */
+    /** Prices the selected seats without holding them. */
     @Transactional(readOnly = true)
     public PriceBreakdown preview(long showId, List<Long> seatIds, String couponCode) {
         validateSelection(seatIds);
@@ -96,10 +96,7 @@ public class BookingService {
         return pricing.price(selected, findCoupon(couponCode), couponCode);
     }
 
-    /**
-     * Step 1 of the saga: hold seats. If ANY seat is no longer available the whole transaction
-     * rolls back (booking row + partial seat claims) - all or nothing.
-     */
+    /** Holds the seats. Fails as a whole if any seat is unavailable. */
     @Transactional
     public BookingView hold(long userId, long showId, List<Long> seatIds, String couponCode) {
         validateSelection(seatIds);
@@ -116,7 +113,7 @@ public class BookingService {
                 SeatStatus.AVAILABLE, SeatStatus.HELD);
         if (claimed != seatIds.size()) {
             metrics.counter("bookkaro.booking.holds", "outcome", "seats_unavailable").increment();
-            // Throwing rolls back the booking AND the seats we did manage to grab.
+            // rolls back the booking and any seats already claimed
             throw new BookKaroException(ErrorCode.SEATS_UNAVAILABLE,
                     "Sorry, some of the selected seats were just booked by someone else. Please pick again.");
         }
@@ -158,19 +155,19 @@ public class BookingService {
                 .map(BookingView::from).toList();
     }
 
-    // ---------------------------------------------------------------- saga steps (called by event listeners)
+    // --- saga steps (event listeners)
 
-    /** PaymentSucceeded -> confirm, or start compensation if we can no longer honour the booking. */
+    /** Confirms the booking, or compensates if it can no longer be honoured. */
     @Transactional
     public void confirmPaid(long bookingId, long paymentId) {
         Booking booking = bookings.findById(bookingId).orElseThrow(() -> BookKaroException.notFound("Booking", bookingId));
         if (booking.getStatus() == BookingStatus.CONFIRMED && Long.valueOf(paymentId).equals(booking.getPaymentId())) {
-            return; // duplicate delivery of the same payment - already done
+            return; // duplicate delivery
         }
         boolean stillHeld = booking.getStatus() == BookingStatus.PENDING_PAYMENT
                 && seats.markBooked(bookingId, SeatStatus.HELD, SeatStatus.BOOKED) == booking.getSeats().size();
         if (!stillHeld) {
-            // Compensation: money was taken but we cannot give the seats. Undo partial work and ask payment to refund.
+            // Paid but seats are gone: release what we hold and request a refund.
             log.warn("Booking {} could not be confirmed (status {}), requesting refund", booking.getBookingRef(),
                     booking.getStatus());
             if (booking.getStatus() == BookingStatus.PENDING_PAYMENT) {
@@ -189,7 +186,7 @@ public class BookingService {
         log.info("Booking {} CONFIRMED with payment {}", booking.getBookingRef(), paymentId);
     }
 
-    /** Scheduler: give expired holds back to other customers. */
+    /** Releases expired holds. */
     @Transactional
     public int expireHolds(int batchSize) {
         var expired = bookings.findByStatusAndHoldExpiresAtBefore(BookingStatus.PENDING_PAYMENT, clock.instant(),
@@ -204,7 +201,7 @@ public class BookingService {
         return expired.size();
     }
 
-    /** The cinema cancelled the show: cancel every booking with a FULL refund (including fees). */
+    /** Show cancelled by the cinema: cancel all bookings with a full refund including fees. */
     @Transactional
     public void cancelAllForShow(long showId, String reason) {
         showInfos.findById(showId).ifPresent(ShowInfo::markCancelled);
@@ -217,7 +214,7 @@ public class BookingService {
         log.info("Show {} cancelled - {} bookings cancelled", showId, affected.size());
     }
 
-    // ---------------------------------------------------------------- helpers
+    // --- helpers
 
     private void cancelAndRelease(Booking booking, BigDecimal refund, String reason) {
         boolean wasPaid = booking.getStatus() == BookingStatus.CONFIRMED;
@@ -228,7 +225,7 @@ public class BookingService {
     }
 
     private Booking owned(long userId, long bookingId) {
-        // 404 (not 403) for someone else's booking: don't even reveal that it exists.
+        // 404 rather than 403, so the booking's existence is not disclosed.
         return bookings.findByIdAndUserId(bookingId, userId)
                 .orElseThrow(() -> BookKaroException.notFound("Booking", bookingId));
     }

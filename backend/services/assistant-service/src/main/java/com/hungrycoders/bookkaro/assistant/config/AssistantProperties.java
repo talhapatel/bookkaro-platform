@@ -6,15 +6,15 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * Type-safe configuration ("bookkaro.ai.*" in application.yml). Prefer this over many @Value strings.
+ * Settings under {@code bookkaro.ai}.
  *
- * @param ragStore       auto | pgvector | keyword
- * @param embeddingModel model name, used to know when chunks must be re-embedded
- * @param timeout        max time we wait for the LLM
- * @param requestsPerMinute per-user rate limit (LLM calls cost money / GPU time)
- * @param ollamaModels   local models offered in the chat's model picker (smallest = fastest)
- * @param openaiModels   OpenAI models offered when the provider is openai
- * @param chatMode       auto | agent | guided  (auto: agent for cloud models and local 7B+, guided for small local models)
+ * @param ragStore          auto | pgvector | keyword
+ * @param embeddingModel    embedding model name; a change triggers re-embedding
+ * @param timeout           LLM call timeout
+ * @param requestsPerMinute per-user rate limit
+ * @param ollamaModels      local models shown in the model picker
+ * @param openaiModels      OpenAI models shown when the provider is openai
+ * @param chatMode          auto | agent | guided (auto: agent for cloud and local 7B+ models, guided otherwise)
  */
 @ConfigurationProperties(prefix = "bookkaro.ai")
 public record AssistantProperties(String ragStore, String embeddingModel, Duration timeout, int requestsPerMinute,

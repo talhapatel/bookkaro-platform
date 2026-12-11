@@ -21,15 +21,9 @@ public interface ShowSeatRepository extends JpaRepository<ShowSeat, Long> {
     boolean existsByShowId(long showId);
 
     /**
-     * THE double-booking guard. A single conditional UPDATE ("compare-and-set"):
-     * it only flips seats that are AVAILABLE (or whose hold already expired). The database row lock
-     * taken by UPDATE makes two concurrent requests for seat F7 serialise - exactly one of them
-     * changes the row, the other sees 0 rows updated. The caller compares the count with what it
-     * asked for and rolls back if it got fewer.
-     *
-     * <p>Alternatives you should be able to explain in an interview:
-     * pessimistic lock (SELECT ... FOR UPDATE), optimistic lock (@Version + retry),
-     * distributed lock (Redis SETNX with TTL). This one needs no extra infrastructure and no retries.
+     * Holds seats with a single conditional UPDATE: only AVAILABLE seats (or ones whose hold expired) change.
+     * The row lock serialises concurrent requests for the same seat, so only one succeeds. The caller compares
+     * the update count with the number of seats requested and rolls back on a mismatch.
      */
     @Modifying(flushAutomatically = true)
     @Query("""

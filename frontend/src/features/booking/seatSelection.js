@@ -1,7 +1,4 @@
-/**
- * Seat selection as a PURE reducer: (state, action) -> new state.
- * No React, no API -> trivial to unit test (see seatSelection.test.js).
- */
+/** Seat selection reducer: (state, action) -> new state. No React or API calls; see seatSelection.test.js. */
 export const MAX_SEATS = 10
 
 export const initialSelection = { seatIds: [], error: null }

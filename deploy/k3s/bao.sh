@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-# Run the OpenBao CLI as admin, on the server, without typing the root token:
+# Run the OpenBao CLI as root on the server; the token is passed on stdin, not as an argument.
 #   bash deploy/k3s/bao.sh kv get secret/bookkaro/app
-#   bash deploy/k3s/bao.sh kv get -field=DEMO_ADMIN_PASSWORD secret/bookkaro/app
 #   bash deploy/k3s/bao.sh kv patch secret/bookkaro/assistant OPENAI_CHAT_MODEL=openai/gpt-oss-120b
-#   bash deploy/k3s/bao.sh kv metadata get secret/bookkaro/app      (every version is kept: kv rollback works)
-# After a change: ESO copies it within 15 minutes (or force it, below), then restart the pods that read it:
+# ESO picks up changes within 15 minutes; to apply immediately:
 #   kubectl -n bookkaro annotate externalsecret bookkaro-secrets force-sync=$(date +%s) --overwrite
 #   kubectl -n bookkaro rollout restart deploy
-# The token travels on stdin, so it never shows in "ps" or the shell history.
 set -euo pipefail
 INIT_FILE="$HOME/.bookkaro/openbao-init.json"
 export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"

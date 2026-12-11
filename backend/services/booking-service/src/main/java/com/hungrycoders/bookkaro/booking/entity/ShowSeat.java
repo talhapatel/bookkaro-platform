@@ -16,18 +16,15 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
- * The sellable unit: "seat F7 for the 7pm show". Physical seat data (row, number, category) is COPIED
- * from the catalog event - we reference the catalog's seat only by id (no foreign key to another service's database - it is not even the same database).
+ * A seat for a specific show. Row, number and category are copied from the catalog event; the catalog seat is
+ * referenced by id only (different database, no foreign key).
  */
 @Entity
 @Table(name = "show_seat", schema = "booking",
         uniqueConstraints = @UniqueConstraint(name = "uk_show_seat", columnNames = {"show_id", "seat_id"}))
 public class ShowSeat {
 
-    /**
-     * SEQUENCE (not IDENTITY) so Hibernate can pre-allocate ids and send INSERTs in JDBC batches:
-     * scheduling one show creates ~150 rows, and batching makes that one round-trip instead of 150.
-     */
+    /** SEQUENCE rather than IDENTITY so Hibernate can batch inserts (a new show creates ~150 rows). */
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "show_seat_seq")
     @SequenceGenerator(name = "show_seat_seq", sequenceName = "show_seat_seq", schema = "booking", allocationSize = 100)
@@ -79,7 +76,7 @@ public class ShowSeat {
         this.price = price;
     }
 
-    /** A HELD seat whose timer ran out is effectively available, even before the sweeper runs. */
+    /** A HELD seat whose hold has expired counts as available, even before the sweeper runs. */
     public SeatStatus effectiveStatus(Instant now) {
         if (status == SeatStatus.HELD && holdExpiresAt != null && holdExpiresAt.isBefore(now)) {
             return SeatStatus.AVAILABLE;

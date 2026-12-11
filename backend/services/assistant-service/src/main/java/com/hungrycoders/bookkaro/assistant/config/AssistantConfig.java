@@ -18,7 +18,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.util.List;
 
-/** Wires the Gen AI building blocks. Every piece degrades gracefully when no model is configured. */
+/** Assistant beans. Each one falls back to a working default when no model is configured. */
 @Configuration
 @EnableConfigurationProperties(AssistantProperties.class)
 class AssistantConfig {
@@ -26,9 +26,8 @@ class AssistantConfig {
     private static final Logger log = LoggerFactory.getLogger(AssistantConfig.class);
 
     /**
-     * Picks the RAG strategy: embeddings in pgvector when an embedding model is configured, otherwise keyword
-     * search (<b>Strategy</b> chosen by a small <b>Factory</b> method). The documents come from
-     * {@link PolicyDocumentService} (built-in + uploaded by an admin).
+     * Policy search: pgvector when an embedding model is configured, keyword search otherwise. Documents come
+     * from {@link PolicyDocumentService} (built-in plus admin uploads).
      */
     @Bean
     UpgradingKnowledgeBase policyKnowledgeBase(PolicyDocumentService documents, ObjectProvider<EmbeddingModel> embeddingModel,
@@ -38,15 +37,12 @@ class AssistantConfig {
             log.info("RAG strategy: keyword TF-IDF");
             return new UpgradingKnowledgeBase(documents::allChunks, null, 60);
         }
-        // Start with keywords, switch to pgvector once the embedding model answers.
+        // keyword search until the embedding model responds, then pgvector
         return new UpgradingKnowledgeBase(documents::allChunks,
                 () -> new PgVectorKnowledgeBase(db, model, props.embeddingModel(), props.minRetrievalScore()), 60);
     }
 
-    /**
-     * Short-term conversation memory: the last N messages per conversation, stored in Postgres so it
-     * survives restarts and works across several app instances.
-     */
+    /** Chat memory: the last N messages per conversation, stored in Postgres. */
     @Bean
     ChatMemory chatMemory(AssistantProperties props, JdbcClient db) {
         return MessageWindowChatMemory.builder()

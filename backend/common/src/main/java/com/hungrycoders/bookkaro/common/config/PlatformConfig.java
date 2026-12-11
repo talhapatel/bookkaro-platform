@@ -11,15 +11,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.Duration;
 
-/** Cross-cutting infrastructure beans every service gets from the common library. */
+/** Shared infrastructure beans for all services. */
 @Configuration
 @EnableScheduling
 class PlatformConfig {
 
-    /**
-     * Inject a Clock instead of calling Instant.now() everywhere:
-     * tests can then use Clock.fixed(...) and "time travel" (e.g. to expire a seat hold).
-     */
+    /** Injected clock, so tests can use a fixed clock (e.g. to expire a seat hold). */
     @Bean
     Clock clock() {
         return Clock.systemDefaultZone();
@@ -30,10 +27,7 @@ class PlatformConfig {
         return new TransactionTemplate(txManager);
     }
 
-    /**
-     * <b>Circuit Breaker</b> defaults: if 50% of the last 10 calls to a dependency (payment gateway,
-     * LLM) fail, stop calling it for 20s and fail fast instead of piling up waiting threads.
-     */
+    /** Circuit breaker defaults: opens when 50% of the last 10 calls fail and stays open for 20s. */
     @Bean
     CircuitBreakerRegistry circuitBreakerRegistry() {
         return CircuitBreakerRegistry.of(CircuitBreakerConfig.custom()

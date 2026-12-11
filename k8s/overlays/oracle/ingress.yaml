@@ -1,9 +1,5 @@
-# The way in from the internet. k3s ships Traefik as its Ingress controller, listening on the server's ports
-# 80/443. Everything goes to OUR API gateway, which routes /api/v1/<area> to the owning service:
-#
-#   internet -> Traefik (Ingress) -> gateway Service -> gateway pod (Spring Cloud Gateway) -> <name>-service Service -> pods
-#
-# No host here = answers on http://<server-ip>/. For https://your.domain see components/https-domain.
+# Traefik (bundled with k3s) routes all traffic to the gateway Service. No host rule, so it answers on the
+# server IP; the HTTPS host rule comes from components/https-domain.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

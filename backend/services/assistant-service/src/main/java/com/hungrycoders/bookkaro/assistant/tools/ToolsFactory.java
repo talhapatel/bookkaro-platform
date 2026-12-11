@@ -11,11 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 
-/**
- * <b>Factory</b>: builds a {@link BookKaroTools} for one caller. The chat and the MCP server use the SAME
- * tool code - only the session (who + which channel) differs. Holds the shared dependencies so the tool
- * class itself stays small.
- */
+/** Builds {@link BookKaroTools} per caller. Chat and MCP share the same tools with a different session. */
 @Component
 public class ToolsFactory {
 
@@ -36,12 +32,12 @@ public class ToolsFactory {
         this.clock = clock;
     }
 
-    /** One chat turn of a signed-in customer. The findings feed the UI's show and confirm cards. */
+    /** Tools for one chat turn of a signed-in user. */
     public BookKaroTools forChat(long userId, String conversationKey, ToolFindings findings) {
         return new BookKaroTools(this, new Session(userId, conversationKey, Channel.CHAT, findings));
     }
 
-    /** One MCP tool call. userId is null for anonymous clients: they get the read-only tools' data only. */
+    /** Tools for one MCP call. userId is null for anonymous clients, which only get read-only tools. */
     public BookKaroTools forMcp(Long userId) {
         return new BookKaroTools(this, new Session(userId, "mcp:" + userId, Channel.MCP, ToolFindings.discard()));
     }

@@ -1,8 +1,5 @@
-# OpenBao: the open-source fork of HashiCorp Vault (same API, same CLI ideas, MPL licence, free).
-# One server ("standalone") storing its data on a 1 GiB volume. Reach the UI through an SSH tunnel:
-#   docs/PRODUCTION_DEPLOY.md, "Open the dashboards".
-# It starts SEALED (encrypted, unusable). deploy/k3s/openbao-init.sh initialises it once; after a restart
-# gitops/platform/openbao-unsealer.yaml unseals it again.
+# OpenBao (Vault-compatible), standalone with a 1 Gi volume. Initialised once by deploy/k3s/openbao-init.sh;
+# gitops/platform/openbao-unsealer.yaml unseals it after restarts.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -19,7 +16,7 @@ spec:
     helm:
       valuesObject:
         injector:
-          enabled: false            # we use External Secrets Operator instead of sidecar injection
+          enabled: false            # External Secrets Operator is used instead
         ui:
           enabled: true
         server:
@@ -28,7 +25,7 @@ spec:
             config: |
               ui = true
               listener "tcp" {
-                # Plain HTTP inside the cluster only; never exposed outside. A company would turn TLS on here.
+                # TLS disabled: cluster-internal only
                 tls_disable     = 1
                 address         = "[::]:8200"
                 cluster_address = "[::]:8201"

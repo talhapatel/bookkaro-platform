@@ -40,7 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Admin (write) use cases. Every write evicts the caches it could make stale. */
+/** Admin write operations. Each write evicts the caches it affects. */
 @Service
 @Transactional
 public class CatalogAdminService {
@@ -79,7 +79,7 @@ public class CatalogAdminService {
         return venues.save(new Venue(city, name.trim(), address.trim(), amenities));
     }
 
-    /** Creates the screen AND all its seats in one transaction (cascade from the aggregate root). */
+    /** Creates the screen and its seats in one transaction. */
     public Screen createScreen(long venueId, String name, ScreenType type, List<RowSpec> rows) {
         Venue venue = venues.findById(venueId).orElseThrow(() -> BookKaroException.notFound("Venue", venueId));
         var builder = ScreenLayoutBuilder.forVenue(venue, name.trim(), type);
@@ -95,7 +95,7 @@ public class CatalogAdminService {
                 .toList();
     }
 
-    /** Every movie, also those without upcoming shows (the public list shows only "now showing"). */
+    /** All movies, including those without upcoming shows. */
     @Transactional(readOnly = true)
     public List<MovieCardView> allMovies() {
         return movies.findAll(Sort.by("title")).stream().map(MovieCardView::from).toList();
@@ -106,7 +106,7 @@ public class CatalogAdminService {
                 spec.releaseDate(), spec.director(), spec.cast(), spec.languages(), spec.genres(), spec.posterColor(), spec.posterUrl()));
     }
 
-    /** Set (or clear, with null) the poster image of a movie. */
+    /** Sets or clears (null) a movie's poster. */
     @Caching(evict = {
             @CacheEvict(value = CatalogCaches.MOVIE, key = "#movieId"),
             @CacheEvict(value = CatalogCaches.SHOWTIMES, allEntries = true)})
@@ -116,7 +116,7 @@ public class CatalogAdminService {
         return movie;
     }
 
-    /** Used by demo data only: start a movie with an existing audience rating. */
+    /** Demo data only: initial audience rating. */
     @CacheEvict(value = CatalogCaches.MOVIE, key = "#movieId")
     public void seedRating(long movieId, double rating, int votes) {
         movies.findById(movieId).orElseThrow(() -> BookKaroException.notFound("Movie", movieId)).seedRating(rating, votes);
@@ -132,10 +132,7 @@ public class CatalogAdminService {
         return movie;
     }
 
-    /**
-     * Schedules a show and announces it. booking-service reacts to {@link ShowScheduled} by
-     * creating one "show seat" per physical seat - catalog does not know (or care) that it happens.
-     */
+    /** Schedules a show and publishes {@link ShowScheduled}; booking-service creates the show seats from it. */
     @CacheEvict(value = CatalogCaches.SHOWTIMES, allEntries = true)
     public ShowDetailView scheduleShow(long movieId, long screenId, LocalDateTime start, String language, ShowFormat format,
                              Map<SeatCategory, BigDecimal> prices) {
@@ -159,9 +156,8 @@ public class CatalogAdminService {
     }
 
     /**
-     * Returns a VIEW built inside the transaction. (Returning the entity caused a real bug caught by
-     * ShowCancellationIT: the controller touched a lazy association after the transaction closed ->
-     * LazyInitializationException. Rule: application services return DTOs, never entities.)
+     * Returns a view built inside the transaction; returning the entity led to a LazyInitializationException
+     * (see ShowCancellationIT).
      */
     @CacheEvict(value = CatalogCaches.SHOWTIMES, allEntries = true)
     public ShowDetailView cancelShow(long showId, String reason) {

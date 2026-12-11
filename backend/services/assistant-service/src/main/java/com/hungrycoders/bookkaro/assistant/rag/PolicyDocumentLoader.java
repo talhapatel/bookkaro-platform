@@ -13,25 +13,22 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * Step 1 of a RAG pipeline: <b>load and chunk</b> documents.
- *
- * <p>Chunking strategy: split each Markdown file on "## " headings. Small, self-contained chunks
- * retrieve better than whole documents (less noise in the prompt, cheaper tokens).
- * Other common strategies: fixed token windows with overlap, sentence splitting, semantic chunking.
+ * Loads policy documents and splits each Markdown file into chunks on "## " headings. Section-sized chunks
+ * give more relevant search results than whole documents.
  */
 @Component
 public class PolicyDocumentLoader {
 
     private static final String LOCATION = "classpath*:assistant/policies/*.md";
 
-    /** The built-in documents shipped in the jar, chunked. */
+    /** Built-in documents from the classpath, chunked. */
     public List<PolicyChunk> loadChunks() {
         List<PolicyChunk> chunks = new ArrayList<>();
         loadBuiltInDocuments().forEach((name, markdown) -> chunks.addAll(chunk(name, markdown)));
         return chunks;
     }
 
-    /** name (file name without .md) -> Markdown text. */
+    /** file name without .md -> Markdown text */
     public Map<String, String> loadBuiltInDocuments() {
         try {
             Map<String, String> documents = new TreeMap<>();
@@ -45,7 +42,7 @@ public class PolicyDocumentLoader {
         }
     }
 
-    /** Splits on "## " headings. A document without any "## " heading becomes one chunk. */
+    /** Splits on "## " headings; a document without one is a single chunk. */
     public static List<PolicyChunk> chunk(String document, String markdown) {
         List<PolicyChunk> chunks = chunkBySections(document, markdown);
         if (chunks.isEmpty() && !markdown.isBlank()) {

@@ -6,14 +6,13 @@ import { useToast } from '../../shared/components/Toaster'
 import { parseSse } from './sse'
 
 /**
- * Keeps ONE live connection to GET /api/v1/notifications/stream (Server-Sent Events) while the user is logged in.
- * When an event arrives: refresh the bell's data and show a toast. Returns true while connected.
+ * Keeps an SSE connection to GET /api/v1/notifications/stream while the user is logged in. On each event it
+ * refreshes the notifications query and shows a toast. Returns true while connected.
  *
- * Why fetch() and not the browser's EventSource? EventSource cannot send headers, and our API needs
- * "Authorization: Bearer <jwt>". Putting the token in the URL (?token=...) would leak it into access logs.
- * fetch() + a stream reader gives us the same thing with the header.
+ * Uses fetch() rather than EventSource because EventSource cannot send the Authorization header, and a
+ * token in the query string would end up in access logs.
  *
- * If the connection drops (deploy, Wi-Fi, server timeout) we reconnect after 5 s, then 10, 20, max 30 s.
+ * Reconnects with backoff: 5 s, 10 s, 20 s, then every 30 s.
  */
 export function useNotificationStream(enabled = true) {
   const queryClient = useQueryClient()

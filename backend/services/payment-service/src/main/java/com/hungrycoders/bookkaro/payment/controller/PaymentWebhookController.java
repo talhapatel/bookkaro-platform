@@ -18,15 +18,8 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.Map;
 
 /**
- * Server-to-server notifications from the payment providers.
- *
- * <p>Rules every webhook endpoint must follow:
- * <ol>
- *   <li>Verify the signature over the RAW body (we take {@code String}, not a parsed object) - otherwise anyone
- *       could POST "payment succeeded" to this public URL.</li>
- *   <li>Be idempotent - providers retry until they get a 2xx, so the same event can arrive several times.</li>
- *   <li>Answer fast with 2xx; do heavy work asynchronously (here: the outbox + saga).</li>
- * </ol>
+ * Provider webhooks. Signatures are verified over the raw body (hence the String parameter), handling is
+ * idempotent because providers retry until they get a 2xx, and the response is returned quickly.
  */
 @RestController
 @RequestMapping("/api/v1/webhooks")
@@ -46,7 +39,7 @@ class PaymentWebhookController {
         this.json = json;
     }
 
-    /** Configure in Razorpay Dashboard (Test mode) -> Webhooks: events payment.captured, order.paid. */
+    /** Razorpay dashboard (test mode) -> Webhooks: payment.captured, order.paid. */
     @PostMapping("/razorpay")
     ResponseEntity<Void> razorpay(@RequestBody String rawBody,
                                   @RequestHeader(name = "X-Razorpay-Signature", required = false) String signature) {
@@ -64,7 +57,9 @@ class PaymentWebhookController {
         return ResponseEntity.ok().build();
     }
 
-    /** Local testing: "stripe listen --forward-to localhost:3000/api/v1/webhooks/stripe" prints the whsec_ secret. */
+    /**
+     * For local testing, "stripe listen --forward-to localhost:3000/api/v1/webhooks/stripe" prints the signing secret.
+     */
     @PostMapping("/stripe")
     @SuppressWarnings("unchecked")
     ResponseEntity<Void> stripe(@RequestBody String rawBody,

@@ -4,10 +4,7 @@ import { get, post, setUnauthorizedHandler, tokenStore } from '../../shared/api/
 
 const AuthContext = createContext(null)
 
-/**
- * Holds "who is signed in". The JWT lives in localStorage (simple for a learning project;
- * production apps often prefer an httpOnly cookie to protect the token from XSS).
- */
+/** Current user. The JWT is kept in localStorage; an httpOnly cookie would be safer against XSS. */
 export function AuthProvider({ children }) {
   const queryClient = useQueryClient()
   const [user, setUser] = useState(null)

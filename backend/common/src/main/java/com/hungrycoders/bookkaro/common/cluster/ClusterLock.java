@@ -10,15 +10,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.zip.CRC32;
 
 /**
- * "Only ONE app instance runs this job right now" - a cluster-wide lock using a Postgres
- * <b>advisory lock</b>.
- *
- * <p>Problem: run 3 replicas of the app and every {@code @Scheduled} job runs 3 times in parallel.
- * Fix: each instance tries {@code pg_try_advisory_xact_lock(key)}; only one gets it, the others skip.
- * The lock is released automatically when the transaction ends (even if the instance crashes),
- * so it can never get stuck.
- *
- * <p>Library alternative used in many companies: ShedLock ({@code @SchedulerLock}). Same idea.
+ * Cluster-wide lock for scheduled jobs, based on Postgres transaction-level advisory locks
+ * ({@code pg_try_advisory_xact_lock}). With several replicas only one runs the job; the others skip it.
+ * The lock is released when the transaction ends, including when the instance dies. Similar to ShedLock.
  */
 @Component
 public class ClusterLock {
@@ -32,7 +26,7 @@ public class ClusterLock {
         this.newTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    /** Runs {@code task} inside a transaction if this instance wins the lock. @return true if it ran. */
+    /** Runs {@code task} in a transaction if this instance gets the lock. @return true if it ran. */
     public boolean runExclusively(String lockName, Runnable task) {
         return Boolean.TRUE.equals(newTx.execute(status -> {
             Boolean acquired = db.sql("select pg_try_advisory_xact_lock(:key)")

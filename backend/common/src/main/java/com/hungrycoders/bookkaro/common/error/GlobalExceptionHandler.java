@@ -25,14 +25,11 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * One place that converts exceptions to HTTP responses using RFC 9457 "Problem Details".
- *
+ * Maps exceptions to RFC 9457 Problem Details responses, e.g.
  * <pre>
  * { "type":"https://bookkaro.dev/errors/seats_unavailable", "title":"Conflict", "status":409,
  *   "detail":"Seat B4 was just taken", "code":"SEATS_UNAVAILABLE", "traceId":"3f9c..." }
  * </pre>
- *
- * <p>Pattern: <b>Centralised exception handling</b> (a cross-cutting concern handled once, AOP-style).
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -71,7 +68,7 @@ public class GlobalExceptionHandler {
         return problem(ErrorCode.BAD_REQUEST, detail, request, null);
     }
 
-    /** Two users updated the same row at the same time and @Version caught it. */
+    /** Concurrent update detected by @Version. */
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     ResponseEntity<ProblemDetail> optimisticLock(ObjectOptimisticLockingFailureException ex, HttpServletRequest request) {
         return problem(ErrorCode.CONFLICT, "Someone else changed this record. Reload and try again.", request, null);
@@ -95,7 +92,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ProblemDetail> unexpected(Exception ex, HttpServletRequest request) {
-        // Log the stack trace for us, but never leak internals to the client.
+        // log the stack trace, but don't expose it to the client
         log.error("Unexpected error on {} {}", request.getMethod(), request.getRequestURI(), ex);
         return problem(ErrorCode.INTERNAL_ERROR, "Something went wrong. Please try again.", request, null);
     }

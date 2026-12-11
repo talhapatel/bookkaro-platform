@@ -1,9 +1,5 @@
-# AUTO-UNSEAL for a free single server. After every restart OpenBao is sealed: it holds the data but cannot read
-# it until someone gives it the unseal key. This job checks every 2 minutes and unseals it when needed.
-#
-# Trade-off, said plainly: the unseal key sits in a Kubernetes Secret on the same server (created by
-# deploy/k3s/openbao-init.sh, never in git). A company keeps it in a cloud KMS instead (OpenBao "auto-unseal"
-# with AWS KMS / GCP KMS / OCI KMS), or splits it across several people (Shamir key shares).
+# Unseals OpenBao every 2 minutes if needed. The unseal key is stored in a Kubernetes Secret on the same node,
+# which is acceptable for this setup only; production would use KMS auto-unseal or Shamir shares.
 apiVersion: batch/v1
 kind: CronJob
 metadata:

@@ -10,22 +10,18 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /**
- * The ONE {@link PolicyKnowledgeBase} the app uses - a <b>Proxy</b> that hides two things from callers:
- * <ol>
- *   <li><b>Upgrade:</b> start with keyword search, switch to vector search (pgvector) as soon as the embedding
- *       model answers. In Docker the app often starts before Ollama has downloaded its models; instead of failing
- *       we degrade gracefully and retry in the background.</li>
- *   <li><b>Reload:</b> when an admin uploads or deletes a document, {@link #reload()} rebuilds the index.</li>
- * </ol>
+ * The {@link PolicyKnowledgeBase} used by the application. Starts with keyword search and switches to pgvector
+ * once the embedding model responds (it may still be downloading at startup). {@link #reload()} rebuilds the
+ * index after documents change.
  */
 public class UpgradingKnowledgeBase implements PolicyKnowledgeBase {
 
     private static final Logger log = LoggerFactory.getLogger(UpgradingKnowledgeBase.class);
 
     private final Supplier<List<PolicyChunk>> documents;
-    private final Supplier<PgVectorKnowledgeBase> vectorFactory; // null = keyword search only
+    private final Supplier<PgVectorKnowledgeBase> vectorFactory; // null: keyword search only
     private volatile KeywordKnowledgeBase keyword;
-    private volatile PgVectorKnowledgeBase vector;               // null until the embedding model is ready
+    private volatile PgVectorKnowledgeBase vector;               // null until the embedding model is available
     private final ScheduledExecutorService retries = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "rag-upgrade");
         t.setDaemon(true);
@@ -55,7 +51,7 @@ public class UpgradingKnowledgeBase implements PolicyKnowledgeBase {
         }, 0, retrySeconds, TimeUnit.SECONDS);
     }
 
-    /** Re-index all documents (after an upload / delete). */
+    /** Re-indexes all documents. */
     public synchronized void reload() {
         List<PolicyChunk> chunks = documents.get();
         keyword = new KeywordKnowledgeBase(chunks);

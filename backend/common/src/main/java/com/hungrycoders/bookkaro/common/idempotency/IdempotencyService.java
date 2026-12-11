@@ -17,16 +17,11 @@ import java.util.HexFormat;
 import java.util.function.Supplier;
 
 /**
- * <b>Idempotency Key</b> pattern (what Stripe, Razorpay and every payment API use).
- *
- * <p>Mobile networks drop responses. The app retries "Book 2 seats" and... books 4 seats?
- * The client sends a unique {@code Idempotency-Key} header per user action. We remember the
- * first result for that key and return the SAME result for every retry.
- *
+ * Idempotency-Key handling: retries of the same user action return the first result.
  * <ol>
- *   <li>INSERT (user, key, request-hash, IN_PROGRESS) - the unique constraint is the lock</li>
+ *   <li>insert (user, key, request hash, IN_PROGRESS); the unique constraint acts as the lock</li>
  *   <li>run the action</li>
- *   <li>store the JSON response -> COMPLETED (or delete the row on failure so the user can retry)</li>
+ *   <li>store the response as COMPLETED, or delete the row on failure so the client can retry</li>
  * </ol>
  */
 @Service
@@ -45,7 +40,7 @@ public class IdempotencyService {
 
     public <T> T execute(long userId, String key, Object request, Class<T> responseType, Supplier<T> action) {
         if (key == null || key.isBlank()) {
-            return action.get(); // header is optional: without it there is simply no protection
+            return action.get(); // the header is optional; without it there is no deduplication
         }
         if (key.length() > 100) throw BookKaroException.badRequest("Idempotency-Key is too long");
         String hash = fingerprint(request);

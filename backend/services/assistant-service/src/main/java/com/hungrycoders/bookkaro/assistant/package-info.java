@@ -1,18 +1,15 @@
 /**
- * ASSISTANT SERVICE - the Gen AI part of BookKaro, built with Spring AI.
+ * Assistant service (Spring AI).
  *
  * <pre>
- * controller/   AssistantController (chat, confirm/reject, models), AiAdminController (documents, model downloads)
- * service/      AssistantService (the chat "agent"), ActionService (runs confirmed actions), AiModelService,
- *               SmartSearchService (structured output), AiDiagnostics
- * rag/          Retrieval-Augmented Generation: documents -> chunks -> keyword or pgvector search
- * tools/        Tool calling: the LLM asks OUR code for live data and can PREPARE a booking or cancellation
- * mcp/          The same tools + documents + prompt templates for external AI clients (MCP server)
- * repository/   chat memory + pending actions (plain JDBC)
- * entity/       PendingAction           dto/  AssistantReply           config/  beans + properties
+ * controller/   chat, confirm/reject, model list; admin endpoints for documents and model downloads
+ * service/      AssistantService (agent), ActionService (confirmed actions), AiModelService, SmartSearchService
+ * rag/          document chunking and retrieval (keyword or pgvector)
+ * tools/        tools for live data and for preparing bookings and cancellations
+ * mcp/          the same tools, documents and prompts exposed over MCP
+ * repository/   chat memory and pending actions (JDBC)
  * </pre>
- * It talks to other services only through their contracts over HTTP (CatalogQueries, BookingQueries,
- * BookingCommands, PaymentCommands). The model may hold seats (they auto-expire) but money moves only
- * after a human confirms - in the chat UI, or in an MCP client that asks before a destructive tool.
+ * Other services are reached only through their HTTP contracts. The model can hold seats (they expire), but
+ * payments and cancellations require explicit user confirmation.
  */
 package com.hungrycoders.bookkaro.assistant;

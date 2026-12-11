@@ -1,4 +1,3 @@
-# The React app (static files served by nginx). Only the gateway talks to it, so the Service is internal (ClusterIP).
 apiVersion: v1
 kind: Service
 metadata:

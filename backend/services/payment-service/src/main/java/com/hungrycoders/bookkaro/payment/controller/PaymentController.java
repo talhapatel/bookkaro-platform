@@ -36,33 +36,29 @@ class PaymentController {
         this.idempotency = idempotency;
     }
 
-    /** Which payment methods are switched on (Razorpay/Stripe appear only when their test keys are set). */
+    /** Enabled payment methods; Razorpay and Stripe appear only when configured. */
     @GetMapping("/options")
     List<PaymentGateway.PaymentOption> options() {
         return payments.options();
     }
 
     /**
-     * Pay for a held booking.
-     * <ul>
-     *   <li>CARD / UPI (sandbox): the response is SUCCEEDED or FAILED right away.</li>
-     *   <li>RAZORPAY / STRIPE: the response is INITIATED with a {@code checkout} object for the browser.</li>
-     * </ul>
-     * Either way the booking flips to CONFIRMED a moment later via the PaymentSucceeded event.
+     * Pays for a held booking. CARD and UPI (test provider) return SUCCEEDED or FAILED; RAZORPAY and STRIPE return
+     * INITIATED with a {@code checkout} object for the browser. The booking is confirmed via PaymentSucceeded.
      */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     PaymentView pay(@AuthenticationPrincipal AuthenticatedUser user,
                     @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
                     @Valid @RequestBody PayRequest request) {
-        // Fingerprint WITHOUT the card number, so it never gets stored anywhere.
+        // fingerprint excludes the card number
         var fingerprint = new PayRequest(request.bookingId(), request.method(), null, request.upiId());
         return idempotency.execute(user.id(), idempotencyKey, fingerprint, PaymentView.class,
                 () -> payments.pay(user.id(), request.bookingId(), request.method(), request.cardNumber(),
                         request.upiId()));
     }
 
-    /** Called by our frontend with what Razorpay Checkout returned to the browser. */
+    /** Razorpay checkout result, forwarded by the frontend. */
     @PostMapping("/{paymentId}/razorpay/verify")
     PaymentView verifyRazorpay(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long paymentId,
                                @Valid @RequestBody RazorpayCallback callback) {
@@ -70,7 +66,7 @@ class PaymentController {
                 callback.razorpaySignature());
     }
 
-    /** Ask the provider for the latest status (used after the Stripe redirect, or a "check again" button). */
+    /** Refreshes the status from the provider (after the Stripe redirect or on demand). */
     @PostMapping("/{paymentId}/refresh")
     PaymentView refresh(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long paymentId) {
         return payments.refresh(user.id(), paymentId);

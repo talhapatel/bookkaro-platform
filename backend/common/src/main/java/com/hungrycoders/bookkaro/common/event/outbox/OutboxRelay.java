@@ -16,15 +16,9 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Clock;
 
 /**
- * <b>Transactional Outbox</b> - the delivery half ("message relay" / "polling publisher").
- *
- * <p>Every {@code bookkaro.events.relay-interval-ms} it picks due PENDING rows and hands them to the
- * configured {@link EventTransport}. Each row is handled in its own transaction:
- * <ul>
- *   <li>success  -> PUBLISHED</li>
- *   <li>failure  -> retried with exponential backoff, after N attempts -> DEAD (a dead-letter queue you can inspect)</li>
- * </ul>
- * Delivery is therefore AT LEAST ONCE, which is why consumers must be idempotent.
+ * Outbox relay (polling publisher). Every {@code bookkaro.events.relay-interval-ms} it sends due PENDING rows
+ * through the configured {@link EventTransport}, one transaction per row: PUBLISHED on success, retried with
+ * exponential backoff on failure, DEAD after the maximum attempts. Delivery is at-least-once.
  */
 @Component
 class OutboxRelay {
@@ -72,7 +66,7 @@ class OutboxRelay {
     }
 
     private void deliver(Long id) {
-        // Another instance may already hold the row -> skip silently.
+        // row locked by another instance
         outbox.lockPending(id).ifPresent(message -> {
             try {
                 Class<?> type = Class.forName(message.getEventType());

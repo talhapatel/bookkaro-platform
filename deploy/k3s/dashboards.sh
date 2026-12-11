@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Open the admin dashboards on the server's localhost only. From your laptop first:
+# Port-forward the admin UIs to the server's localhost. Tunnel from your machine first:
 #   ssh -L 8080:localhost:8080 -L 8200:localhost:8200 opc@<server-ip>
-# then run this on the server and open the links on your laptop. Ctrl+C closes them.
 set -euo pipefail
 export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
 ARGO_PW="$(kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' 2>/dev/null | base64 -d || true)"

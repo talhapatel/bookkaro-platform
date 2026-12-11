@@ -12,17 +12,13 @@ import java.util.HexFormat;
 import java.util.List;
 
 /**
- * Semantic search with embeddings stored in Postgres (pgvector extension).
- *
+ * Semantic search over policy chunks using pgvector.
  * <pre>
- * INGEST (startup):  chunk text --embedding model--> float[768] --> INSERT ... embedding vector
- * QUERY:             question   --embedding model--> float[768] --> ORDER BY embedding &lt;=&gt; :q LIMIT k
+ * ingest: chunk -> embedding -> INSERT
+ * query:  question -> embedding -> ORDER BY embedding &lt;=&gt; :q LIMIT k
  * </pre>
- * {@code <=>} is cosine DISTANCE (0 = identical), so similarity = 1 - distance.
- * Chunks are re-embedded only when their text or the embedding model changes (content hash).
- *
- * <p>Spring AI also ships a ready-made {@code PgVectorStore}; this hand-written version shows
- * what such a vector store does under the hood.
+ * {@code <=>} is cosine distance, so similarity = 1 - distance. Chunks are re-embedded only when their text or
+ * the embedding model changes (content hash).
  */
 public class PgVectorKnowledgeBase implements PolicyKnowledgeBase {
 
@@ -40,7 +36,7 @@ public class PgVectorKnowledgeBase implements PolicyKnowledgeBase {
         this.minScore = minScore;
     }
 
-    /** Create table if needed and (re-)embed changed chunks. Idempotent: safe on every startup. */
+    /** Creates the table if needed and re-embeds changed chunks. Idempotent. */
     public void ingest(List<PolicyChunk> chunks) {
         db.sql("create extension if not exists vector").update();
         db.sql("create schema if not exists assistant").update();
@@ -69,7 +65,7 @@ public class PgVectorKnowledgeBase implements PolicyKnowledgeBase {
             embedded++;
         }
         db.sql("delete from assistant.policy_chunk where model <> :model").param("model", modelName).update();
-        // chunks of deleted documents / removed sections
+        // chunks of removed documents or sections
         if (!chunks.isEmpty()) {
             db.sql("delete from assistant.policy_chunk where id not in (:ids)")
                     .param("ids", chunks.stream().map(PolicyChunk::id).toList()).update();

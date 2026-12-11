@@ -5,10 +5,10 @@ import { useToast } from '../../../shared/components/Toaster'
 import { adminApi, adminKeys } from '../api'
 
 /**
- * AI & RAG admin:
- *  - Documents: the knowledge the assistant answers from. Upload Markdown -> it is split into chunks on "## "
- *    headings -> indexed (keywords or pgvector) -> the chat can cite it within seconds.
- *  - Models: download extra local models (Ollama) that users can pick in the chat.
+ * AI admin:
+ *  - Documents: Markdown policy documents used by the assistant. Uploads are chunked on "## " headings and
+ *    indexed (keyword or pgvector).
+ *  - Models: download local Ollama models for the chat model picker.
  */
 export function AiTab() {
   const [selected, setSelected] = useState(null)

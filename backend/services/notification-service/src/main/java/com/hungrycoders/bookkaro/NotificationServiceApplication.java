@@ -6,9 +6,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 /**
  * notification-service: email / SMS / in-app messages. Only REACTS to events, nobody calls it to send.
  *
- * <p>This class sits in the ROOT package {@code com.hungrycoders.bookkaro} on purpose: component scanning then
- * finds this service's own code ({@code ...notification}) AND the shared building blocks of the common library
- * ({@code ...common}) - and nothing else, because no other service's code is on the classpath.
+ * <p>In the root package so component scanning picks up both this service and the common library.
  */
 @SpringBootApplication
 public class NotificationServiceApplication {

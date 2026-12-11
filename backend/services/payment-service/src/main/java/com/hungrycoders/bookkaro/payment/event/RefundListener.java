@@ -20,13 +20,13 @@ import java.time.Clock;
 import java.util.UUID;
 
 /**
- * Saga <b>compensation</b> steps owned by payment:
+ * Saga compensation handled by payment-service:
  * <ul>
- *   <li>BookingCancelled (paid) -> refund what the refund policy allowed</li>
- *   <li>BookingConfirmationFailed -> refund the full payment (we took money but could not give seats)</li>
+ *   <li>BookingCancelled (paid): refund the amount allowed by the refund policy</li>
+ *   <li>BookingConfirmationFailed: refund in full</li>
  * </ul>
- * Simplification for learning: the (mock, fast) refund call runs inside the listener transaction.
- * A production system would record a "refund requested" row and process it asynchronously.
+ * The refund call runs inside the listener transaction. Fine for the test providers; a slower provider would
+ * need a separate refund-request table processed asynchronously.
  */
 @Component
 class RefundListener {
@@ -67,9 +67,9 @@ class RefundListener {
     }
 
     private void refund(Payment payment, BigDecimal amount, String reason) {
-        var gateway = router.gatewayNamed(payment.getGateway());   // refund where the money was taken
+        var gateway = router.gatewayNamed(payment.getGateway());   // refund through the provider that took the payment
         var result = router.refund(gateway, payment.getProviderReference(), amount);
-        if (!result.success()) throw new IllegalStateException("Refund failed: " + result.failureReason()); // the event is redelivered -> retry
+        if (!result.success()) throw new IllegalStateException("Refund failed: " + result.failureReason()); // rethrow so the event is redelivered
         payment.refunded(amount);
         events.publish(new PaymentRefunded(UUID.randomUUID(), clock.instant(), payment.getId(), payment.getBookingId(),
                 payment.getUserId(), amount, reason));

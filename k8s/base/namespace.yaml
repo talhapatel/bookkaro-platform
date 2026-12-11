@@ -1,5 +1,3 @@
-# A namespace is a "folder" inside the cluster: everything BookKaro lives in "bookkaro",
-# so "kubectl delete namespace bookkaro" removes it all.
 apiVersion: v1
 kind: Namespace
 metadata:

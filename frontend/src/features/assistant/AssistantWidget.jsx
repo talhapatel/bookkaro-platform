@@ -14,17 +14,16 @@ const SUGGESTIONS = [
   'Cancel my latest booking',
 ]
 
-/** Other screens (e.g. the Help page) can open the chat with a question: askAssistant('...') */
+/** Opens the chat with a question, e.g. from the Help page: askAssistant('...') */
 export function askAssistant(question) {
   window.dispatchEvent(new CustomEvent('bookkaro:ask', { detail: question }))
 }
 
 /**
- * Floating chat with "BookKaro Buddy" (Spring AI on the backend).
- * - The server keeps the conversation memory; we only send a conversationId.
- * - Show cards come from the TOOLS the model called (click -> seat map).
- * - Action cards are things the AI PREPARED (seats on hold, a cancellation). Only the customer's
- *   click (or a typed "yes") executes them - the AI never pays or cancels by itself.
+ * Floating chat widget for the assistant.
+ * - Conversation memory is kept on the server; the client sends a conversationId.
+ * - Show cards come from tool results and link to the seat map.
+ * - Action cards (seat holds, cancellations) run only after the user clicks Confirm or types "yes".
  */
 export function AssistantWidget() {
   const { user } = useAuth()
@@ -159,7 +158,7 @@ export function AssistantWidget() {
   )
 }
 
-/** Pick a smaller model when answers are too slow (only downloaded models can be chosen). */
+/** Model picker; only downloaded models are selectable. */
 function ModelPicker({ value, onChange }) {
   const { data } = useQuery({ queryKey: ['assistant-models'], queryFn: () => get('/assistant/models'), staleTime: 30_000 })
   const models = data?.models ?? []
@@ -214,7 +213,7 @@ function Bubble({ message, settled, busy, onDecide, onNavigate }) {
   )
 }
 
-/** Human-in-the-loop: what the AI prepared, waiting for the customer's decision. */
+/** Actions waiting for the user to confirm or cancel. */
 function ActionCard({ action, result, busy, onDecide, onNavigate }) {
   const pay = action.type === 'PAY_BOOKING'
   return (

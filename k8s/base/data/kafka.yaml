@@ -1,5 +1,4 @@
-# Single-node Kafka in KRaft mode (no ZooKeeper). Real clusters run 3+ brokers, usually via the
-# Strimzi operator or a managed service (Confluent Cloud, Amazon MSK).
+# Single-node Kafka (KRaft).
 apiVersion: v1
 kind: Service
 metadata:
@@ -32,7 +31,7 @@ spec:
         app.kubernetes.io/name: kafka
     spec:
       securityContext:
-        fsGroup: 1000                       # the kafka image runs as uid 1000; let it write to its disk
+        fsGroup: 1000                       # image runs as uid 1000
       containers:
         - name: kafka
           image: apache/kafka:3.9.0

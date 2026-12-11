@@ -1,16 +1,11 @@
 #!/usr/bin/env bash
-# =====================================================================================================
-# One-time setup of OpenBao (the open-source Vault). Called by bootstrap.sh; safe to run again.
-#
-#   1. INIT     create the master key -> 1 unseal key + 1 root token, saved to ~/.bookkaro/openbao-init.json (chmod 600)
-#   2. UNSEAL   give OpenBao the key so it can decrypt its data; also store the key for the auto-unseal job
-#   3. ENGINES  a key/value store at "secret/" and the "kubernetes" login method
-#   4. ACCESS   policy "bookkaro-read" (read secret/bookkaro/*) + role "external-secrets" (only ESO's service account)
-#   5. SECRETS  secret/bookkaro/app and secret/bookkaro/assistant with RANDOM values - only if they don't exist yet
-#               (reuses DEMO_ADMIN_PASSWORD and GROQ_API_KEY from the old Compose .env when it is there)
-#
-# Secrets never appear on a command line: they go to OpenBao through stdin.
-# =====================================================================================================
+# Initialise and configure OpenBao. Called by bootstrap.sh; idempotent.
+#   - init (1 key share) and save keys to ~/.bookkaro/openbao-init.json (mode 600)
+#   - unseal, and store the unseal key for the unsealer CronJob
+#   - enable KV v2 at secret/ and Kubernetes auth
+#   - policy bookkaro-read + role for the ESO service account
+#   - create secret/bookkaro/app and secret/bookkaro/assistant with random values if missing
+# Secret values are passed on stdin, never as arguments.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 NS=openbao
@@ -22,7 +17,7 @@ say() { printf '\n\033[1;35m▶ %s\033[0m\n' "$*"; }
 ok()  { printf '\033[32m✔\033[0m %s\n' "$*"; }
 json() { python3 -c "import json,sys; print(json.load(sys.stdin)$1)"; }
 
-# bao CLI inside the OpenBao pod. With a token: the token is sent as the first line of stdin, never as an argument.
+# Runs bao inside the pod; with a token, the token is read from the first line of stdin.
 bao_anon() { kubectl -n "$NS" exec -i "$POD" -- env BAO_ADDR=http://127.0.0.1:8200 bao "$@" </dev/null; }
 bao() {
   { printf '%s\n' "$ROOT_TOKEN"; cat; } | kubectl -n "$NS" exec -i "$POD" -- \
@@ -31,7 +26,7 @@ bao() {
 random() { python3 -c "import secrets,string; a=string.ascii_letters+string.digits; print(''.join(secrets.choice(a) for _ in range($1)))"; }
 env_value() { [ -f .env ] && grep -E "^$1=" .env | tail -1 | cut -d= -f2- || true; }
 
-# ---------------------------------------------------------------- 1. init
+# --- init
 status="$(bao_anon status -format=json 2>/dev/null || true)"   # exit code 2 = sealed, still prints JSON
 [ -n "$status" ] || { echo "OpenBao is not answering yet: kubectl -n $NS get pods"; exit 1; }
 if [ "$(printf '%s' "$status" | json "['initialized']")" = False ]; then
@@ -44,7 +39,7 @@ fi
 UNSEAL_KEY="$(json "['unseal_keys_b64'][0]" < "$INIT_FILE")"
 ROOT_TOKEN="$(json "['root_token']" < "$INIT_FILE")"
 
-# ---------------------------------------------------------------- 2. unseal (+ key for the auto-unseal CronJob)
+# --- unseal
 kubectl -n "$NS" create secret generic openbao-unseal --from-file=key=<(printf '%s' "$UNSEAL_KEY") \
   --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 if [ "$(bao_anon status -format=json 2>/dev/null | json "['sealed']")" = True ]; then
@@ -54,14 +49,14 @@ if [ "$(bao_anon status -format=json 2>/dev/null | json "['sealed']")" = True ];
 fi
 ok "OpenBao is unsealed"
 
-# ---------------------------------------------------------------- 3. engines
+# --- secrets engine and auth
 bao secrets list -format=json </dev/null | grep -q '"secret/"' || bao secrets enable -path=secret kv-v2 </dev/null >/dev/null
 bao auth list -format=json </dev/null | grep -q '"kubernetes/"' || bao auth enable kubernetes </dev/null >/dev/null
-# Running inside the pod, OpenBao uses its own service account token and CA to ask Kubernetes "is this token real?"
+# OpenBao validates tokens with the TokenReview API using its own service account.
 bao write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc:443 </dev/null >/dev/null
 ok "Key/value engine at secret/, Kubernetes login enabled"
 
-# ---------------------------------------------------------------- 4. least-privilege access for ESO
+# --- ESO policy and role
 printf '%s\n' \
   'path "secret/data/bookkaro/*"     { capabilities = ["read"] }' \
   'path "secret/metadata/bookkaro/*" { capabilities = ["read", "list"] }' \
@@ -71,7 +66,7 @@ bao write auth/kubernetes/role/external-secrets \
   policies=bookkaro-read ttl=1h </dev/null >/dev/null
 ok "Policy bookkaro-read + role external-secrets (only ESO's service account can log in, read-only)"
 
-# ---------------------------------------------------------------- 5. the secrets themselves (first time only)
+# --- initial secrets
 if ! bao kv get -mount=secret bookkaro/app </dev/null >/dev/null 2>&1; then
   say "Writing secret/bookkaro/app (random values)"
   PUBLIC_IP="$(curl -fsS -m 5 https://checkip.amazonaws.com 2>/dev/null || echo localhost)"
@@ -111,7 +106,7 @@ PY
   ok "secret/bookkaro/assistant written (AI $( [ -n "$GROQ" ] && echo 'on, Groq' || echo off))"
 fi
 
-# Ask ESO to copy the values now instead of at its next refresh (ignored if the app isn't there yet).
+# Trigger an immediate ESO refresh (no-op if the app is not deployed yet).
 for es in bookkaro-secrets assistant-settings; do
   kubectl -n bookkaro annotate externalsecret "$es" force-sync="$(date +%s)" --overwrite >/dev/null 2>&1 || true
 done

@@ -35,25 +35,23 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Charges a booking - through an instant gateway (mock) or a hosted checkout (Razorpay / Stripe test mode).
+ * Charges a booking through an instant provider or a hosted checkout (Razorpay, Stripe).
  *
- * <p>Important real-world rule: <b>never keep a database transaction open while calling a remote service</b>
- * (the gateway may take seconds, holding locks and a connection the whole time). So:
+ * <p>The provider call happens outside any transaction:
  * <ol>
- *   <li>TX 1: validate + insert payment INITIATED</li>
- *   <li>call the provider (no transaction)</li>
- *   <li>TX 2: instant gateway -> record SUCCEEDED/FAILED + publish the event via the outbox;
- *       hosted checkout -> store the provider's order/session id and return what the browser needs</li>
+ *   <li>tx 1: validate and insert the payment as INITIATED</li>
+ *   <li>call the provider</li>
+ *   <li>tx 2: instant provider - record the result and publish via the outbox;
+ *       hosted checkout - store the provider's order/session id</li>
  * </ol>
- * A hosted payment is finished later by {@link #complete} - called from the verified browser callback,
- * a signed webhook, the "refresh" endpoint or the reconciliation job. {@link #complete} is idempotent, so it
- * does not matter which of them arrives first or how many times.
+ * Hosted payments are completed by {@link #complete}, from the browser callback, a webhook, the refresh
+ * endpoint or the reconciliation job. It is idempotent, so the order and number of calls do not matter.
  */
 @Service
 public class PaymentService implements PaymentCommands {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
-    /** Reopen an unfinished hosted checkout instead of creating a second one within this window. */
+    /** An unfinished hosted checkout within this window is reused instead of creating a new one. */
     private static final Duration REUSE_CHECKOUT_WINDOW = Duration.ofMinutes(25);
 
     private final PaymentRepository payments;
@@ -84,7 +82,7 @@ public class PaymentService implements PaymentCommands {
     public PaymentView pay(long userId, long bookingId, PaymentMethod method, String cardNumber, String upiId) {
         PaymentGateway gateway = router.gatewayFor(method);
 
-        // ---- TX 1: validate and record the attempt (or reuse an unfinished hosted checkout)
+        // tx 1: validate and record the attempt (or reuse an open hosted checkout)
         Payment payment = tx.execute(status -> {
             PayableBooking booking = bookings.findPayable(bookingId, userId)
                     .orElseThrow(() -> BookKaroException.notFound("Booking", bookingId));
@@ -103,11 +101,11 @@ public class PaymentService implements PaymentCommands {
                     gateway.name(), mask(method, cardNumber, upiId))));
         });
         if (payment.isAwaitingCustomer()) {
-            return PaymentView.from(payment, readParams(payment)); // reopen the same Razorpay order / Stripe page
+            return PaymentView.from(payment, readParams(payment)); // reuse the existing Razorpay order / Stripe session
         }
         String bookingRef = bookings.findPayable(bookingId, userId).map(PayableBooking::bookingRef).orElse("BK");
 
-        // ---- remote call, outside any transaction
+        // provider call, outside a transaction
         CheckoutStart started;
         Timer.Sample gatewayTimer = Timer.start(metrics);
         try {
@@ -121,7 +119,7 @@ public class PaymentService implements PaymentCommands {
         }
         gatewayTimer.stop(metrics.timer("bookkaro.payment.gateway.latency", "gateway", gateway.name()));
 
-        // ---- TX 2
+        // tx 2
         return switch (started) {
             case CheckoutStart.Completed(var result) -> tx.execute(status -> {
                 Payment fresh = payments.findById(payment.getId()).orElseThrow();
@@ -137,7 +135,7 @@ public class PaymentService implements PaymentCommands {
         };
     }
 
-    /** {@link PaymentCommands}: the assistant's "Confirm & pay" button. Same code path as the checkout page. */
+    /** Used by the assistant's confirm-and-pay action; same path as the checkout page. */
     @Override
     public PaymentOutcome payWithSandboxCard(long userId, long bookingId) {
         PaymentView view = pay(userId, bookingId, PaymentMethod.CARD, "4111111111111111", null);
@@ -146,7 +144,7 @@ public class PaymentService implements PaymentCommands {
                 ok ? "Payment successful" : "Payment failed: " + view.failureReason());
     }
 
-    /** Razorpay Checkout handler -> POST .../razorpay/verify. Trust the browser ONLY after the signature check. */
+    /** Razorpay checkout callback; trusted only after signature verification. */
     public PaymentView verifyRazorpay(long userId, long paymentId, String orderId, String razorpayPaymentId, String signature) {
         Payment payment = payments.findByIdAndUserId(paymentId, userId)
                 .orElseThrow(() -> BookKaroException.notFound("Payment", paymentId));
@@ -159,7 +157,7 @@ public class PaymentService implements PaymentCommands {
         return complete(paymentId, ProviderStatus.succeeded(razorpayPaymentId));
     }
 
-    /** "I'm back from Stripe" / "check again": ask the provider directly. */
+    /** Polls the provider for the current status. */
     public PaymentView refresh(long userId, long paymentId) {
         Payment payment = payments.findByIdAndUserId(paymentId, userId)
                 .orElseThrow(() -> BookKaroException.notFound("Payment", paymentId));
@@ -168,7 +166,7 @@ public class PaymentService implements PaymentCommands {
         return complete(paymentId, status);
     }
 
-    /** Webhook entry point: find our payment by the provider's order/session id. */
+    /** Webhook entry point: looks the payment up by the provider's order/session id. */
     public void completeByProviderOrder(String providerOrderId, ProviderStatus status) {
         payments.findByProviderOrderId(providerOrderId)
                 .ifPresentOrElse(p -> complete(p.getId(), status),
@@ -176,8 +174,8 @@ public class PaymentService implements PaymentCommands {
     }
 
     /**
-     * Idempotent finish of a hosted payment. Row lock (optimistic @Version) + "only INITIATED can change"
-     * means a webhook and the browser callback racing each other cannot both publish PaymentSucceeded.
+     * Completes a hosted payment idempotently. Optimistic locking plus the INITIATED-only transition ensure
+     * that a webhook and the browser callback cannot both publish PaymentSucceeded.
      */
     public PaymentView complete(long paymentId, ProviderStatus status) {
         return tx.execute(txStatus -> {
@@ -196,7 +194,7 @@ public class PaymentService implements PaymentCommands {
                 .map(p -> PaymentView.from(p, readParams(p))).toList();
     }
 
-    /** Record the outcome + publish the event in the SAME transaction (outbox). */
+    /** Records the outcome and publishes the event in the same transaction (outbox). */
     private void finish(Payment payment, boolean success, String reference, String failureReason) {
         if (success) {
             payment.succeeded(reference);

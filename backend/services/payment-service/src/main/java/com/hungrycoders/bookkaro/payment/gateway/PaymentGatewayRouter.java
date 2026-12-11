@@ -13,9 +13,8 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * Picks the gateway for a payment method (<b>Strategy</b> selection) and protects every call with a
- * <b>Circuit Breaker</b>: when a provider is down we fail fast ("try UPI instead") instead of making
- * every customer wait for a timeout. This class is a <b>Decorator</b> around the real gateways.
+ * Routes a payment to the gateway for its method and wraps each call in a circuit breaker, so an unavailable
+ * provider fails fast.
  */
 @Component
 public class PaymentGatewayRouter {
@@ -38,7 +37,7 @@ public class PaymentGatewayRouter {
                 .orElseThrow(() -> new IllegalStateException("Unknown gateway " + name));
     }
 
-    /** What the checkout page may offer: only providers whose keys are configured. */
+    /** Methods available at checkout: only providers with configured keys. */
     public List<PaymentGateway.PaymentOption> availableOptions() {
         return gateways.stream().filter(PaymentGateway::isConfigured).map(PaymentGateway::option)
                 .sorted(java.util.Comparator.comparing(o -> o.method().ordinal())).toList();

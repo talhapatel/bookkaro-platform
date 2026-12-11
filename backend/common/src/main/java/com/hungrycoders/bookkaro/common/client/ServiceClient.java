@@ -17,16 +17,12 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * Calls ONE other BookKaro service over HTTP (e.g. payment-service -> booking-service).
- *
- * <p>Everything a service-to-service call needs, in one small class:
+ * HTTP client for calls to another BookKaro service.
  * <ul>
- *   <li><b>Service discovery</b>: the base URL is a plain DNS name ({@code http://booking-service:8083}).
- *       Kubernetes (or Docker Compose) resolves it to a healthy pod - no Eureka needed.</li>
- *   <li><b>Authentication</b>: a short-lived SERVICE token (see {@link ServiceClients}).</li>
- *   <li><b>Timeouts + circuit breaker</b>: a slow or dead service fails fast instead of blocking our threads.</li>
- *   <li><b>Error translation</b>: the other service's error JSON ({"code":"SEATS_UNAVAILABLE"...}) becomes the same
- *       {@link BookKaroException} again, so calling code looks exactly like a local method call.</li>
+ *   <li>base URL is a DNS name resolved by Kubernetes or Docker</li>
+ *   <li>authenticates with a short-lived service token ({@link ServiceClients})</li>
+ *   <li>timeouts and a circuit breaker</li>
+ *   <li>maps the remote error body back to a {@link BookKaroException}</li>
  * </ul>
  */
 public class ServiceClient {
@@ -51,7 +47,7 @@ public class ServiceClient {
         return call(() -> http.get().uri(uri, vars).retrieve().body(type));
     }
 
-    /** 404 -> empty Optional, like a repository's findById. */
+    /** Maps 404 to an empty Optional. */
     public <T> Optional<T> find(Class<T> type, String uri, Object... vars) {
         try {
             return Optional.ofNullable(get(type, uri, vars));
@@ -76,7 +72,7 @@ public class ServiceClient {
                     return request.get();
                 } catch (RestClientResponseException e) {
                     BookKaroException translated = translate(e);
-                    // 4xx = the caller asked for something wrong; that must not open the circuit breaker
+                    // 4xx is a caller error and must not count towards the circuit breaker
                     if (e.getStatusCode().is4xxClientError()) throw new ClientError(translated);
                     throw translated;
                 }
@@ -101,7 +97,7 @@ public class ServiceClient {
         }
     }
 
-    /** Wrapper so a 4xx passes through the circuit breaker without being counted as a failure. */
+    /** Lets a 4xx pass through the circuit breaker without being recorded as a failure. */
     private static final class ClientError extends RuntimeException {
         private final BookKaroException error;
 

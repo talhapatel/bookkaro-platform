@@ -20,15 +20,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * HTTP adapter for identity. Controllers stay thin: validate input, call a service, map to DTO.
- * Request/response records are the API contract - entities are never serialised directly.
- */
+/** Registration and login endpoints. */
 @RestController
 @RequestMapping("/api/v1")
 class AuthController {
 
-    /** Brute-force protection: max 10 login attempts per minute per IP and per email. */
+    /** Max 10 login attempts per minute per IP and per email. */
     private static final int LOGIN_ATTEMPTS_PER_MINUTE = 10;
 
     private final AuthService auth;

@@ -1,5 +1,4 @@
-# "Who signs our certificates": Let's Encrypt, proving we own the domain with an HTTP-01 challenge that
-# cert-manager answers through Traefik. Cluster-scoped, so the namespace from the overlay does not apply.
+# Let's Encrypt issuer using HTTP-01 through Traefik.
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
@@ -7,8 +6,7 @@ metadata:
 spec:
   acme:
     server: https://acme-v02.api.letsencrypt.org/directory
-    # No e-mail on purpose (this repo is public). Renewal is automatic; add "email: you@example.com" here to get
-    # Let's Encrypt's warnings if a renewal ever fails.
+    # No contact e-mail since the repo is public; add one to receive expiry warnings.
     privateKeySecretRef:
       name: letsencrypt-account-key
     solvers:

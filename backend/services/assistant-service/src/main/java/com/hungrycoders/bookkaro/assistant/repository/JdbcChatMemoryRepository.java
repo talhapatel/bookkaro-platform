@@ -12,14 +12,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * Chat memory stored in Postgres instead of a HashMap.
+ * Chat memory in Postgres, so conversations survive restarts and work across instances.
  *
- * <p>Why: in-memory memory is lost on restart, and with 2+ instances behind a load balancer the next
- * message may hit an instance that has never seen the conversation. A shared store fixes both.
- *
- * <p>{@code MessageWindowChatMemory} calls {@link #saveAll} with the WHOLE current window, so we replace
- * the conversation's rows in one transaction. Tool-call messages are not stored: they only make sense
- * inside the single request that produced them.
+ * <p>{@code MessageWindowChatMemory} passes the whole window to {@link #saveAll}, so the conversation's rows are
+ * replaced in one transaction. Tool-call messages are not stored.
  */
 public class JdbcChatMemoryRepository implements ChatMemoryRepository {
 

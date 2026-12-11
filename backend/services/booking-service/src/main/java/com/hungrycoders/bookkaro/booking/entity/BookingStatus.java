@@ -4,11 +4,9 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * Booking lifecycle as a tiny <b>state machine</b>. Every status lists where it may go next,
- * so an illegal jump (EXPIRED -> CONFIRMED) is impossible by construction.
- *
+ * Booking states and the transitions allowed from each.
  * <pre>
- *   PENDING_PAYMENT --pay ok--> CONFIRMED --cancel--> CANCELLED
+ *   PENDING_PAYMENT --paid--> CONFIRMED --cancel--> CANCELLED
  *        |  \--timeout--> EXPIRED
  *        \--cancel/compensation--> CANCELLED
  * </pre>

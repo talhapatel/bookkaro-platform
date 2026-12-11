@@ -1,9 +1,6 @@
-# HTTPS on our free domain https://bookkaro-talha.duckdns.org with a free Let's Encrypt certificate that renews itself.
-#   DuckDNS (duckdns.org) points the name at the server's public IP.
-#   Traefik answers on ports 80/443 (Oracle's Security List must allow both).
-#   cert-manager (gitops/apps/cert-manager.yaml) proves to Let's Encrypt that we own the name and renews the
-#   certificate every ~60 days. The ClusterIssuer is in gitops/cert-manager-config/.
-# Another domain? Change the three places that say bookkaro-talha.duckdns.org below. Commit, push - Argo CD does the rest.
+# HTTPS for bookkaro-talha.duckdns.org: Let's Encrypt via cert-manager (HTTP-01 through Traefik).
+# DuckDNS points the name at the server; ports 80/443 must be open in the OCI security list.
+# To use another domain, change the host names below.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 
@@ -17,7 +14,7 @@ patches:
         path: /metadata/annotations
         value:
           cert-manager.io/cluster-issuer: letsencrypt
-          # send http:// visitors to https:// (Traefik middleware, see redirect-https.yaml)
+          # http -> https redirect (redirect-https.yaml)
           traefik.ingress.kubernetes.io/router.middlewares: bookkaro-redirect-https@kubernetescrd
       - op: add
         path: /spec/rules/0/host
@@ -26,4 +23,4 @@ patches:
         path: /spec/tls
         value:
           - hosts: [bookkaro-talha.duckdns.org]
-            secretName: bookkaro-tls     # cert-manager creates and renews this Secret
+            secretName: bookkaro-tls     # managed by cert-manager

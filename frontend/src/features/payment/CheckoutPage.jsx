@@ -18,13 +18,12 @@ const TEST_CARDS = [
 ]
 
 /**
- * Checkout. Paying is a dance with the backend:
+ * Checkout flow:
  *  1. POST /payments
- *     - sandbox CARD/UPI -> SUCCEEDED / FAILED immediately
- *     - RAZORPAY -> INITIATED + order -> popup -> POST /payments/{id}/razorpay/verify (signature check)
- *     - STRIPE   -> INITIATED + url   -> redirect -> back here with ?paymentId -> POST /payments/{id}/refresh
- *  2. the booking turns CONFIRMED a moment later (PaymentSucceeded event on Kafka -> booking-service),
- *     so we poll the booking until it does. That is "eventual consistency" seen from the UI.
+ *     - CARD/UPI (sandbox) -> SUCCEEDED / FAILED immediately
+ *     - RAZORPAY -> INITIATED + order -> popup -> POST /payments/{id}/razorpay/verify
+ *     - STRIPE   -> INITIATED + url   -> redirect -> back with ?paymentId -> POST /payments/{id}/refresh
+ *  2. Poll the booking until it is CONFIRMED (booking-service updates it from the PaymentSucceeded event).
  */
 export function CheckoutPage() {
   const { bookingId } = useParams()

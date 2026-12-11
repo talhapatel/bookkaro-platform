@@ -1,5 +1,4 @@
-# Redis is only a cache + rate-limit counters here: losing it is harmless, so a simple Deployment
-# without a disk is enough.
+# Redis holds only cache entries and rate-limit counters, so no persistent volume.
 apiVersion: v1
 kind: Service
 metadata:

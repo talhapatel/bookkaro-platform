@@ -16,11 +16,8 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 
 /**
- * <b>Cache-Aside</b> pattern for read-heavy data (movies, cities, show listings).
- *
- * <p>Movie listings are read thousands of times per write. Services annotate read methods with
- * {@code @Cacheable} and writes with {@code @CacheEvict}. The cache backend is a config switch:
- * {@code bookkaro.cache.type=redis} (shared by all app instances) or {@code simple} (in-memory).
+ * Caching for read-heavy data (movies, cities, show listings) via {@code @Cacheable}/{@code @CacheEvict}.
+ * {@code bookkaro.cache.type} selects {@code redis} (shared across instances) or {@code simple} (in-memory).
  */
 @Configuration
 @EnableCaching
@@ -30,10 +27,10 @@ class CacheConfig {
     @ConditionalOnProperty(name = "bookkaro.cache.type", havingValue = "redis")
     CacheManager redisCacheManager(RedisConnectionFactory connections,
                                    @Value("${spring.application.name}") String service) {
-        // Default value serializer = JDK serialization, so cached DTO records implement Serializable.
+        // JDK serialization is the default, so cached DTOs implement Serializable.
         var defaults = RedisCacheConfiguration.defaultCacheConfig()
                 .entryTtl(Duration.ofMinutes(10))
-                .prefixCacheNameWith(service + "::")   // one Redis, but every service has its own keys
+                .prefixCacheNameWith(service + "::")   // keys are prefixed per service
                 .disableCachingNullValues();
         return RedisCacheManager.builder(connections).cacheDefaults(defaults).build();
     }
@@ -44,7 +41,7 @@ class CacheConfig {
         return new ConcurrentMapCacheManager();
     }
 
-    /** The simple in-memory cache has no TTL, so we clear it every few minutes (Redis entries expire on their own). */
+    /** The in-memory cache has no TTL, so it is cleared periodically. Redis entries expire on their own. */
     @Component
     @ConditionalOnProperty(name = "bookkaro.cache.type", havingValue = "simple", matchIfMissing = true)
     static class InMemoryCacheExpiry {

@@ -5,12 +5,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * What other services (the assistant) may ask catalog-service over HTTP.
- *
- * <p>Pattern: <b>Facade</b> + <b>Port</b>. Callers do not know about JPA entities or repositories;
- * they get immutable snapshots. That is exactly the shape a REST call between microservices returns.
- */
+/** Read operations other services can call on catalog-service. Returns immutable DTOs, not entities. */
 public interface CatalogQueries {
 
     Optional<ShowSnapshot> findShow(long showId);
@@ -21,7 +16,7 @@ public interface CatalogQueries {
 
     List<String> cityNames();
 
-    /** Every movie title (the chat assistant uses it to spot a movie name in a sentence). */
+    /** All movie titles; the assistant uses them to detect a movie name in a message. */
     List<String> movieTitles();
 
     record ShowSnapshot(long showId, long movieId, String movieTitle, String certificate, String language,

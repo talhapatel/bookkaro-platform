@@ -1,12 +1,6 @@
-# Uptime monitor: checks the LIVE site from OUTSIDE the server, every 30 minutes.
-#
-# Why: a health check that runs on the server dies together with the server. Real production always has an
-# outside "prober" (Pingdom, UptimeRobot, Datadog Synthetics...). This is the free version of that idea.
-#
-# When a check fails this run turns red and GitHub emails you (the person who last changed this file).
-# Run it by hand: GitHub -> Actions -> "uptime" -> Run workflow.
-# Another address? Repo Settings -> Secrets and variables -> Actions -> Variables -> SITE_URL.
-# Note: GitHub pauses scheduled workflows in a repo with no commits for 60 days; re-enable it on the Actions tab.
+# External uptime probe for the production site, every 30 minutes. A failed run notifies the
+# last person to edit this workflow. Override the URL with the repository variable SITE_URL.
+# GitHub disables scheduled workflows after 60 days without repository activity.
 name: uptime
 
 on:
@@ -24,10 +18,10 @@ jobs:
     env:
       SITE: ${{ vars.SITE_URL || 'https://bookkaro-talha.duckdns.org' }}
     steps:
-      - name: Is the site up? (DNS -> HTTPS -> ingress -> gateway -> frontend -> catalog API)
+      - name: Health checks
         run: |
           fail=0
-          check() {  # check <name> <path>: retries 3 times, so one slow answer is not an alarm
+          check() {  # check <name> <path>, up to 3 attempts
             for _ in 1 2 3; do
               code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE$2" || true)
               [ "$code" = "200" ] && { echo "OK    $1 ($2)"; return 0; }
@@ -41,7 +35,7 @@ jobs:
           curl -s --max-time 20 "$SITE/version.json" && echo
           exit $fail
 
-      - name: Does the HTTPS certificate have at least 14 days left?
+      - name: Certificate expires in more than 14 days
         run: |
           host=$(echo "$SITE" | sed -E 's#https?://([^/:]+).*#\1#')
           end=$(echo | openssl s_client -servername "$host" -connect "$host:443" 2>/dev/null | openssl x509 -noout -enddate | cut -d= -f2)
@@ -50,7 +44,7 @@ jobs:
           echo "certificate valid until $end ($days days)"
           [ "$days" -ge 14 ] || { echo "::error::certificate expires in $days days - is cert-manager running?"; exit 1; }
 
-      - name: What to do when this is red
+      - name: Runbook hint
         if: failure()
         run: |
           echo "1. Oracle console -> Compute -> Instances: is the VM Running? Stopped -> Start. Frozen -> Reboot."

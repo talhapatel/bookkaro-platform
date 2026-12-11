@@ -1,8 +1,5 @@
-# Nightly database backup: one compressed dump of ALL databases, last 7 days kept on their own volume.
-# Restore one:  kubectl -n bookkaro exec -i postgres-0 -- sh -c 'gunzip | psql -U bookkaro -d postgres' < dump.sql.gz
-# Off-server copy (what real production does - a backup on the same disk dies with the disk):
-#   if BACKUP_UPLOAD_URL is set in OpenBao, each dump is ALSO uploaded to Oracle Object Storage (20 GB free).
-#   Setup (once): docs/PRODUCTION_EXPLAINED.md, section "Backups that survive the server". Not set = local copy only.
+# Nightly pg_dumpall, 7 days kept on a PVC; optionally uploaded to OCI Object Storage (BACKUP_UPLOAD_URL).
+# Restore: kubectl -n bookkaro exec -i postgres-0 -- sh -c 'gunzip | psql -U bookkaro -d postgres' < dump.sql.gz
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -18,7 +15,7 @@ kind: CronJob
 metadata:
   name: postgres-backup
 spec:
-  schedule: "17 2 * * *"             # 02:17 every night (server time, UTC)
+  schedule: "17 2 * * *"             # 02:17 UTC
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
@@ -31,7 +28,7 @@ spec:
           securityContext:
             runAsUser: 999
             fsGroup: 999
-          initContainers:                  # step 1: dump the databases to the volume
+          initContainers:
             - name: pg-dump
               image: pgvector/pgvector:pg17
               command: ["sh", "-c"]
@@ -52,7 +49,7 @@ spec:
               volumeMounts:
                 - name: backups
                   mountPath: /backups
-          containers:                      # step 2: copy the new dump off the server (skipped when not configured)
+          containers:                      # uploads only when BACKUP_UPLOAD_URL is set
             - name: upload
               image: curlimages/curl:8.11.1
               command: ["sh", "-c"]
@@ -64,7 +61,7 @@ spec:
                   curl -sS --fail --retry 3 -X PUT --data-binary @"/backups/$name" "${BACKUP_UPLOAD_URL}${name}"
                   echo "uploaded $name off the server"
               env:
-                - name: BACKUP_UPLOAD_URL     # an Oracle "pre-authenticated request" URL ending in /o/ (write-only)
+                - name: BACKUP_UPLOAD_URL     # OCI pre-authenticated request URL (write-only, ends in /o/)
                   valueFrom: { secretKeyRef: { name: bookkaro-secrets, key: BACKUP_UPLOAD_URL, optional: true } }
               resources:
                 requests: { cpu: 20m, memory: 32Mi }

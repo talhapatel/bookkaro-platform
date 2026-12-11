@@ -12,9 +12,8 @@ import java.time.Clock;
 import java.time.Duration;
 
 /**
- * Cluster-wide limiter: key "rl:{key}:{minute}" is INCRemented in Redis; the first increment sets a TTL
- * so old windows disappear by themselves. If Redis is down we FAIL OPEN (allow the request) - a rate
- * limiter must never take the whole site down. (Choose fail-closed for security-critical limits.)
+ * Redis-backed limiter using INCR on "rl:{key}:{minute}", with a TTL set on the first increment.
+ * Fails open when Redis is unavailable.
  */
 @Component
 @ConditionalOnProperty(name = "bookkaro.cache.type", havingValue = "redis")

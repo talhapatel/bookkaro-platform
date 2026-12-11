@@ -20,8 +20,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Razorpay and Stripe hosted checkouts end to end - against {@link FakePaymentProviders} instead of the internet.
- * Covers the three ways a hosted payment can finish: signed browser callback, signed webhook, status refresh.
+ * Hosted checkouts (Razorpay, Stripe) against {@link FakePaymentProviders}. Covers completion via signed
+ * browser callback, signed webhook and status refresh.
  */
 class HostedPaymentIT extends IntegrationTest {
 
@@ -60,22 +60,22 @@ class HostedPaymentIT extends IntegrationTest {
         long paymentId = readLong(started, "$.id");
         String orderId = read(started, "$.checkout.orderId");
 
-        // clicking "Pay" again reopens the SAME Razorpay order instead of creating a second one
+        // paying again reuses the open Razorpay order
         postAs(token, "/api/v1/payments", "{\"bookingId\":%d,\"method\":\"RAZORPAY\"}".formatted(bookingId))
                 .andExpect(jsonPath("$.id").value(paymentId));
 
-        // a forged callback is rejected
+        // forged callback is rejected
         String verifyUrl = "/api/v1/payments/" + paymentId + "/razorpay/verify";
         postAs(token, verifyUrl, callback(orderId, "pay_1", "forged")).andExpect(status().isBadRequest());
 
-        // the genuine callback (what Razorpay Checkout gives the browser) confirms the booking
+        // the genuine callback confirms the payment
         String signature = Signatures.hmacSha256Hex("it_key_secret", orderId + "|pay_1");
         postAs(token, verifyUrl, callback(orderId, "pay_1", signature))
                 .andExpect(jsonPath("$.status").value("SUCCEEDED"))
                 .andExpect(jsonPath("$.providerReference").value("pay_1"));
         assertPaymentSucceededEventFor(bookingId);
 
-        // booking-service says the customer cancelled -> refund through the Razorpay API, in paise
+        // cancellation triggers a Razorpay refund (amount in paise)
         receive(new BookingCancelled(java.util.UUID.randomUUID(), Instant.now(), bookingId, "BK" + bookingId,
                 userIdOf(token), true, new java.math.BigDecimal("335.40"), "Cancelled by customer"));
         await().atMost(Duration.ofSeconds(10)).until(() ->
@@ -92,7 +92,7 @@ class HostedPaymentIT extends IntegrationTest {
                 {"event":"payment.captured","payload":{"payment":{"entity":{"id":"pay_wh","order_id":"%s","status":"captured"}}}}"""
                 .formatted(orderId);
 
-        // unsigned webhook -> rejected (anyone can reach this public URL!)
+        // unsigned webhook is rejected
         mvc.perform(post("/api/v1/webhooks/razorpay").contentType(MediaType.APPLICATION_JSON).content(webhook)
                 .header("X-Razorpay-Signature", "nope")).andExpect(status().isBadRequest());
 
@@ -101,7 +101,7 @@ class HostedPaymentIT extends IntegrationTest {
                 .andExpect(status().isOk());
         assertPaymentSucceededEventFor(bookingId);
 
-        // the provider retries webhooks: a duplicate must change nothing
+        // duplicate webhook is a no-op
         mvc.perform(post("/api/v1/webhooks/razorpay").contentType(MediaType.APPLICATION_JSON).content(webhook)
                         .header("X-Razorpay-Signature", Signatures.hmacSha256Hex("it_webhook_secret", webhook)))
                 .andExpect(status().isOk());
@@ -117,7 +117,7 @@ class HostedPaymentIT extends IntegrationTest {
         long paymentId = readLong(started, "$.id");
         String sessionId = read(started, "$.checkout.sessionId");
 
-        // customer came back but has not paid yet -> still waiting
+        // customer returned without paying: still pending
         postAs(token, "/api/v1/payments/" + paymentId + "/refresh", null).andExpect(jsonPath("$.status").value("INITIATED"));
 
         PROVIDERS.stripeSessionStatus.put(sessionId, "paid");
@@ -145,7 +145,7 @@ class HostedPaymentIT extends IntegrationTest {
         getAs(token, "/api/v1/payments?bookingId=" + bookingId)
                 .andExpect(jsonPath("$[0].id").value(paymentId))
                 .andExpect(jsonPath("$[0].status").value("FAILED"));
-        // booking-service hears PaymentFailed and keeps the seats held, so the customer can pay another way
+        // booking-service keeps the hold after PaymentFailed so another method can be used
         assertThat(publishedEvents(PaymentFailed.class)).anyMatch(json -> json.contains("\"bookingId\":" + bookingId));
     }
 

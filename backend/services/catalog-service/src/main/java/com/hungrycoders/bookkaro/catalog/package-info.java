@@ -1,12 +1,11 @@
 /**
- * CATALOG SERVICE: everything a customer BROWSES before buying.
- *
+ * Catalog service: cities, venues, screens, seats, movies and shows.
  * <pre>
  * City 1--* Venue 1--* Screen 1--* Seat
  *                         |
- * Movie 1-----------------*-- Show (movie on a screen at a time, price per seat category)
+ * Movie 1-----------------*-- Show
  * </pre>
- * Read-heavy -> cached. Owns database catalog_db (schema {@code catalog}).
- * Announces new/cancelled shows with integration events; never calls booking-service.
+ * Read-heavy and cached. Owns catalog_db (schema {@code catalog}). Publishes show events; does not call
+ * booking-service.
  */
 package com.hungrycoders.bookkaro.catalog;

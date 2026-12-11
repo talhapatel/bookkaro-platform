@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end smoke test against a running BookKaro (docker compose up). Needs: curl, python3.
-#
-#   scripts/smoke-test.sh [base-url]          QUICK (default, what CI runs, ~1 min): the gateway routes, catalog
-#                                              has its demo data, login works, an authenticated call works
-#   scripts/smoke-test.sh --full [base-url]   the whole story: hold seats, pay, race 20 buyers for one seat,
-#                                              cancel, refund, notifications, AI (a few minutes)
+# Smoke test through the gateway. Requires curl and python3.
+#   scripts/smoke-test.sh [base-url]          quick: catalog data, login, authenticated call (used by CI)
+#   scripts/smoke-test.sh --full [base-url]   adds hold, payment, concurrent holds on one seat, refund, notifications, AI
 set -euo pipefail
 FULL=false
 if [ "${1:-}" = "--full" ]; then FULL=true; shift; fi
@@ -13,9 +10,8 @@ json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 uuid() { python3 -c 'import uuid; print(uuid.uuid4())'; }
 step() { printf '\n\033[1;35m== %s\033[0m\n' "$*"; }
 
-# The services answer before their demo data is ready: catalog seeds the shows, then booking builds each seat map
-# from the ShowScheduled events (Kafka). Wait for that data instead of failing on the first empty answer.
-# until_ok <seconds> <command...>: run the command every 2 s until it succeeds (prints its output) or time runs out.
+# Demo data is seeded asynchronously (catalog, then seat maps via Kafka), so poll instead of failing fast.
+# until_ok <seconds> <command...>
 until_ok() {
   local deadline=$((SECONDS + $1)); shift
   until "$@" 2>/dev/null; do

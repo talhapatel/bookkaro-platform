@@ -19,10 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
-/**
- * notification-service only LISTENS: events from identity, booking and payment become messages in the customer's
- * inbox. Nobody calls it to "send an email" - that is what makes it so loosely coupled.
- */
+/** Events from identity, booking and payment end up as messages in the user's inbox. */
 class NotificationIT extends IntegrationTest {
 
     @Test
@@ -34,7 +31,7 @@ class NotificationIT extends IntegrationTest {
         var confirmed = new BookingConfirmed(UUID.randomUUID(), Instant.now(), 77L, "BK77", userId, 5L, "RRR", "Cineverse",
                 LocalDateTime.now().plusDays(1), List.of("B1", "B2"), new BigDecimal("670.80"));
         receive(confirmed);
-        redeliver(confirmed);   // Kafka may deliver the same event twice -> still ONE message
+        redeliver(confirmed);   // duplicate delivery still produces one message
         receive(new PaymentFailed(UUID.randomUUID(), Instant.now(), 3L, 77L, userId, new BigDecimal("670.80"), "declined"));
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
@@ -49,13 +46,13 @@ class NotificationIT extends IntegrationTest {
         String token = customerToken();
         long userId = userIdOf(token);
 
-        // 1. the browser opens the stream: the request stays open ("async started")
+        // 1. client opens the stream (async request)
         var stream = getAs(token, "/api/v1/notifications/stream")
                 .andExpect(request().asyncStarted())
                 .andReturn().getResponse();
         assertThat(stream.getContentType()).startsWith("text/event-stream");
 
-        // 2. something happens elsewhere -> Kafka event -> saved -> pushed into the open stream
+        // 2. a Kafka event is saved and pushed to the open stream
         receive(new PaymentFailed(UUID.randomUUID(), Instant.now(), 9L, 99L, userId, new BigDecimal("100.00"), "declined"));
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(stream.getContentAsString())

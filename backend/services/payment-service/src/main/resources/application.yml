@@ -1,4 +1,4 @@
-# payment-service. Shared settings (database pool, Kafka, JWT, metrics...) come from bookkaro-common.yml in the common library.
+# payment-service (shared settings: common/src/main/resources/bookkaro-common.yml)
 spring:
   application:
     name: payment-service
@@ -9,18 +9,18 @@ server:
   port: ${SERVER_PORT:8084}
 
 bookkaro:
-  database: payment_db          # DATABASE PER SERVICE: no other service connects to it
+  database: payment_db
   events:
     kafka:
-      publishes: payment-events                  # the topic this service OWNS (only it writes there)
-      subscribe: booking-events   # topics it reacts to
+      publishes: payment-events
+      subscribe: booking-events
   payments:
-    public-url: ${PUBLIC_URL:http://localhost:3000}     # where Stripe sends the customer back
-    razorpay:                                           # https://dashboard.razorpay.com -> Test mode -> API keys
+    public-url: ${PUBLIC_URL:http://localhost:3000}     # redirect target after checkout
+    razorpay:
       key-id: ${RAZORPAY_KEY_ID:}
       key-secret: ${RAZORPAY_KEY_SECRET:}
       webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
-    stripe:                                             # https://dashboard.stripe.com/test/apikeys
+    stripe:
       secret-key: ${STRIPE_SECRET_KEY:}
       webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
       currency: ${STRIPE_CURRENCY:inr}

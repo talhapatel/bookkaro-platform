@@ -29,20 +29,11 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * BookKaro as an <b>MCP server</b> (Model Context Protocol) at {@code /api/v1/mcp}: any MCP client - Claude
- * Desktop, an IDE agent, MCP Inspector - can use BookKaro without custom integration code.
+ * MCP server at {@code /api/v1/mcp}, exposing tools (with readOnly/destructive/idempotent hints), the
+ * policies as resources, and prompt templates.
  *
- * <p>MCP has three kinds of building blocks, all shown here:
- * <ul>
- *   <li><b>Tools</b> - functions the AI may call. Each carries <i>hints</i> (readOnly / destructive / idempotent)
- *       so a client can ask the human before running a risky one.</li>
- *   <li><b>Resources</b> - read-only documents the client can attach as context (our policies).</li>
- *   <li><b>Prompts</b> - reusable prompt templates the user can pick from a menu ("Plan a movie night").</li>
- * </ul>
- *
- * <p>This class is a thin <b>Adapter</b>: the real work is in {@link BookKaroTools} - the SAME code the in-app
- * chat uses. Who is calling? An optional {@code Authorization: Bearer <JWT>} header (the normal login token).
- * Without it, only the public read tools return data.
+ * <p>Delegates to {@link BookKaroTools}, the same code the in-app chat uses. The caller is identified by the
+ * optional {@code Authorization: Bearer} header; anonymous calls only get public read tools.
  */
 @Component
 public class BookKaroMcpServer {
@@ -62,7 +53,7 @@ public class BookKaroMcpServer {
         this.documents = documents;
     }
 
-    // ================================================================== TOOLS: read-only
+    // --- read-only tools
 
     @McpTool(name = "search_movies", title = "Search movies",
             description = "Search movies now showing. All filters are optional.",
@@ -108,7 +99,7 @@ public class BookKaroMcpServer {
         return caller().myBookings();
     }
 
-    // ================================================================== TOOLS: prepare -> confirm (two-step)
+    // --- two-step tools (prepare, then confirm)
 
     @McpTool(name = "hold_seats", title = "Hold seats",
             description = "Holds the best seats together for a few minutes and returns an actionId. Nothing is paid "
@@ -142,7 +133,7 @@ public class BookKaroMcpServer {
         return actions.reject(requireUser().id(), UUID.fromString(actionId));
     }
 
-    // ================================================================== RESOURCES
+    // --- resources
 
     @McpResource(uri = "bookkaro://policies", name = "policy-index", title = "BookKaro policies",
             description = "List of policy documents. Read one with bookkaro://policies/{document}.",
@@ -166,7 +157,7 @@ public class BookKaroMcpServer {
         return String.join("\n", catalog.cityNames());
     }
 
-    // ================================================================== PROMPTS
+    // --- prompts
 
     @McpPrompt(name = "plan-movie-night", title = "Plan a movie night",
             description = "Finds a movie and show for a group and prepares the booking.")
@@ -192,7 +183,7 @@ public class BookKaroMcpServer {
         return new GetPromptResult("Explain my refund", List.of(new PromptMessage(Role.USER, new TextContent(text))));
     }
 
-    // ================================================================== who is calling?
+    // --- caller identity
 
     private BookKaroTools caller() {
         AuthenticatedUser user = currentUser();
@@ -205,7 +196,7 @@ public class BookKaroMcpServer {
         return user;
     }
 
-    /** The JWT filter already ran for this HTTP request; MCP calls run on the same request thread. */
+    /** Set by the JWT filter; MCP calls run on the request thread. */
     private static AuthenticatedUser currentUser() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         return auth != null && auth.getPrincipal() instanceof AuthenticatedUser user ? user : null;

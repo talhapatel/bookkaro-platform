@@ -13,20 +13,15 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * A tiny fake of the Razorpay + Stripe REST APIs (JDK built-in HTTP server, no extra library).
- * Our gateways make REAL HTTP calls to it, so the integration tests cover the full path:
- * JSON/form encoding, auth headers, response parsing - without internet or real keys.
- * Tests flip the state ("this order is now captured") to simulate the customer paying.
+ * Minimal fake of the Razorpay and Stripe REST APIs (JDK HTTP server). The gateways make real HTTP calls to it,
+ * so request encoding, auth headers and response parsing are covered. Tests change the state to simulate payment.
  */
 final class FakePaymentProviders {
 
     final Map<String, String> razorpayOrderStatus = new ConcurrentHashMap<>();   // orderId -> "created" | "captured"
     final Map<String, String> stripeSessionStatus = new ConcurrentHashMap<>();   // sessionId -> "open" | "paid" | "expired"
     final List<String> refundCalls = new CopyOnWriteArrayList<>();
-    /**
-     * Ids must be unique across ALL test classes: each Spring test context gets its own fake server, but they share
-     * one database, so "order_1" from two contexts would clash. Starting from the clock avoids that.
-     */
+    /** Ids are seeded from the clock: test contexts each get their own fake server but share one database. */
     private final AtomicLong ids = new AtomicLong(System.nanoTime());
     private final HttpServer server;
 

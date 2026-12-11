@@ -5,9 +5,8 @@ import { keys } from '../../shared/api/queryClient'
 import { useNotificationStream } from './useNotificationStream'
 
 /**
- * In-app notifications written by notification-service when it consumes booking/payment events from Kafka.
- * New ones arrive LIVE over Server-Sent Events (useNotificationStream). The slow poll is only a safety net
- * for when the stream is down - while it is connected we don't poll at all.
+ * In-app notifications from notification-service. New ones arrive over SSE (useNotificationStream);
+ * polling is only used while the stream is disconnected.
  */
 export function NotificationBell() {
   const [open, setOpen] = useState(false)

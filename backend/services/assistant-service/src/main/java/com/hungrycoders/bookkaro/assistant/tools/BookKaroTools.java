@@ -23,19 +23,15 @@ import java.util.Locale;
 import java.util.function.Supplier;
 
 /**
- * <b>Tool calling</b>: the LLM cannot know today's showtimes - they live in our database. Spring AI sends the
- * model a JSON schema of each @Tool method; when the model needs data it answers "call findShowtimes(city=Pune)",
- * Spring AI runs the method and feeds the JSON result back. The model then writes the final answer.
+ * Tools exposed to the LLM (Spring AI tool calling) and to MCP clients.
  *
- * <p>Two kinds of tools:
  * <ul>
- *   <li><b>Read</b> tools - safe, run freely (search, showtimes, seats, my bookings).</li>
- *   <li><b>Prepare</b> tools - {@code holdSeats}, {@code requestCancellation}. They only PREPARE: seats are held
- *       (auto-released after a few minutes) and a {@link PendingAction} is created. Money moves only when the
- *       customer confirms - see {@link ActionService}.</li>
+ *   <li>Read tools: search, showtimes, seat availability, the user's bookings.</li>
+ *   <li>Prepare tools: {@code holdSeats}, {@code requestCancellation}. They hold seats (released automatically)
+ *       and create a {@link PendingAction}; nothing is charged until the user confirms ({@link ActionService}).</li>
  * </ul>
- * One instance per chat turn / MCP call (created by {@link ToolsFactory}), so it knows WHO is asking.
- * Tool errors are returned as text, not thrown: the model can read "no seats together" and suggest another show.
+ * Created per chat turn or MCP call by {@link ToolsFactory}, so it carries the caller's identity.
+ * Errors are returned as text so the model can react to them.
  */
 public class BookKaroTools {
 
@@ -49,7 +45,7 @@ public class BookKaroTools {
         this.session = session;
     }
 
-    // ------------------------------------------------------------------ read tools
+    // --- read tools
 
     @Tool(description = "Search movies now showing. All filters optional. Returns id, title, rating, languages, genres.")
     public List<MovieCard> searchMovies(
@@ -95,7 +91,7 @@ public class BookKaroTools {
         return deps.bookingQueries().recentBookings(session.userId(), 5);
     }
 
-    // ------------------------------------------------------------------ prepare tools (need a confirmation)
+    // --- prepare tools (require confirmation)
 
     @Tool(description = """
             Hold the best available seats together for a show (held for a few minutes, NOT paid yet).
@@ -108,7 +104,7 @@ public class BookKaroTools {
         session.findings().used("holdSeats");
         if (session.userId() == null) return SIGN_IN_FIRST;
         return attempt(() -> {
-            releasePreviousHold(); // "make it 3 seats" -> the old hold goes back to other customers
+            releasePreviousHold(); // changing the seat count releases the previous hold
             var held = deps.bookingCommands().holdBestSeats(session.userId(), showId, seats, blankToNull(category));
             String summary = "%s at %s, %s - seats %s (%s). Total Rs %s".formatted(held.movieTitle(), held.venueName(),
                     WHEN.format(held.showTime()), String.join(", ", held.seats()), held.category(), held.total());
@@ -137,7 +133,7 @@ public class BookKaroTools {
         });
     }
 
-    // ------------------------------------------------------------------ helpers
+    // --- helpers
 
     private void releasePreviousHold() {
         deps.actions().latestPending(session.conversationKey())
@@ -145,7 +141,7 @@ public class BookKaroTools {
                 .ifPresent(a -> deps.actionService().reject(session.userId(), a.id()));
     }
 
-    /** Business errors become a short message for the model instead of a stack trace. */
+    /** Maps business errors to a short message for the model. */
     private static Object attempt(Supplier<Object> work) {
         try {
             return work.get();
@@ -171,7 +167,7 @@ public class BookKaroTools {
         try {
             return LocalDate.parse(value);
         } catch (DateTimeParseException e) {
-            return null; // unknown -> no date filter, better than a wrong date
+            return null; // unparseable: no date filter
         }
     }
 
@@ -181,9 +177,9 @@ public class BookKaroTools {
 
     private static final ToolError SIGN_IN_FIRST = new ToolError("The customer is not signed in. Ask them to sign in first.");
 
-    // ------------------------------------------------------------------ types
+    // --- types
 
-    /** Who is asking and through which channel - decides the "next step" text the model receives. */
+    /** Caller and channel; determines the next-step hint returned to the model. */
     public record Session(Long userId, String conversationKey, Channel channel, ToolFindings findings) {
     }
 
@@ -202,7 +198,7 @@ public class BookKaroTools {
         }
     }
 
-    /** Compact show description for the model and for the UI's clickable cards. */
+    /** Compact show summary for the model and the UI cards. */
     public record ShowOption(long showId, String movie, String venue, String city, String startsAt, String language,
                              String format) {
     }

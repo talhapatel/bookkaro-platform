@@ -24,17 +24,11 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 /**
- * AUTHENTICATION AT THE EDGE: if a request carries "Authorization: Bearer &lt;jwt&gt;", the gateway checks the
- * signature, the issuer and the expiry. A forged or expired token gets 401 here and never reaches a service.
+ * Validates bearer tokens (signature, issuer, expiry) at the edge and rejects invalid ones with 401.
  *
- * <p>What the gateway does NOT do: decide who may do what (AUTHORIZATION). "Can user 7 cancel booking 42?" needs
- * the booking's data, so each service still checks the token and the rules itself. Gateway = "is this a real
- * ticket?", service = "does this ticket open THIS door?". Checking twice is cheap and means a service is never
- * exposed just because someone found a way around the gateway (zero trust).
- *
- * <p>Requests WITHOUT a token pass through: browsing movies is public, and each service knows which of its
- * endpoints need a login. Login itself (/api/v1/auth/**) is never checked here, so an old token left in the
- * browser cannot block signing in again.
+ * <p>Authorization stays in the services, which re-validate the token and apply resource-level rules.
+ * Requests without a token are forwarded unchanged, since each service decides which endpoints are public.
+ * /api/v1/auth/** is skipped so a stale token cannot block login.
  */
 @Component
 class EdgeJwtFilter implements GlobalFilter, Ordered {
@@ -43,7 +37,7 @@ class EdgeJwtFilter implements GlobalFilter, Ordered {
     private final JwtParser parser;
 
     EdgeJwtFilter(@Value("${bookkaro.security.jwt.secret}") String secret, Clock clock) {
-        SecretKey key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));   // same secret as the services
+        SecretKey key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.parser = Jwts.parser()
                 .verifyWith(key)
                 .requireIssuer("bookkaro")
@@ -78,6 +72,6 @@ class EdgeJwtFilter implements GlobalFilter, Ordered {
 
     @Override
     public int getOrder() {
-        return Ordered.HIGHEST_PRECEDENCE + 10;   // right after the request id, before routing
+        return Ordered.HIGHEST_PRECEDENCE + 10;   // after RequestIdFilter, before routing
     }
 }

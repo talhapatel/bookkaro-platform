@@ -1,5 +1,4 @@
-# Traefik "middleware": anyone who opens http://bookkaro-talha.duckdns.org is sent to https:// (permanent redirect).
-# The Let's Encrypt check (/.well-known/acme-challenge/...) has its own, more specific route, so it still works on http.
+# Permanent http -> https redirect. The ACME challenge route is more specific and stays on http.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:

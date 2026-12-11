@@ -1,19 +1,8 @@
 #!/usr/bin/env bash
-# =====================================================================================================
-# BookKaro "like production" on the FREE Oracle Cloud VM: Kubernetes (k3s) + GitOps (Argo CD) + Vault (OpenBao).
-# Run ONCE on the server, from the repo folder:   bash deploy/k3s/bootstrap.sh
-# Safe to run again (every step checks first). The full story: docs/PRODUCTION_DEPLOY.md
-#
-#   1. stops the Docker Compose demo (frees memory and ports 80/443)
-#   2. lets Kubernetes' pod and service networks through the VM firewall
-#   3. installs k3s: a small, certified Kubernetes (Traefik ingress, local volumes, metrics-server included)
-#   4. installs Helm and Argo CD
-#   5. applies gitops/root.yaml - from now on Argo CD installs everything else FROM GIT:
-#        External Secrets Operator, OpenBao, the secret store, and BookKaro itself
-#   6. initialises OpenBao (once) and writes random secrets into it   -> deploy/k3s/openbao-init.sh
-#   7. waits for the app and prints how to reach it
-# After this, you never run kubectl apply by hand: push to main and Argo CD deploys.
-# =====================================================================================================
+# One-time setup of the Oracle VM: k3s, Helm, Argo CD, then hand over to GitOps (gitops/root.yaml).
+# Idempotent. Usage, from the repo root on the server: bash deploy/k3s/bootstrap.sh
+# Steps: stop the old Compose stack, open the k3s networks in firewalld, install k3s, install Argo CD,
+# apply the root app, initialise OpenBao (openbao-init.sh), wait for the app.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ARGOCD_CHART_VERSION="${ARGOCD_CHART_VERSION:-10.2.3}"
@@ -21,14 +10,14 @@ say()  { printf '\n\033[1;35m▶ %s\033[0m\n' "$*"; }
 ok()   { printf '\033[32m✔\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m!\033[0m %s\n' "$*"; }
 
-# ---------------------------------------------------------------- 1. the old Compose demo
+# --- stop the Compose stack
 if command -v docker >/dev/null 2>&1 && [ -n "$(sudo docker ps -q --filter label=com.docker.compose.project=bookkaro)" ]; then
   say "Stopping the old Docker Compose demo (its data stays in Docker volumes)"
   sudo docker ps -q --filter label=com.docker.compose.project=bookkaro | xargs sudo docker update --restart=no >/dev/null
   sudo docker ps -q --filter label=com.docker.compose.project=bookkaro | xargs sudo docker stop >/dev/null
 fi
 
-# ---------------------------------------------------------------- 2. firewall
+# --- firewall
 # k3s networks: pods get 10.42.x.x, services 10.43.x.x. Oracle's images block forwarded traffic by default.
 if command -v firewall-cmd >/dev/null 2>&1 && sudo firewall-cmd --state >/dev/null 2>&1; then
   say "Firewall (firewalld): trust the cluster networks, open 80/443"
@@ -54,24 +43,24 @@ if systemctl is-enabled nm-cloud-setup.service >/dev/null 2>&1; then
   warn "Disabled nm-cloud-setup. If pods cannot reach each other later, reboot once: sudo reboot"
 fi
 
-# ---------------------------------------------------------------- 3. k3s
+# --- k3s
 if ! command -v k3s >/dev/null 2>&1; then
   say "Installing k3s (Kubernetes)"
   curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=stable sh -s - server --write-kubeconfig-mode 0600
 fi
 mkdir -p "$HOME/.kube"
-# shellcheck disable=SC2024  # on purpose: root reads, the file belongs to you
+# shellcheck disable=SC2024  # root reads, the user owns the copy
 sudo cat /etc/rancher/k3s/k3s.yaml > "$HOME/.kube/config"
 chmod 600 "$HOME/.kube/config"
 export KUBECONFIG="$HOME/.kube/config"
 grep -q 'KUBECONFIG=' "$HOME/.bashrc" 2>/dev/null || echo 'export KUBECONFIG="$HOME/.kube/config"' >> "$HOME/.bashrc"
 command -v kubectl >/dev/null 2>&1 || sudo ln -sf "$(command -v k3s)" /usr/local/bin/kubectl
-# A fresh k3s needs a few seconds before its node even exists; "kubectl wait" fails if there is none yet.
+# The node object appears a few seconds after install; kubectl wait fails until then.
 for _ in $(seq 1 60); do kubectl get nodes --no-headers 2>/dev/null | grep -q . && break; sleep 3; done
 kubectl wait --for=condition=Ready node --all --timeout=180s >/dev/null
 ok "Kubernetes is up: $(kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.kubeletVersion}')"
 
-# ---------------------------------------------------------------- 4. Helm + Argo CD
+# --- Helm and Argo CD
 if ! command -v helm >/dev/null 2>&1; then
   say "Installing Helm"
   curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash >/dev/null
@@ -83,11 +72,11 @@ helm upgrade --install argocd argo/argo-cd --version "$ARGOCD_CHART_VERSION" \
   --namespace argocd --create-namespace -f deploy/k3s/argocd-values.yaml --wait --timeout 10m >/dev/null
 ok "Argo CD is running"
 
-# ---------------------------------------------------------------- 5. hand over to GitOps
+# --- root application
 say "Applying gitops/root.yaml - Argo CD now installs everything else from git"
 kubectl apply -f gitops/root.yaml >/dev/null
 
-# ---------------------------------------------------------------- 6. OpenBao
+# --- OpenBao
 say "Waiting for OpenBao to start (Argo CD installs it first; a few minutes on the first run)"
 for _ in $(seq 1 120); do
   [ "$(kubectl -n openbao get pod openbao-0 -o jsonpath='{.status.phase}' 2>/dev/null)" = Running ] && break
@@ -95,7 +84,7 @@ for _ in $(seq 1 120); do
 done
 bash deploy/k3s/openbao-init.sh
 
-# ---------------------------------------------------------------- 7. the app
+# --- wait for the app
 say "Waiting for BookKaro (first start pulls images and starts 6 JVMs: up to 10 minutes)"
 for _ in $(seq 1 120); do kubectl get ns bookkaro >/dev/null 2>&1 && break; sleep 5; done
 kubectl -n bookkaro rollout status deploy/gateway --timeout=15m >/dev/null 2>&1 || warn "gateway not ready yet"

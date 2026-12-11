@@ -8,12 +8,10 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * <b>Builder</b> pattern: creating a screen with 150 correctly numbered seats, categories and aisles
- * step by step, with validation at the end, instead of a constructor with 10 parameters.
- *
+ * Builds a screen with numbered seats, categories and aisles, validated on {@link #build()}.
  * <pre>
  * Screen screen = ScreenLayoutBuilder.forVenue(venue, "Audi 1", ScreenType.IMAX)
- *         .rows(SeatCategory.CLASSIC, List.of("A", "B", "C"), 14, List.of(4, 10))   // aisle after seat 4 and 10
+ *         .rows(SeatCategory.CLASSIC, List.of("A", "B", "C"), 14, List.of(4, 10))   // aisles after 4 and 10
  *         .rows(SeatCategory.RECLINER, List.of("D"), 8, List.of(4))
  *         .build();
  * </pre>
@@ -46,7 +44,7 @@ public final class ScreenLayoutBuilder {
             for (int seat = 1; seat <= seatsPerRow; seat++) {
                 gridColumn++;
                 screen.addSeat(row, seat, gridColumn, category);
-                if (aisles.contains(seat)) gridColumn++; // leave an empty column = aisle
+                if (aisles.contains(seat)) gridColumn++; // empty column for the aisle
             }
         }
         return this;

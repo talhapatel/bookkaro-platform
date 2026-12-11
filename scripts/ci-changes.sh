@@ -1,20 +1,13 @@
 #!/usr/bin/env bash
-# CI helper: which of the 8 images must be built (and deployed) for this commit?
-#
-# An image is rebuilt only when ITS files changed:
-#   <x>-service   backend/services/<x>-service + the shared backend code (common, contracts, pom.xml, Dockerfile)
-#   frontend      frontend/
-#   gateway       backend/services/gateway-service (Spring Cloud Gateway) + the backend build files
-#   (a change to .github/workflows/ci.yml rebuilds everything, to be safe)
-#
-# "Changed since when?"
-#   push to main   since the commit that image was LAST DEPLOYED from (its newTag in k8s/overlays/oracle).
-#                  So a pipeline that was cancelled by a newer push loses nothing: its changes are picked up next time.
-#   pull request   since the PR's base commit
-#   run by hand    everything
-#
-# Writes GitHub Actions outputs: images (JSON list), services (JSON list), frontend (true/false), e2e (true/false).
-# Try it locally:  EVENT=push bash scripts/ci-changes.sh
+# Decides which images CI builds and deploys for this commit. An image is rebuilt when its paths changed:
+#   <name>-service  backend/services/<name>-service + common, contracts, pom.xml, Dockerfile
+#   gateway         backend/services/gateway-service + backend build files
+#   frontend        frontend/
+#   ci.yml itself   everything
+# Baseline: on push, the commit each image is deployed from (its newTag in k8s/overlays/oracle), so changes from a
+# cancelled run are not lost; on pull requests, the PR base; on manual runs, everything is rebuilt.
+# Outputs (GITHUB_OUTPUT): images, services (JSON lists), frontend, e2e (true/false).
+# Local run: EVENT=push bash scripts/ci-changes.sh
 set -euo pipefail
 
 ALL=(identity-service catalog-service booking-service payment-service notification-service assistant-service frontend gateway)
@@ -68,8 +61,7 @@ for image in "${changed[@]+"${changed[@]}"}"; do
   esac
 done
 
-# The end-to-end test runs when a backend service or the gateway changed (a frontend-only change is covered by the
-# frontend job's own tests), or when only the compose file or test scripts changed.
+# e2e runs for backend/gateway changes, or when compose/test scripts changed.
 e2e=false
 if [ "${#services[@]}" -gt 0 ]; then
   e2e=true

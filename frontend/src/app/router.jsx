@@ -12,13 +12,12 @@ import { EmptyState, Spinner } from '../shared/components/ui'
 import { withAuth } from '../shared/hoc/withAuth'
 import { Layout } from './Layout'
 
-// CODE SPLITTING with React.lazy: these screens are separate JS files, downloaded only when first opened.
-// (The admin console is only ever downloaded by admins; the long help page only by people who open it.)
+// lazy-loaded: only downloaded when opened
 const AdminPage = lazy(() => import('../features/admin/AdminPage').then((m) => ({ default: m.AdminPage })))
 const HelpPage = lazy(() => import('../features/help/HelpPage').then((m) => ({ default: m.HelpPage })))
 const lazyPage = (element) => <Suspense fallback={<Spinner />}>{element}</Suspense>
 
-// Higher-order components add the login check around a page (see shared/hoc/withAuth.jsx)
+// pages that require login
 const ProtectedCheckout = withAuth(CheckoutPage)
 const ProtectedMyBookings = withAuth(MyBookingsPage)
 const ProtectedBookingDetails = withAuth(BookingDetailsPage)

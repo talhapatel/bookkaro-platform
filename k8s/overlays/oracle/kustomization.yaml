@@ -1,19 +1,8 @@
-# =====================================================================================================
-# PRODUCTION-STYLE overlay for the Oracle Cloud server (k3s, single node). Argo CD deploys THIS folder.
-#   docs/PRODUCTION_DEPLOY.md explains every piece.
-#
-#   what                     where it comes from
-#   ----------------------   ---------------------------------------------------------------------------
-#   images                   GitHub Container Registry, pinned to a COMMIT SHA (CI rewrites the tags below)
-#   secrets + env arguments  OpenBao (Vault API) -> External Secrets Operator -> Secret objects   (secrets.yaml)
-#   shared, non-secret config  git: base/services-config.yaml (ConfigMap)
-#   service discovery        Kubernetes Services + cluster DNS (booking-service.bookkaro.svc.cluster.local)
-#   way in                   Traefik Ingress on the server's IP (ingress.yaml) + Cloudflare tunnel for HTTPS (tunnel.yaml)
-#   backups                  nightly pg_dump CronJob (backup.yaml)
-#   monitoring               NOT on this server: Grafana Cloud (free), set up in OpenBao (docs/PRODUCTION_EXPLAINED.md 3d)
-#
-# HTTPS on https://bookkaro-talha.duckdns.org: the component at the bottom (k8s/components/https-domain).
-# =====================================================================================================
+# Production overlay (Oracle Cloud, single-node k3s), deployed by Argo CD.
+#   images     GHCR, pinned to commit SHAs
+#   secrets    OpenBao -> External Secrets (secrets.yaml)
+#   ingress    Traefik (ingress.yaml), Cloudflare tunnel as a fallback (tunnel.yaml)
+#   backups    nightly pg_dump (backup.yaml)
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
@@ -26,8 +15,7 @@ resources:
   - tunnel.yaml
   - backup.yaml
 
-# CI (job "gitops") replaces every newTag with the commit it just built and pushes this file.
-# Argo CD sees the commit and rolls out exactly that version. Roll back = revert that commit.
+# newTag values are updated by the CI gitops job.
 images:
   - name: bookkaro-identity-service
     newName: ghcr.io/talhapatel/bookkaro-identity-service
@@ -55,8 +43,7 @@ images:
     newTag: 72b42a8
 
 patches:
-  # assistant-service: AI settings (provider, model, API key) come from OpenBao, not from git.
-  # envFrom entries listed later win, so these override assistant-config's "AI_CHAT_PROVIDER: none".
+  # AI settings from OpenBao; listed after assistant-config, so they take precedence.
   - target: { kind: Deployment, name: assistant-service }
     patch: |-
       - op: add
@@ -65,6 +52,6 @@ patches:
           secretRef:
             name: assistant-settings
 
-# Our free domain https://bookkaro-talha.duckdns.org with a Let's Encrypt certificate (cert-manager app in gitops/apps).
+# TLS for bookkaro-talha.duckdns.org via cert-manager
 components:
   - ../../components/https-domain

@@ -16,12 +16,8 @@ import java.util.Date;
 import java.util.Optional;
 
 /**
- * Creates and verifies JSON Web Tokens (HMAC-SHA256).
- *
- * <p>The identity-service ISSUES tokens at login; every service VERIFIES them on its own (no call to identity
- * per request - that is why JWT suits microservices). With a shared secret every service can verify tokens. In production you would
- * switch to asymmetric keys (RS256) published via a JWKS endpoint, or a dedicated auth server
- * (Keycloak / Spring Authorization Server) so services only hold the PUBLIC key.
+ * Issues and verifies HMAC-SHA256 JWTs. identity-service issues them; every service verifies locally with
+ * the shared secret. Moving to RS256 with a JWKS endpoint would let services hold only the public key.
  */
 @Component
 public class JwtTokenService {
@@ -58,11 +54,7 @@ public class JwtTokenService {
         return new IssuedToken(token, expires);
     }
 
-    /**
-     * A short-lived token that one SERVICE uses to call another service's /internal endpoints
-     * (the "client credentials" idea of OAuth2, kept minimal). Cached until shortly before it expires.
-     * Production: get it from an auth server (Keycloak, Spring Authorization Server) or use mTLS / a service mesh.
-     */
+    /** Short-lived token for calls to other services' /internal endpoints, cached until shortly before expiry. */
     public synchronized String serviceToken(String serviceName) {
         if (serviceToken == null || clock.instant().isAfter(serviceToken.expiresAt().minus(Duration.ofMinutes(1)))) {
             Instant now = clock.instant();
@@ -81,7 +73,7 @@ public class JwtTokenService {
         return serviceToken.token();
     }
 
-    /** @return the user when the token is valid, empty when it is expired, tampered or malformed. */
+    /** @return the user if the token is valid; empty if expired, tampered with or malformed */
     public Optional<AuthenticatedUser> verify(String token) {
         try {
             Claims claims = Jwts.parser()

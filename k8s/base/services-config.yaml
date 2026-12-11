@@ -1,11 +1,10 @@
-# Non-secret settings SHARED by all six services, injected as environment variables
-# (the same ${ENV_VAR} names bookkaro-common.yml and docker-compose use - 12-factor config).
+# Non-secret configuration shared by the services (same variable names as docker-compose.yml).
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: services-config
 data:
-  DB_HOST: postgres                 # the Postgres Service (cluster DNS). Each service adds ITS database name itself.
+  DB_HOST: postgres
   DB_USER: bookkaro
   REDIS_HOST: redis
   CACHE_TYPE: redis
@@ -13,21 +12,16 @@ data:
   KAFKA_BOOTSTRAP: kafka:9092
   EVENTS_TRANSPORT: kafka
   DEMO_DATA: "true"
-  # SERVICE DISCOVERY the Kubernetes way: a Service name is a DNS name. No Eureka, no client-side registry.
   IDENTITY_SERVICE_URL: http://identity-service:8081
   CATALOG_SERVICE_URL: http://catalog-service:8082
   BOOKING_SERVICE_URL: http://booking-service:8083
   PAYMENT_SERVICE_URL: http://payment-service:8084
-  PUBLIC_URL: http://localhost:3000                      # replaced by OpenBao's PUBLIC_URL on the server (Stripe returns here)
-  # MONITORING LIVES OUTSIDE THE SERVER (Grafana Cloud, free): a dashboard on the same machine dies with it, and
-  # Grafana's all-in-one pod used ~1 GB of a 12 GB server. Until deploy/k3s/grafana-cloud.sh has put the address
-  # and key into OpenBao (bookkaro-secrets comes after this ConfigMap in envFrom, so it wins), export nothing.
-  # Trace ids are still created and printed in every log line.
+  PUBLIC_URL: http://localhost:3000                      # overridden from OpenBao in production
+  # Telemetry export is off by default; deploy/k3s/grafana-cloud.sh enables it through bookkaro-secrets.
   OTEL_EXPORT: "false"
   TRACING_SAMPLING: "0.0"
 ---
-# Settings only the assistant-service needs. On the server the real AI settings come from OpenBao
-# (overlays/oracle/secrets.yaml, "assistant-settings"), which override these.
+# assistant-service defaults; overridden by assistant-settings in production
 apiVersion: v1
 kind: ConfigMap
 metadata:

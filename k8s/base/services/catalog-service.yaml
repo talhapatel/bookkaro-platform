@@ -1,4 +1,4 @@
-# catalog-service: cities, cinemas, movies, show schedule. Same shape as booking-service.yaml (read that one for the explanations).
+# catalog-service: cities, cinemas, movies, show schedule.
 apiVersion: v1
 kind: Service
 metadata:
@@ -65,7 +65,7 @@ spec:
                 name: services-config
             - secretRef:
                 name: bookkaro-secrets
-          startupProbe:            # up to 10 min: on a 2-CPU server a deploy starts 6+ JVMs at once
+          startupProbe:            # up to 10 min; cold starts are slow when several JVMs start together
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 5
             failureThreshold: 120
@@ -83,7 +83,7 @@ spec:
                 seconds: 5
           resources:
             requests:
-              cpu: 50m             # small on purpose: fits a 2-CPU free server; Java still bursts above it
+              cpu: 50m             # sized for the 2-CPU node; no CPU limit, so the JVM can burst
               memory: 384Mi
             limits:
               memory: 768Mi
@@ -92,8 +92,7 @@ spec:
             capabilities:
               drop: ["ALL"]
 ---
-# Scale out when busy: more pods when the average CPU is above 70% of the request (needs metrics-server).
-# booking and catalog get the most traffic; Kafka spreads booking's event work across its pods automatically.
+# Scales on CPU (70% of request); requires metrics-server.
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

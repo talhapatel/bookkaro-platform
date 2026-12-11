@@ -15,12 +15,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Understands a chat message with plain rules - no AI, answers in microseconds.
- *
- * <p>Why have this next to an LLM? Small local models (1.5B-3B) on a laptop CPU are slow and unreliable at
- * multi-step tool calling. Most movie-booking messages are simple ("comedy shows tomorrow in Pune",
- * "book 2 seats for RRR"), so rules handle them instantly and the LLM is only asked when the rules give up.
- * Pure Java, no Spring - see IntentParserTest.
+ * Rule-based parser for common chat requests ("comedy shows tomorrow in Pune", "book 2 seats for RRR").
+ * Small local models are slow and unreliable at tool calling, so simple messages are handled here and the LLM
+ * is only used when the rules can't parse the message. No Spring dependencies; see IntentParserTest.
  */
 public class IntentParser {
 
@@ -107,7 +104,7 @@ public class IntentParser {
         for (String title : movieTitles) {
             if (plain.contains(" " + normalise(title).trim() + " ")) return title;
         }
-        for (String title : movieTitles) { // "kgf", "baahubali": the first meaningful word of the title
+        for (String title : movieTitles) { // match on the first significant word of the title, e.g. "kgf"
             for (String word : normalise(title).trim().split(" ")) {
                 if (word.length() >= 3 && !TITLE_STOP_WORDS.contains(word) && !word.chars().allMatch(Character::isDigit)) {
                     if (plain.contains(" " + word + " ") || ("baahubali".equals(word) && plain.contains(" bahubali "))) return title;
@@ -118,7 +115,7 @@ public class IntentParser {
         return null;
     }
 
-    /** "tomorrow", "saturday", "2026-12-08" -> a date (null when not understood). Used for the LLM's answer too. */
+    /** Parses "tomorrow", "saturday" or "2026-12-08" into a date; null if not recognised. */
     public static LocalDate parseDateWord(String word, LocalDate today) {
         return findDate(" " + word.toLowerCase(Locale.ROOT).trim() + " ", today);
     }
@@ -137,7 +134,7 @@ public class IntentParser {
         return iso.find() ? LocalDate.parse(iso.group(1)) : null;
     }
 
-    /** [from, to] - both null when no time was mentioned. */
+    /** [from, to]; both null when no time is given. */
     private static LocalTime[] findTime(String t) {
         Matcher m = CLOCK.matcher(t);
         if (m.find()) {

@@ -1,13 +1,12 @@
 package com.hungrycoders.bookkaro.common.event;
 
 /**
- * Which Kafka topic an event goes to: ONE TOPIC PER PUBLISHING SERVICE.
+ * Maps an event to its Kafka topic. Each publishing service has one topic:
  * <pre>
  *   contracts.booking.BookingConfirmed  -> "booking-events"
  *   contracts.payment.PaymentSucceeded  -> "payment-events"
  * </pre>
- * Why per service? The topic has one owner (only booking-service writes "booking-events"), and a consumer
- * subscribes only to what it needs (notification-service reads booking + payment + identity events).
+ * Consumers subscribe only to the topics they need.
  */
 public final class EventTopics {
 

@@ -1,6 +1,4 @@
-# Kustomize "base": the complete BookKaro platform (6 microservices + gateway + frontend + data stores),
-# written once, with no server-specific details. The overlay ../overlays/oracle adds what is specific to our
-# server (image versions from GHCR, secrets from OpenBao, the front door, backups). Argo CD deploys that overlay.
+# Environment-independent manifests. Deployed through overlays/oracle.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
@@ -26,5 +24,4 @@ resources:
   - app/frontend.yaml
   - app/gateway.yaml
 
-# No Secret here on purpose: passwords never go in git. The overlay creates the Secret "bookkaro-secrets"
-# from OpenBao (overlays/oracle/secrets.yaml). Every Deployment reads that Secret.
+# Secrets are not part of the base; the overlay provides bookkaro-secrets from OpenBao.

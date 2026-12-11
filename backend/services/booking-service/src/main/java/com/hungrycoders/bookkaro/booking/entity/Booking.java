@@ -23,15 +23,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Booking <b>aggregate root</b>. All state changes go through intention-revealing methods
- * ({@link #confirm}, {@link #cancel}, {@link #expire}) that enforce the state machine.
- * No public setters = no way to put a booking into an invalid state.
+ * Booking aggregate. State changes go through {@link #confirm}, {@link #cancel} and {@link #expire}, which
+ * enforce the allowed transitions; there are no public setters.
  */
 @Entity
 @Table(name = "booking", schema = "booking")
 public class Booking extends BaseEntity {
 
-    private static final String REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I confusion
+    private static final String REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // excludes 0/O/1/I
     private static final SecureRandom RANDOM = new SecureRandom();
 
     @Column(name = "booking_ref", nullable = false, unique = true, length = 12)
@@ -47,7 +46,7 @@ public class Booking extends BaseEntity {
     @Column(nullable = false, length = 20)
     private BookingStatus status = BookingStatus.PENDING_PAYMENT;
 
-    // Snapshot of what was bought, so the ticket never changes even if the catalog does.
+    // snapshot at purchase time, unaffected by later catalog changes
     @Column(name = "movie_title", nullable = false, length = 150)
     private String movieTitle;
 
@@ -107,7 +106,7 @@ public class Booking extends BaseEntity {
     protected Booking() {
     }
 
-    /** Factory method: a new booking always starts as a timed hold. */
+    /** New bookings start as a timed hold. */
     public static Booking hold(long userId, ShowInfo show, Instant holdExpiresAt) {
         Booking booking = new Booking();
         booking.bookingRef = newReference();

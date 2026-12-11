@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Library (a plain jar, not an app): the technical building blocks EVERY service needs, so each service only
-  contains business code. Web + JWT security + error format, database + Flyway, transactional outbox + Kafka,
-  idempotency keys, Redis cache, circuit breakers, service-to-service HTTP client, metrics and traces.
-  It must never contain business rules (no "booking" or "payment" here).
+  Shared technical library (no business logic): web and JWT security, error format, persistence and Flyway,
+  transactional outbox and Kafka, idempotency, Redis cache, circuit breakers, service client, observability.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">

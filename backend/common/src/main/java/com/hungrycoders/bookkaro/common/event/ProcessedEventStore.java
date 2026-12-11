@@ -8,15 +8,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 /**
- * <b>Idempotent Consumer</b> pattern.
- *
- * <p>Message delivery is "at least once": after a crash the same event can arrive twice.
- * Each listener records (eventId, consumer) in the SAME transaction as its own work.
- * A second delivery finds the row and is skipped, so a booking is never confirmed twice.
- *
+ * Idempotent consumer support. Listeners record (eventId, consumer) in the same transaction as their work,
+ * so a redelivered event is skipped.
  * <pre>
  * if (!processed.firstTime(event.eventId(), "notification.booking-confirmed")) return;
- * ... do the work ...
  * </pre>
  */
 @Component
@@ -28,7 +23,7 @@ public class ProcessedEventStore {
         this.db = db;
     }
 
-    /** @return true the first time this consumer sees the event, false for duplicates. */
+    /** @return true the first time this consumer sees the event */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean firstTime(UUID eventId, String consumer) {
         int inserted = db.sql("""

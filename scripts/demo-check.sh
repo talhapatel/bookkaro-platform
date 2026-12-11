@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2015   # "check && ok || bad" is safe here: ok() always succeeds
-# Pre-flight check before a live demo (run it on your Mac 30 minutes before, and again 2 minutes before).
-#   scripts/demo-check.sh                       checks https://bookkaro-talha.duckdns.org
-#   scripts/demo-check.sh https://other.site    another address
-# If "ssh bookkaro" works (the shortcut from the handbook), it also shows the pods and Argo CD's view.
+# Pre-demo checks: site health, catalog data, live version, TLS certificate, git state, and pods if `ssh bookkaro` works.
+#   scripts/demo-check.sh [site-url]
 set -uo pipefail
 SITE="${1:-https://bookkaro-talha.duckdns.org}"
 SSH_TARGET="${SSH_TARGET:-bookkaro}"

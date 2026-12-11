@@ -10,12 +10,12 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Keeps {@link ChatContext} as ONE system message in the conversation memory:
+ * Stores {@link ChatContext} as a single system message in chat memory:
  * <pre>
- * Shows already listed in this chat: 1) showId 12 = RRR, PVR, Tue 8 Dec 8:30 PM; 2) ...   &lt;- readable, the LLM sees it
- * #ctx {"listed":[...],"movie":"RRR","seats":2,"awaiting":"SHOW"}                         &lt;- machine state
+ * Shows already listed in this chat: 1) showId 12 = RRR, PVR, Tue 8 Dec 8:30 PM; 2) ...   &lt;- text for the LLM
+ * #ctx {"listed":[...],"movie":"RRR","seats":2,"awaiting":"SHOW"}                         &lt;- parsed state
  * </pre>
- * MessageWindowChatMemory keeps only the newest system message, so there is always exactly one.
+ * MessageWindowChatMemory keeps only the newest system message.
  */
 @Component
 public class ChatContextStore {
@@ -54,7 +54,7 @@ public class ChatContextStore {
         memory.add(conversationKey, new SystemMessage(readable + "\n" + MARKER + json.writeValueAsString(context)));
     }
 
-    /** The note without the machine line - what goes into the LLM's system prompt. */
+    /** The note without the #ctx line, for the system prompt. */
     public static String readablePart(String note) {
         return note.lines().filter(l -> !l.startsWith(MARKER)).collect(Collectors.joining("\n"));
     }

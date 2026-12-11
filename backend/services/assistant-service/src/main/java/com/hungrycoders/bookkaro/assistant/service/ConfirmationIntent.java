@@ -4,10 +4,8 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Is a chat message a plain "yes" or "no" to the open confirmation card?
- *
- * <p>Deliberately NOT decided by the LLM: approving a payment must be deterministic. Only short, exact
- * answers count - "cancel my booking for Sunday" is a new request, not a "no".
+ * Detects a plain yes/no reply to the open confirmation. Rule-based, not LLM-based, so approving a payment
+ * is deterministic. Only short exact answers match; "cancel my booking for Sunday" is a new request.
  */
 enum ConfirmationIntent {
     YES, NO, NONE;

@@ -19,11 +19,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
- * <b>Structured output</b>: turn free text ("funny hindi movie in pune tonight") into a typed Java
- * record the code can use ({@link SearchCriteria}). Spring AI adds a JSON schema of the record to the
- * prompt and parses the model's JSON reply for us - {@code .entity(SearchCriteria.class)}.
- *
- * <p>Without a model, a simple keyword parser does the same job less cleverly (fallback).
+ * Turns free text ("funny hindi movie in pune tonight") into {@link SearchCriteria} using Spring AI structured
+ * output ({@code .entity(SearchCriteria.class)}). Falls back to a keyword parser when no model is configured.
  */
 @Service
 public class SmartSearchService {
@@ -68,7 +65,7 @@ public class SmartSearchService {
         List<MovieCard> movies = catalog.searchMovies(criteria.city(), criteria.titleKeywords(), criteria.language(),
                 criteria.genre());
         if (movies.isEmpty() && criteria.titleKeywords() != null) {
-            // Be forgiving: drop the title words and search with the remaining filters.
+            // no results: retry without the title words
             movies = catalog.searchMovies(criteria.city(), null, criteria.language(), criteria.genre());
         }
         return new SmartSearchResult(criteria, movies, mode);
@@ -94,7 +91,7 @@ public class SmartSearchService {
         }
     }
 
-    /** Deterministic fallback: spot known cities, languages and genres in the text. */
+    /** Keyword fallback: matches known cities, languages and genres. */
     SearchCriteria extractWithKeywords(String text) {
         String lower = text.toLowerCase(Locale.ROOT);
         String city = catalog.cityNames().stream().filter(c -> lower.contains(c.toLowerCase())).findFirst().orElse(null);
@@ -107,7 +104,7 @@ public class SmartSearchService {
         return new SearchCriteria(city, language, genre, hasFilter ? null : text);
     }
 
-    /** The typed shape the LLM must fill in. */
+    /** Structured output target for the LLM. */
     public record SearchCriteria(String city, String language, String genre, String titleKeywords) {
         static final SearchCriteria EMPTY = new SearchCriteria(null, null, null, null);
     }

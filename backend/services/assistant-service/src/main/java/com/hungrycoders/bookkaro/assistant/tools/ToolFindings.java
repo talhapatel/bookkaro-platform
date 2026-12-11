@@ -6,10 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/**
- * Collects what the tools did during ONE chat turn, so the UI can render more than text:
- * clickable show cards and "Confirm" cards for actions the AI prepared.
- */
+/** Collects tool results during one chat turn so the UI can show show cards and Confirm cards. */
 public class ToolFindings {
 
     private final List<BookKaroTools.ShowOption> shows = Collections.synchronizedList(new ArrayList<>());
@@ -25,7 +22,7 @@ public class ToolFindings {
         this.recording = recording;
     }
 
-    /** For callers that render nothing (MCP): remember nothing. */
+    /** No-op instance for callers without a UI (MCP). */
     public static ToolFindings discard() {
         return new ToolFindings(false);
     }

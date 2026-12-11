@@ -12,14 +12,8 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Clock;
 
 /**
- * <b>Transactional Outbox</b> pattern - the publishing half.
- *
- * <p>Problem ("dual write"): we must save the booking AND send "BookingConfirmed". If we save then
- * crash before sending, other services never hear about it. If we send then the DB rolls back,
- * they hear about something that never happened.
- *
- * <p>Fix: write the event into an {@code outbox_event} table IN THE SAME DB TRANSACTION as the
- * business change. Either both are committed or neither. {@link OutboxRelay} delivers it later.
+ * Writes events to the {@code outbox_event} table in the caller's transaction, so the event is stored only if
+ * the business change commits. {@link OutboxRelay} sends them to Kafka afterwards.
  */
 @Component
 class OutboxEventPublisher implements EventPublisher {
@@ -37,7 +31,7 @@ class OutboxEventPublisher implements EventPublisher {
     }
 
     @Override
-    @Transactional(propagation = Propagation.MANDATORY) // fail fast if someone forgets the business transaction
+    @Transactional(propagation = Propagation.MANDATORY) // must be called inside a transaction
     public void publish(IntegrationEvent event) {
         String payload = json.writeValueAsString(event);
         outbox.save(new OutboxMessage(event.eventId(), event.getClass().getName(),

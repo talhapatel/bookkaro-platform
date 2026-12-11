@@ -14,14 +14,13 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Duration;
 
 /**
- * Factory for {@link ServiceClient}s. A service declares who it talks to in ONE config class, e.g.
+ * Creates {@link ServiceClient}s, e.g.
  * <pre>
  * &#64;Bean BookingClient bookingClient(ServiceClients clients, &#64;Value("${bookkaro.services.booking-url}") String url) {
  *     return new BookingClient(clients.create("booking-service", url));
  * }
  * </pre>
- * The injected {@link RestClient.Builder} is Spring Boot's: it already adds tracing headers, so one trace in
- * Grafana shows the whole chain gateway -> assistant -> booking -> database.
+ * Uses Spring Boot's {@link RestClient.Builder}, so trace headers are propagated.
  */
 @Component
 public class ServiceClients {
@@ -43,8 +42,8 @@ public class ServiceClients {
 
     public ServiceClient create(String service, String baseUrl) {
         var settings = HttpClientSettings.defaults()
-                .withConnectTimeout(Duration.ofSeconds(2))   // the service is down -> know it in 2 s
-                .withReadTimeout(Duration.ofSeconds(10));    // the service hangs -> give up after 10 s
+                .withConnectTimeout(Duration.ofSeconds(2))   // connect timeout
+                .withReadTimeout(Duration.ofSeconds(10));    // read timeout
         RestClient http = builder.clone()
                 .baseUrl(baseUrl)
                 .requestFactory(ClientHttpRequestFactoryBuilder.jdk().build(settings))

@@ -2,13 +2,10 @@ package com.hungrycoders.bookkaro.contracts.payment;
 
 import java.math.BigDecimal;
 
-/**
- * Payment operations other services may trigger. Only the AI assistant uses it today, and only AFTER the
- * customer pressed "Confirm" - the model itself never decides to move money.
- */
+/** Payment operations for other services. Used by the assistant, only after the user confirms the action. */
 public interface PaymentCommands {
 
-    /** Pays with the sandbox test card (4111 1111 1111 1111). Instant, no real money. */
+    /** Pays with the sandbox test card (4111 1111 1111 1111). */
     PaymentOutcome payWithSandboxCard(long userId, long bookingId);
 
     record SandboxPaymentRequest(long userId, long bookingId) {

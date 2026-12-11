@@ -15,17 +15,14 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Razorpay in TEST mode (India's most used gateway - cards, UPI, netbanking, wallets).
- *
+ * Razorpay (test mode), called through RestClient without the SDK.
  * <pre>
- * 1. server   POST /v1/orders {amount in paise}            -> order_id      (start)
- * 2. browser  opens Razorpay Checkout with key_id + order_id; customer pays
- * 3. browser  receives {razorpay_payment_id, razorpay_order_id, razorpay_signature}
- * 4. server   verifies signature = HMAC_SHA256(order_id + "|" + payment_id, key_secret)  (verifyPaymentSignature)
- * 5. Razorpay also POSTs a webhook "payment.captured", signed with the WEBHOOK secret     (verifyWebhook)
+ * 1. POST /v1/orders                         -> order_id        (start)
+ * 2. browser opens Razorpay Checkout and pays
+ * 3. browser receives payment_id, order_id, signature
+ * 4. verify HMAC_SHA256(order_id + "|" + payment_id, key_secret)   (verifyPaymentSignature)
+ * 5. webhook payment.captured, signed with the webhook secret       (verifyWebhook)
  * </pre>
- * We call the REST API directly with Spring's RestClient (no SDK) so you can see every request.
- * Docs: https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/
  */
 @Component
 public class RazorpayGateway implements PaymentGateway {
@@ -79,7 +76,7 @@ public class RazorpayGateway implements PaymentGateway {
                 .body(Map.class);
         String orderId = String.valueOf(order.get("id"));
 
-        // Everything the browser needs to open Razorpay Checkout. key_id is PUBLIC; key_secret never leaves the server.
+        // Checkout parameters for the browser; key_id is public, key_secret stays on the server.
         Map<String, Object> client = new LinkedHashMap<>();
         client.put("provider", "razorpay");
         client.put("keyId", config.keyId());
@@ -90,7 +87,7 @@ public class RazorpayGateway implements PaymentGateway {
         return new CheckoutStart.RequiresCustomerAction(orderId, client);
     }
 
-    /** Asks Razorpay for the payments made against an order. "captured" = money is ours. */
+    /** Payments for an order; "captured" means the payment succeeded. */
     @Override
     @SuppressWarnings("unchecked")
     public ProviderStatus fetchStatus(String orderId) {
@@ -99,7 +96,7 @@ public class RazorpayGateway implements PaymentGateway {
         for (Map<String, Object> payment : items) {
             if ("captured".equals(payment.get("status"))) return ProviderStatus.succeeded(String.valueOf(payment.get("id")));
         }
-        // "failed" attempts are not final: the customer may retry inside the same Razorpay order.
+        // failed attempts are not final; the customer can retry within the same order
         return ProviderStatus.pending();
     }
 
@@ -115,13 +112,13 @@ public class RazorpayGateway implements PaymentGateway {
         return GatewayResult.ok(String.valueOf(refund.get("id")));
     }
 
-    /** Step 4: the browser callback is only trusted after this check. */
+    /** The browser callback is trusted only after this check. */
     public boolean verifyPaymentSignature(String orderId, String razorpayPaymentId, String signature) {
         String expected = Signatures.hmacSha256Hex(config.keySecret(), orderId + "|" + razorpayPaymentId);
         return Signatures.matches(expected, signature);
     }
 
-    /** Webhooks are signed with a DIFFERENT secret (set when you create the webhook) over the RAW request body. */
+    /** Webhooks use a separate secret and are signed over the raw body. */
     public boolean verifyWebhook(String rawBody, String signatureHeader) {
         if (config.webhookSecret() == null || config.webhookSecret().isBlank()) return false;
         return Signatures.matches(Signatures.hmacSha256Hex(config.webhookSecret(), rawBody), signatureHeader);

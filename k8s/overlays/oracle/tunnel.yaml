@@ -1,7 +1,5 @@
-# Free HTTPS link without a domain: cloudflared opens an OUTGOING connection to Cloudflare, which gives it a
-# random https://<words>.trycloudflare.com address and sends visitors through it to our gateway.
-#   kubectl -n bookkaro logs deploy/cloudflared | grep trycloudflare
-# The address changes when this pod restarts; for a permanent one use a domain (components/https-domain).
+# Cloudflare quick tunnel: HTTPS on a random trycloudflare.com host without opening ports.
+# Find the URL with: kubectl -n bookkaro logs deploy/cloudflared | grep trycloudflare (changes on restart)
 apiVersion: apps/v1
 kind: Deployment
 metadata:

@@ -19,20 +19,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Stripe Checkout in TEST mode (works from the UK / anywhere; cards like 4242 4242 4242 4242).
- *
+ * Stripe Checkout (test mode).
  * <pre>
- * 1. server   POST /v1/checkout/sessions (form-encoded)  -> {id: cs_test_..., url}   (start)
- * 2. browser  is REDIRECTED to url (Stripe's hosted page), customer pays
- * 3. Stripe   redirects back to success_url; our page asks the server to refresh      (fetchStatus)
- * 4. Stripe   POSTs a webhook "checkout.session.completed" with a Stripe-Signature header (verifyWebhook)
+ * 1. POST /v1/checkout/sessions                 -> session id and URL   (start)
+ * 2. browser is redirected to Stripe and pays
+ * 3. return to success_url, page triggers a refresh                    (fetchStatus)
+ * 4. webhook checkout.session.completed with Stripe-Signature           (verifyWebhook)
  * </pre>
- * Docs: https://docs.stripe.com/checkout/quickstart  ·  https://docs.stripe.com/webhooks
  */
 @Component
 public class StripeGateway implements PaymentGateway {
 
-    /** Reject webhooks older than 5 minutes: stops attackers replaying an old, validly signed request. */
+    /** Webhook timestamp tolerance, against replay of old signed requests. */
     static final long WEBHOOK_TOLERANCE_SECONDS = 300;
 
     private final PaymentProperties.Stripe config;
@@ -89,7 +87,7 @@ public class StripeGateway implements PaymentGateway {
         form.add("metadata[paymentId]", String.valueOf(request.paymentId()));
         form.add("metadata[bookingId]", String.valueOf(request.bookingId()));
         form.add("payment_intent_data[metadata][paymentId]", String.valueOf(request.paymentId()));
-        form.add("expires_at", String.valueOf(clock.instant().getEpochSecond() + 31 * 60)); // Stripe minimum is 30 min
+        form.add("expires_at", String.valueOf(clock.instant().getEpochSecond() + 31 * 60)); // Stripe minimum
 
         Map<String, Object> session = http.post().uri("/v1/checkout/sessions")
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
@@ -111,7 +109,6 @@ public class StripeGateway implements PaymentGateway {
         return statusOf(session);
     }
 
-    /** Shared by fetchStatus and the webhook handler. */
     public static ProviderStatus statusOf(Map<String, Object> session) {
         if ("paid".equals(session.get("payment_status"))) {
             return ProviderStatus.succeeded(String.valueOf(session.get("payment_intent")));
@@ -135,8 +132,7 @@ public class StripeGateway implements PaymentGateway {
     }
 
     /**
-     * Stripe-Signature: "t=1700000000,v1=5257a8...,v1=..." -> HMAC_SHA256(secret, t + "." + rawBody) must
-     * equal one of the v1 values, and t must be recent.
+     * Stripe-Signature "t=...,v1=...": HMAC_SHA256(secret, t + "." + body) must match a v1 value and t must be recent.
      */
     public boolean verifyWebhook(String rawBody, String signatureHeader) {
         if (config.webhookSecret() == null || config.webhookSecret().isBlank() || signatureHeader == null) return false;

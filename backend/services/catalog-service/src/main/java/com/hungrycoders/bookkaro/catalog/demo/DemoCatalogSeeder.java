@@ -31,15 +31,13 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Fills an empty CATALOG database with realistic DUMMY data: 5 cities, 10 cinemas, 20 screens, 13 real movies
- * and rolling showtimes. (Demo users live in identity-service, coupons in booking-service - each service seeds its own data.)
+ * Seeds an empty catalog with demo data: 5 cities, 10 cinemas, 20 screens, 13 movies and rolling showtimes.
  *
- * <p>It deliberately goes through the normal use-case services (not SQL inserts), so seeding exercises
- * the real flow: scheduling a show publishes ShowScheduled on Kafka -> booking-service builds the seat
- * inventory from the event. On every start it tops up shows for the next {@value #DAYS_AHEAD} days,
- * so the demo never runs out of future showtimes.
+ * <p>Uses the regular application services instead of SQL, so scheduling a show publishes ShowScheduled and
+ * booking-service builds the seat inventory as it would in production. On every start it adds shows for the
+ * next {@value #DAYS_AHEAD} days.
  *
- * <p>Movies are real, well-known titles (public facts, our own synopses). Cinemas, shows, prices and users are made up.
+ * <p>Movie facts are public; synopses, cinemas, prices and ratings are made up.
  */
 @Component
 @ConditionalOnProperty(name = "bookkaro.demo.enabled", havingValue = "true")
@@ -50,10 +48,7 @@ class DemoCatalogSeeder implements ApplicationRunner {
     private static final List<LocalTime> SLOTS = List.of(LocalTime.of(10, 0), LocalTime.of(13, 30),
             LocalTime.of(17, 0), LocalTime.of(20, 30));
 
-    /**
-     * Poster images hosted by TMDB (themoviedb.org) - we only store the LINK, the image stays on their CDN.
-     * Checked to load on 7 Dec 2026. An admin can change any of them in Admin > Movies.
-     */
+    /** TMDB poster URLs (only the link is stored). Editable in Admin > Movies. */
     private static final String TMDB_IMAGES = "https://image.tmdb.org/t/p/w500/";
     private static final Map<String, String> POSTERS = Map.ofEntries(
             Map.entry("RRR", TMDB_IMAGES + "wE0I6efAW4cDDmZQWtwZMOW44EJ.jpg"),
@@ -82,10 +77,7 @@ class DemoCatalogSeeder implements ApplicationRunner {
         this.clusterLock = clusterLock;
     }
 
-    /**
-     * With several replicas (Kubernetes!) every instance starts this seeder at the same time. The cluster
-     * lock lets exactly one of them seed; the others skip - no duplicate cities, no unique-key crash.
-     */
+    /** Guarded by a cluster lock so only one replica seeds. */
     @Override
     public void run(ApplicationArguments args) {
         boolean ran = clusterLock.runExclusively("demo-catalog-seeder", this::seed);
@@ -101,7 +93,7 @@ class DemoCatalogSeeder implements ApplicationRunner {
         log.info("Demo catalog ready: {} new shows scheduled", scheduled);
     }
 
-    // ------------------------------------------------------------------ static catalog
+    // --- static catalog
 
     private record VenueSeed(String name, String address, List<String> amenities, boolean hasImax) {
     }
@@ -153,9 +145,8 @@ class DemoCatalogSeeder implements ApplicationRunner {
             }
         });
 
-        // Real, well-known movies so the demo feels familiar. Facts (title, year, director, cast, runtime) are public;
-        // the one-line synopses are our own. Ratings/votes are made-up BookKaro audience numbers.
-        // Real poster images are added at runtime by TmdbPosterService when TMDB_API_KEY is set.
+        // Movie facts are public; synopses are our own and ratings are invented.
+        // TmdbPosterService fills in posters at runtime when TMDB_API_KEY is set.
         movie("RRR", "Two real-life revolutionaries, reimagined as friends on opposite sides, take on the British Raj in 1920s India.",
                 182, Certificate.UA, LocalDate.of(2022, 3, 25), "S. S. Rajamouli", "N. T. Rama Rao Jr., Ram Charan, Alia Bhatt, Ajay Devgn",
                 set("Telugu", "Hindi", "Tamil"), set("Action", "Drama"), "#b45309", POSTERS.get("RRR"), 8.8, 48210);
@@ -206,7 +197,7 @@ class DemoCatalogSeeder implements ApplicationRunner {
         catalogAdmin.seedRating(movie.getId(), rating, votes);
     }
 
-    /** Databases created by an older version have the movies but no images: fill them in (never overwrites). */
+    /** Backfills posters for databases seeded by older versions; never overwrites. */
     private void addMissingPosters() {
         for (MovieCardView movie : catalogAdmin.allMovies()) {
             String url = POSTERS.get(movie.title());
@@ -214,9 +205,9 @@ class DemoCatalogSeeder implements ApplicationRunner {
         }
     }
 
-    // ------------------------------------------------------------------ rolling showtimes
+    // --- rolling showtimes
 
-    /** Ensures every screen has shows for today + the next days (only slots still in the future). */
+    /** Ensures every screen has shows for today and the following days (future slots only). */
     private int topUpShows() {
         List<MovieCardView> movies = catalog.movies(null, null, null, null, PageRequest.of(0, 50)).content();
         if (movies.isEmpty()) return 0;

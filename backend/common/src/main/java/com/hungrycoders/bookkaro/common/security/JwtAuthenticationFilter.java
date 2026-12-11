@@ -14,11 +14,10 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Reads "Authorization: Bearer &lt;jwt&gt;" and, if valid, tells Spring Security who the caller is.
- * Pattern: <b>Chain of Responsibility</b> - one link in Spring Security's filter chain.
+ * Authenticates requests carrying "Authorization: Bearer &lt;jwt&gt;".
  *
- * <p>Not a @Component on purpose: Spring Boot would otherwise ALSO register it as a plain servlet
- * filter and it would run twice. {@link SecurityConfig} adds it to the security chain only.
+ * <p>Not a @Component: Boot would also register it as a servlet filter and it would run twice.
+ * {@link SecurityConfig} adds it to the security filter chain.
  */
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 

@@ -1,14 +1,13 @@
 /**
- * Tiny parser for the Server-Sent Events text format. The server writes blocks separated by a blank line:
+ * Parses the Server-Sent Events text format. Blocks are separated by a blank line:
  *
  *   event: notification
  *   id: 42
  *   data: {"id":42,"title":"Booking confirmed"}
  *
- *   : keep-alive              <- a comment (heartbeat), ignored
+ *   : keep-alive              <- comment (heartbeat), ignored
  *
- * Network chunks can cut a block anywhere, so we keep the unfinished tail and wait for more text.
- * Pure function (no React, no fetch) -> easy to unit test.
+ * An incomplete trailing block is returned in `rest` to be prepended to the next chunk.
  *
  * @returns {{ events: {event: string, id?: string, data: string}[], rest: string }}
  */

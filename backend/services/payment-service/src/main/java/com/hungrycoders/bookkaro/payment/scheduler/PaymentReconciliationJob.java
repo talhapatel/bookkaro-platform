@@ -18,14 +18,9 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * <b>Reconciliation</b>: the safety net every real payment system has.
- *
- * <p>Browser callbacks get lost (tab closed), webhooks get lost (server down, no public URL in dev).
- * Every minute this job asks the provider about payments still INITIATED:
- * <ul>
- *   <li>provider says paid -> complete as SUCCEEDED (booking gets confirmed or auto-refunded by the saga)</li>
- *   <li>provider says failed/expired, or nothing happened for {@value #ABANDON_AFTER_MINUTES} minutes -> FAILED</li>
- * </ul>
+ * Reconciles INITIATED payments with the provider every minute, in case the browser callback or webhook
+ * was lost. Paid at the provider: completed as SUCCEEDED. Failed, expired or untouched for
+ * {@value #ABANDON_AFTER_MINUTES} minutes: marked FAILED.
  */
 @Component
 class PaymentReconciliationJob {
@@ -59,7 +54,7 @@ class PaymentReconciliationJob {
             ProviderStatus status;
             try {
                 status = payment.getProviderOrderId() == null
-                        ? ProviderStatus.failed("Payment did not complete")   // instant gateway crashed mid-way
+                        ? ProviderStatus.failed("Payment did not complete")   // instant gateway failed part way
                         : router.fetchStatus(router.gatewayNamed(payment.getGateway()), payment.getProviderOrderId());
             } catch (RuntimeException providerDown) {
                 log.warn("Reconciliation could not reach {} for payment {}: {}", payment.getGateway(), payment.getId(),

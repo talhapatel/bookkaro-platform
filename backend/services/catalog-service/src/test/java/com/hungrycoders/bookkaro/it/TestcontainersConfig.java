@@ -7,9 +7,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * A REAL Postgres (the same pgvector image as docker-compose) started in Docker for the tests.
- * {@code @ServiceConnection} points the DataSource at it - no URLs or passwords to configure.
- * Why not H2? It lacks what we rely on (SKIP LOCKED, advisory locks, partial indexes, pgvector).
+ * Postgres (same pgvector image as docker-compose) via Testcontainers, wired with {@code @ServiceConnection}.
+ * Not H2: the code uses SKIP LOCKED, advisory locks, partial indexes and pgvector.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfig {

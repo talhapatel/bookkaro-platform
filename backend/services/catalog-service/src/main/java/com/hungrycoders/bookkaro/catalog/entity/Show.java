@@ -30,7 +30,7 @@ public class Show extends BaseEntity {
 
     public enum Status { SCHEDULED, CANCELLED }
 
-    /** Cleaning + ads between two shows on the same screen. */
+    /** Gap between two shows on the same screen (cleaning, ads). */
     public static final int CLEANING_MINUTES = 20;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -68,10 +68,7 @@ public class Show extends BaseEntity {
     protected Show() {
     }
 
-    /**
-     * Factory method with all the invariants of a valid show in ONE place
-     * (a <b>rich domain model</b> instead of an "anemic" entity full of setters).
-     */
+    /** Creates a show, checking all invariants. */
     public static Show schedule(Movie movie, Screen screen, LocalDateTime start, String language, ShowFormat format,
                                 Map<SeatCategory, BigDecimal> prices, LocalDateTime now) {
         if (!start.isAfter(now)) throw BookKaroException.badRequest("A show must start in the future");

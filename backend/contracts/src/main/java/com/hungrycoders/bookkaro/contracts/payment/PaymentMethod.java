@@ -1,11 +1,11 @@
 package com.hungrycoders.bookkaro.contracts.payment;
 
 /**
- * How the customer pays.
+ * Payment method.
  * <ul>
- *   <li>{@code CARD}, {@code UPI} - built-in sandbox (mock) gateways: instant result, no account needed</li>
- *   <li>{@code RAZORPAY} - Razorpay Checkout popup in TEST mode (cards, UPI, netbanking, wallets)</li>
- *   <li>{@code STRIPE} - Stripe Checkout hosted page in TEST mode (redirect)</li>
+ *   <li>{@code CARD}, {@code UPI}: built-in sandbox gateways, instant result</li>
+ *   <li>{@code RAZORPAY}: Razorpay Checkout (test mode)</li>
+ *   <li>{@code STRIPE}: Stripe Checkout hosted page (test mode)</li>
  * </ul>
  */
 public enum PaymentMethod {

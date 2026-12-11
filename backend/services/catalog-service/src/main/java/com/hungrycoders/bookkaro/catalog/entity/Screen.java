@@ -21,8 +21,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * An auditorium. Screen is the <b>Aggregate Root</b> for its seats: seats are only created through
- * the screen ({@link ScreenLayoutBuilder}) and saved with it (cascade ALL).
+ * An auditorium. Owns its seats: they are created through {@link ScreenLayoutBuilder} and saved with the
+ * screen (cascade ALL).
  */
 @Entity
 @Table(name = "screen", schema = "catalog")

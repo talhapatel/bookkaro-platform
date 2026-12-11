@@ -4,8 +4,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Something the AI prepared that only the customer can approve - e.g. "pay Rs 560 for 2 seats".
- * It is the UI's "Confirm" card, and the reason the model can never move money on its own.
+ * An action the assistant prepared that the user must confirm, e.g. "pay Rs 560 for 2 seats".
+ * Shown as a Confirm card; the model cannot execute it on its own.
  */
 public record PendingAction(UUID id, long userId, String conversationKey, Type type, long bookingId, String summary,
                             Status status, String result, Instant expiresAt, Instant createdAt) {

@@ -1,39 +1,20 @@
-# =====================================================================================
-# BookKaro - MICROSERVICES on your laptop.
+# Local development stack for BookKaro.
 #
-#   browser ──► gateway (Spring Cloud Gateway, :3000) ──► frontend (React)
-#                         │
-#                         └─► /api/v1/<area> ──► identity · catalog · booking · payment · notification · assistant
-#                                                   │ each service: its OWN database (one Postgres server)
-#                                                   └ events between services: Kafka   · cache: Redis
+#   docker compose up -d --build                  build and start (core services)
+#   docker compose up -d --build booking-service  rebuild one service
+#   docker compose logs -f booking-service
+#   docker compose down -v                        stop and drop volumes (demo data is re-seeded on next start)
 #
-#   Start:              docker compose up -d --build        (builds the code; first time ~5-10 min, then 1-2 min)
-#   FAST start:         set IMAGE_PREFIX + IMAGE_TAG in .env (see .env.example), then
-#                       docker compose pull && docker compose up -d       (downloads the images CI built: ~2 min)
-#   Rebuild one:        docker compose up -d --build booking-service
-#   FULL or LITE:       COMPOSE_PROFILES=full in .env adds the AI assistant, Grafana and Kafka UI (~1.5 GB more).
-#                       Without it (lite): the core app only.
-#   See what runs:      docker compose ps
-#   Read the logs:      docker compose logs -f booking-service
-#   Stop / start:       docker compose stop   ·   docker compose start
-#   Delete everything:  docker compose down -v                (database too: fresh demo data next start)
+# Settings come from .env (see .env.example):
+#   COMPOSE_PROFILES=full        also start assistant-service, Grafana (:3001) and Kafka UI (:8090)
+#   COMPOSE_PROFILES=full,ollama + local LLM
+#   IMAGE_PREFIX / IMAGE_TAG     run the images published by CI instead of building locally
 #
-# AI assistant: settings come from your .env file (copy .env.example to .env):
-#   Groq, free cloud AI (recommended):  AI_CHAT_PROVIDER=openai + GROQ_API_KEY=gsk_...
-#   Ollama on your computer:            AI_CHAT_PROVIDER=ollama + AI_PROVIDER_LABEL=ollama, and
-#                                       COMPOSE_PROFILES=full,ollama in .env
-#   Nothing set: the assistant still works in "basic mode" (rules instead of AI).
-#
-# THIS file has everything: the app and, in full mode, Grafana (traces/metrics/logs) and Kafka UI. Containers talk to each other on
-# Docker's network using SERVICE NAMES as host names (http://booking-service:8083) - that is service discovery.
-# Published on your laptop (127.0.0.1 only):
-#   3000 the app + API (gateway) · 3001 Grafana · 8090 Kafka UI
-#   8081-8086 each service directly (Swagger UI) · 15432 Postgres · 16379 Redis · 19094 Kafka  -> run a service
-#   from your IDE with DB_PORT=15432 REDIS_PORT=16379 KAFKA_BOOTSTRAP=localhost:19094 (docs/START_HERE.md)
-# =====================================================================================
+# Host ports (bound to 127.0.0.1): 3000 gateway, 8081-8086 services, 15432 Postgres, 16379 Redis, 19094 Kafka.
+# To run a service from the IDE: DB_PORT=15432 REDIS_PORT=16379 KAFKA_BOOTSTRAP=localhost:19094
 name: bookkaro
 
-# Settings every Spring Boot service shares (a YAML anchor: written once, merged into each service below)
+# Shared settings for the Spring Boot services
 x-spring-service: &spring-service
   restart: unless-stopped
   environment: &spring-env
@@ -47,17 +28,15 @@ x-spring-service: &spring-service
     REDIS_HEALTH: "true"
     JWT_SECRET: ${JWT_SECRET:-docker-demo-secret-change-me-0123456789abcdef}
     DEMO_DATA: "true"
-    # service discovery = Docker's DNS: the container name is the host name
     IDENTITY_SERVICE_URL: http://identity-service:8081
     CATALOG_SERVICE_URL: http://catalog-service:8082
     BOOKING_SERVICE_URL: http://booking-service:8083
     PAYMENT_SERVICE_URL: http://payment-service:8084
-    # every service sends traces + metrics to Grafana's collector (one trace = one request across services)
     MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://observability:4318/v1/traces
-    OTEL_EXPORT: ${OTEL_EXPORT:-false}       # true in .env (full mode, Grafana running)
+    OTEL_EXPORT: ${OTEL_EXPORT:-false}    # enable together with the full profile
     TRACING_SAMPLING: ${TRACING_SAMPLING:-0.0}
     OTEL_METRICS_ENDPOINT: http://observability:4318/v1/metrics
-  mem_limit: 512m                 # 6 JVMs on a laptop: each gets a small, fixed budget
+  mem_limit: 512m
   depends_on:
     db-init:
       condition: service_completed_successfully
@@ -67,15 +46,15 @@ x-spring-service: &spring-service
       condition: service_healthy
 
 services:
-  # ---------------------------------------------------------------- data
+  # --- infrastructure
   postgres:
-    restart: unless-stopped              # come back by itself after Docker Desktop restarts
-    image: pgvector/pgvector:pg17          # Postgres + the pgvector extension (assistant's embeddings)
+    restart: unless-stopped
+    image: pgvector/pgvector:pg17          # pgvector is used by assistant-service
     environment:
       POSTGRES_DB: postgres
       POSTGRES_USER: bookkaro
       POSTGRES_PASSWORD: ${DB_PASSWORD:-bookkaro}
-    ports: ["127.0.0.1:15432:5432"]       # for your IDE / a DB client (unusual port: no clash with a local Postgres)
+    ports: ["127.0.0.1:15432:5432"]
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -84,7 +63,7 @@ services:
       timeout: 3s
       retries: 30
 
-  db-init:                                 # one-shot job: create the six databases if they are missing, then exit
+  db-init:                                 # creates the per-service databases, then exits
     image: pgvector/pgvector:pg17
     depends_on:
       postgres:
@@ -92,13 +71,13 @@ services:
     environment:
       PGPASSWORD: ${DB_PASSWORD:-bookkaro}
     volumes:
-      - ./infra/postgres/create-databases.sql:/create-databases.sql:ro,z   # z: lets SELinux hosts (Oracle Linux) share the file
+      - ./infra/postgres/create-databases.sql:/create-databases.sql:ro,z   # :z for SELinux hosts
     command: ["psql", "-h", "postgres", "-U", "bookkaro", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-q", "-f", "/create-databases.sql"]
     restart: "no"
 
   redis:
-    restart: unless-stopped              # come back by itself after Docker Desktop restarts
-    image: redis:7-alpine                  # shared cache (keys prefixed per service) + rate-limit counters
+    restart: unless-stopped
+    image: redis:7-alpine                  # cache and rate-limit counters
     ports: ["127.0.0.1:16379:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -107,9 +86,9 @@ services:
       retries: 30
 
   kafka:
-    restart: unless-stopped              # come back by itself after Docker Desktop restarts
-    image: apache/kafka:3.9.0              # single-node KRaft broker (no ZooKeeper)
-    ports: ["127.0.0.1:19094:9094"]        # EXTERNAL listener, for your IDE: KAFKA_BOOTSTRAP=localhost:19094
+    restart: unless-stopped
+    image: apache/kafka:3.9.0              # single-node KRaft
+    ports: ["127.0.0.1:19094:9094"]        # EXTERNAL listener for clients on the host
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -131,7 +110,7 @@ services:
       timeout: 10s
       retries: 30
 
-  # ---------------------------------------------------------------- the six services (one image per service)
+  # --- services
   identity-service:
     <<: *spring-service
     build: { context: ./backend, args: { SERVICE: identity-service } }
@@ -145,7 +124,7 @@ services:
     ports: ["127.0.0.1:8082:8082"]
     environment:
       <<: *spring-env
-      TMDB_API_KEY: ${TMDB_API_KEY:-}      # optional: real movie posters (free key from themoviedb.org)
+      TMDB_API_KEY: ${TMDB_API_KEY:-}      # optional, poster lookup
 
   booking-service:
     <<: *spring-service
@@ -160,7 +139,7 @@ services:
     ports: ["127.0.0.1:8084:8084"]
     environment:
       <<: *spring-env
-      # real payment sandboxes (optional; blank = only the built-in sandbox card/UPI are offered)
+      # optional payment provider sandboxes; empty = built-in test provider only
       PUBLIC_URL: http://localhost:${UI_PORT:-3000}
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
@@ -175,42 +154,41 @@ services:
     ports: ["127.0.0.1:8085:8085"]
 
   assistant-service:
-    profiles: ["full"]                     # FULL mode only (COMPOSE_PROFILES=full in .env)
+    profiles: ["full"]
     <<: *spring-service
     build: { context: ./backend, args: { SERVICE: assistant-service } }
     image: ${IMAGE_PREFIX:-}bookkaro-assistant-service:${IMAGE_TAG:-local}
     ports: ["127.0.0.1:8086:8086"]
     environment:
       <<: *spring-env
-      # Which AI? Set in .env (see the top of this file). Spring AI's "openai" client works with Groq too,
-      # because Groq speaks the OpenAI API: only the address (OPENAI_BASE_URL) is different.
+      # Groq exposes an OpenAI-compatible API, so the openai client is used with a different base URL.
       AI_CHAT_PROVIDER: ${AI_CHAT_PROVIDER:-none}               # openai (= Groq) | ollama | none
       AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-none}
-      AI_PROVIDER_LABEL: ${AI_PROVIDER_LABEL:-groq}             # the name shown in the chat header
+      AI_PROVIDER_LABEL: ${AI_PROVIDER_LABEL:-groq}
       OPENAI_API_KEY: ${GROQ_API_KEY:-not-set}
       OPENAI_BASE_URL: https://api.groq.com/openai/v1
       OPENAI_CHAT_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
       OPENAI_MODELS: ${GROQ_MODELS:-openai/gpt-oss-20b,openai/gpt-oss-120b}
-      OLLAMA_BASE_URL: http://ollama:11434                       # only used with AI_CHAT_PROVIDER=ollama
+      OLLAMA_BASE_URL: http://ollama:11434
       OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b}
       OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
       OLLAMA_NUM_THREADS: ${OLLAMA_NUM_THREADS:-4}
       AI_FALLBACK_MODEL: ${OLLAMA_FALLBACK_MODEL:-}
 
-  # ---------------------------------------------------------------- the front door
+  # --- edge
   frontend:
     build: ./frontend
     image: ${IMAGE_PREFIX:-}bookkaro-frontend:${IMAGE_TAG:-local}
     restart: unless-stopped
 
-  gateway:                                 # API gateway (Spring Cloud Gateway): the only container your browser talks to
+  gateway:                                 # Spring Cloud Gateway
     build: { context: ./backend, args: { SERVICE: gateway-service } }
     image: ${IMAGE_PREFIX:-}bookkaro-gateway:${IMAGE_TAG:-local}
     restart: unless-stopped
     ports:
       - "127.0.0.1:${UI_PORT:-3000}:8080"
     environment:
-      <<: *spring-env                      # JWT_SECRET (to check tokens), REDIS_HOST (rate limit), tracing
+      <<: *spring-env                      # needs JWT_SECRET, REDIS_HOST and the service URLs
     mem_limit: 512m
     depends_on:
       frontend:
@@ -218,17 +196,17 @@ services:
       redis:
         condition: service_healthy
 
-  # ---------------------------------------------------------------- see inside
-  observability:                           # Grafana + Prometheus + Tempo + Loki + OpenTelemetry collector, one container
-    profiles: ["full"]                     # FULL mode only
+  # --- tooling (full profile)
+  observability:                           # Grafana LGTM: OTLP collector, Prometheus, Tempo, Loki
+    profiles: ["full"]
     image: grafana/otel-lgtm:latest
     restart: unless-stopped
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
 
   kafka-ui:
-    profiles: ["full"]                     # FULL mode only
-    image: provectuslabs/kafka-ui:latest   # watch booking-events / payment-events live
+    profiles: ["full"]
+    image: provectuslabs/kafka-ui:latest
     restart: unless-stopped
     mem_limit: 512m
     environment:
@@ -239,29 +217,27 @@ services:
     depends_on:
       - kafka
 
-  # ---------------------------------------------------------------- optional: AI on your own computer
-  # Docker on a Mac has NO GPU, so the model runs on the CPU: small model, at most 4 CPUs and 6 GB, one answer at a time.
-  ollama:                                  # OPTIONAL local AI: only with  docker compose --profile ollama ...
+  # --- local LLM (ollama profile). CPU only on Docker Desktop for Mac, so keep the model small.
+  ollama:
     image: ollama/ollama:latest
-    restart: unless-stopped              # come back by itself after Docker Desktop restarts
+    restart: unless-stopped
     profiles: ["ollama"]
     cpus: ${OLLAMA_CPUS:-4}
     mem_limit: ${OLLAMA_MEMORY:-6g}
     environment:
-      OLLAMA_NUM_PARALLEL: 1          # one answer at a time (each parallel slot costs CPU + RAM)
-      OLLAMA_MAX_LOADED_MODELS: 2     # chat model + the small embedding model, never swapped on every message
+      OLLAMA_NUM_PARALLEL: 1
+      OLLAMA_MAX_LOADED_MODELS: 2     # chat + embedding model
       OLLAMA_KEEP_ALIVE: 30m
     volumes:
       - ollama:/root/.ollama
 
-  ollama-init:                             # one-shot job: download the model(s), then exit
+  ollama-init:                             # pulls the models, then exits
     image: ollama/ollama:latest
     profiles: ["ollama"]
     depends_on:
       - ollama
     environment:
       OLLAMA_HOST: ollama:11434
-    # chat model + a smaller FALLBACK model (used when the chat model needs more than 60 s)
     entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b} && ollama pull ${OLLAMA_FALLBACK_MODEL:-qwen2.5:0.5b} && if [ \"${AI_EMBEDDING_PROVIDER:-none}\" = ollama ]; then ollama pull ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}; fi"]
     restart: "no"
 

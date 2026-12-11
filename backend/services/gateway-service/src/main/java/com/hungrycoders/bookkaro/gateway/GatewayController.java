@@ -8,11 +8,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The gateway's own two answers (everything else is forwarded to a service):
- *   GET /gateway/health  -> "ok" (the uptime check and quick manual checks use it)
- *   /gateway/not-found   -> 404 in our error format, for /api/... paths no service owns and for /internal/...
- *                           (service-to-service endpoints are never reachable from outside). The route
- *                           "no-such-api" in application.yml forwards those requests here.
+ * Endpoints served by the gateway itself: a health check, and the 404 response used by the no-such-api route
+ * for unknown /api paths and for /internal/**.
  */
 @RestController
 class GatewayController {

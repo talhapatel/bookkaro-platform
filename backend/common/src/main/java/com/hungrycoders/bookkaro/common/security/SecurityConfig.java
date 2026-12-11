@@ -21,14 +21,14 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Stateless JWT security - the same rules in every service (it comes from this shared library).
+ * Stateless JWT security shared by all services.
  * <ul>
- *   <li>/api/v1/admin/** -> ADMIN role</li>
- *   <li>/internal/** -> SERVICE role (other BookKaro services only)</li>
- *   <li>endpoints declared by the service via {@link PublicEndpoints} -> anyone</li>
- *   <li>everything else -> any logged-in user</li>
+ *   <li>/api/v1/admin/** requires ADMIN</li>
+ *   <li>/internal/** requires SERVICE</li>
+ *   <li>{@link PublicEndpoints} declared by the service are open</li>
+ *   <li>everything else requires authentication</li>
  * </ul>
- * Finer rules ("only the owner can cancel") live in the services, where the business knowledge is.
+ * Resource-level rules (e.g. only the owner may cancel) are enforced in the services.
  */
 @Configuration
 @EnableWebSecurity
@@ -39,7 +39,7 @@ class SecurityConfig {
     SecurityFilterChain apiSecurity(HttpSecurity http, JwtTokenService tokens,
                                     List<PublicEndpoints> servicePublicEndpoints) throws Exception {
         http
-                .csrf(AbstractHttpConfigurer::disable) // no cookies -> no CSRF risk
+                .csrf(AbstractHttpConfigurer::disable) // stateless, no cookies
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
@@ -49,9 +49,7 @@ class SecurityConfig {
                         .accessDeniedHandler((req, res, ex) ->
                                 writeProblem(res, ErrorCode.FORBIDDEN, "You are not allowed to do this")))
                 .authorizeHttpRequests(auth -> {
-                    // Server-Sent Events / async responses: Spring re-dispatches the SAME request when the stream ends.
-                    // It was already authorised on the way in, so don't check it a second time (there is no JWT filter
-                    // run on that internal dispatch).
+                    // Async/SSE responses are re-dispatched without the JWT filter; the request was already authorised.
                     auth.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll();
                     auth.requestMatchers("/actuator/health/**", "/actuator/info", "/error").permitAll();
                     auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
@@ -61,7 +59,7 @@ class SecurityConfig {
                             else auth.requestMatchers(rule.method(), rule.pattern()).permitAll();
                         }
                     }
-                    // service-to-service endpoints: never routed by the API gateway, and only SERVICE tokens get in
+                    // service-to-service endpoints, not routed by the gateway
                     auth.requestMatchers("/internal/**").hasRole(Role.SERVICE.name());
                     auth.requestMatchers("/api/v1/admin/**", "/actuator/**").hasRole(Role.ADMIN.name());
                     auth.anyRequest().authenticated();

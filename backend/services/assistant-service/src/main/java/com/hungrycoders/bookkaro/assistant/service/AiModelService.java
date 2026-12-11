@@ -20,12 +20,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /**
- * Which AI models can the customer pick? Smaller models answer much faster on a laptop but follow
- * instructions less reliably - the chat lets the user choose (e.g. qwen2.5:1.5b when 3b feels slow).
+ * Models offered in the chat's model picker.
  *
- * <p>For Ollama the list = models already downloaded + a few suggested ones an admin can download
- * (Admin &gt; AI &amp; RAG). For OpenAI it is the configured list. The chosen model is sent with each chat
- * message and validated here, so nobody can make the server call a model we did not offer.
+ * <p>For Ollama: downloaded models plus a few suggested ones an admin can pull (Admin &gt; AI &amp; RAG).
+ * For OpenAI-compatible APIs: the configured list. The model sent with each message is validated against
+ * this list.
  */
 @Service
 public class AiModelService {
@@ -44,13 +43,13 @@ public class AiModelService {
 
     private final boolean enabled;
     private final String provider;
-    private final String label;            // what the UI shows: "groq", "gemini", "ollama"...
+    private final String label;            // e.g. "groq", "ollama"
     private final String defaultModel;
-    private final String fallbackModel;    // optional, e.g. qwen2.5:1.5b; blank = pick the next smaller downloaded model
+    private final String fallbackModel;    // optional; empty selects the next smaller downloaded model
     private final String ollamaUrl;
     private final AssistantProperties props;
-    private final RestClient quick;                     // short timeouts: listing models
-    private final RestClient slow;                      // no read timeout: downloading a model takes minutes
+    private final RestClient quick;
+    private final RestClient slow;                      // no read timeout: pulls take minutes
     private final Set<String> downloading = ConcurrentHashMap.newKeySet();
     private final Map<String, String> downloadErrors = new ConcurrentHashMap<>();
 
@@ -74,12 +73,12 @@ public class AiModelService {
         this.slow = RestClient.builder().baseUrl(ollamaUrl).build();
     }
 
-    /** Display name: "ollama", "openai", or a label like "groq" for an OpenAI-compatible API. */
+    /** Display name: "ollama", "openai", or a configured label for a compatible API. */
     public String provider() {
         return label;
     }
 
-    /** True for Ollama (runs on this machine, usually a CPU) - false for cloud APIs. */
+    /** True for Ollama (local, usually CPU-only). */
     public boolean isLocal() {
         return "ollama".equals(provider);
     }
@@ -88,7 +87,7 @@ public class AiModelService {
         return defaultModel;
     }
 
-    /** Models for the picker, default first. */
+    /** Picker entries, default first. */
     public List<ModelOption> models() {
         if (!enabled) return List.of();
         Map<String, ModelOption> options = new LinkedHashMap<>();
@@ -106,7 +105,7 @@ public class AiModelService {
         return List.copyOf(options.values());
     }
 
-    /** The model to use for one chat message: the user's choice if it is offered and ready, else the default. */
+    /** The requested model if offered and available, otherwise the default. */
     public String resolve(String requested) {
         if (!enabled || requested == null || requested.isBlank() || requested.equals(defaultModel)) return defaultModel;
         var chosen = models().stream().filter(m -> m.name().equals(requested)).findFirst()
@@ -124,8 +123,8 @@ public class AiModelService {
     }
 
     /**
-     * The model to try when {@code model} is too slow: the configured fallback (bookkaro.ai.fallback-model), else the
-     * biggest DOWNLOADED Ollama model that is smaller than it (qwen2.5:3b -> qwen2.5:1.5b -> qwen2.5:0.5b).
+     * Fallback when {@code model} is too slow: bookkaro.ai.fallback-model, or else the largest downloaded Ollama
+     * model smaller than it.
      */
     public java.util.Optional<String> smallerModelThan(String model) {
         if (!enabled || model == null) return java.util.Optional.empty();
@@ -142,11 +141,11 @@ public class AiModelService {
                 .map(Map.Entry::getKey);
     }
 
-    /** Admin: download an Ollama model in the background ("ollama pull"). */
+    /** Starts an "ollama pull" in the background. */
     public void download(String model) {
         if (!"ollama".equals(provider)) throw BookKaroException.badRequest("Downloading models works with Ollama only");
         if (model == null || !MODEL_NAME.matcher(model).matches()) throw BookKaroException.badRequest("Invalid model name");
-        if (!downloading.add(model)) return; // already downloading
+        if (!downloading.add(model)) return;
         downloadErrors.remove(model);
         Thread.ofVirtual().name("ollama-pull-" + model).start(() -> {
             try {
@@ -162,7 +161,7 @@ public class AiModelService {
         });
     }
 
-    /** name -> size in bytes, for models already downloaded in Ollama. Empty when Ollama is unreachable. */
+    /** Downloaded Ollama models by size in bytes; empty if Ollama is unreachable. */
     @SuppressWarnings("unchecked")
     Map<String, Long> installedOllamaModels() {
         try {
@@ -187,7 +186,6 @@ public class AiModelService {
         return new ModelOption(name, name.equals(defaultModel), installed, downloading.contains(name), sizeGb, note);
     }
 
-    /** One entry of the model picker. */
     public record ModelOption(String name, boolean isDefault, boolean installed, boolean downloading, Double sizeGb,
                               String note) {
     }

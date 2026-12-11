@@ -5,11 +5,8 @@ import org.springframework.http.HttpMethod;
 import java.util.List;
 
 /**
- * Each service declares which of ITS endpoints are public (no login needed).
- *
- * <p>Why not one big list in SecurityConfig? Because then the common library would need to know every
- * service's URLs (tight coupling). With this interface a service just adds a bean.
- * Pattern: <b>Open/Closed principle</b> - open for extension, closed for modification.
+ * Lets each service declare its own public (unauthenticated) endpoints as a bean, so the common library
+ * doesn't need to know service URLs.
  */
 public interface PublicEndpoints {
 

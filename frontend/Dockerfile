@@ -1,10 +1,10 @@
-# Build once on the build machine's CPU (the output is plain HTML/JS); only the nginx stage is per-architecture.
+# The bundle is platform-independent, so build it on the build host's architecture.
 FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-# true = public demo build: the admin login is not shown (CI publishes the image with true)
+# true hides the admin login (set by CI for the public deployment)
 ARG VITE_PUBLIC_DEMO=false
 ENV VITE_PUBLIC_DEMO=${VITE_PUBLIC_DEMO}
 RUN npm run build
@@ -12,8 +12,7 @@ RUN npm run build
 FROM nginx:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
-# Which version is this? CI passes the commit and its time; version.sh adds the start time (= deploy time)
-# into /version.json when the container starts. Local builds say "local".
+# Build metadata for /version.json (see version.sh)
 ARG BUILD_SHA=local
 ARG BUILD_TIME=
 ENV BUILD_SHA=${BUILD_SHA} BUILD_TIME=${BUILD_TIME}
