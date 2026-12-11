@@ -169,7 +169,7 @@ jobs:
       SERVICE: ${{ matrix.name == 'gateway' && 'gateway-service' || endsWith(matrix.name, '-service') && matrix.name || '' }}
       CONTEXT: ${{ matrix.name == 'frontend' && 'frontend' || 'image' }}
       DOCKERFILE: ${{ matrix.name == 'frontend' && 'frontend/Dockerfile' || 'backend/Dockerfile' }}
-      TARGET: ${{ matrix.name == 'frontend' && '' || 'prebuilt' }}
+      TARGET: ${{ matrix.name != 'frontend' && 'prebuilt' || '' }}   # cond && '' || x always gives x: '' is falsy
       # ghcr.io names must be lowercase
       IMAGE: ghcr.io/${{ github.repository_owner }}/bookkaro-${{ matrix.name }}
       PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
