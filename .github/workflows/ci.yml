@@ -64,10 +64,19 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - name: Build + unit, architecture and integration tests
+      - name: Cache Maven distribution
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
+      - name: Download Maven
         run: |
           chmod +x mvnw
-          ./mvnw -B -ntp -pl services/${{ matrix.service }} -am verify
+          # Maven Central sometimes drops the download; retry before failing the job
+          for i in 1 2 3; do ./mvnw -B -v && exit 0; echo "retry $i"; sleep $((i * 10)); done
+          exit 1
+      - name: Build + unit, architecture and integration tests
+        run: ./mvnw -B -ntp -pl services/${{ matrix.service }} -am verify
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
