@@ -13,9 +13,9 @@ run services, though. The public demo on the free Oracle VM uses the setup you m
 | Images | built on the server | built once by **CI**, pulled from **GHCR**, pinned to a **commit SHA** |
 | Secrets | `.env` file on the server | **OpenBao** (open-source Vault) → **External Secrets Operator** → Kubernetes Secrets |
 | Deploying | SSH in, run a script | **GitOps**: push to `main`, **Argo CD** deploys; rollback = `git revert` |
-| Way in | localhost:3000 | **Traefik Ingress** (+ Cloudflare tunnel, or Let's Encrypt with cert-manager) |
+| Way in | localhost:3000 | **Traefik Ingress** with Let's Encrypt (cert-manager) |
 | Health | Compose health checks | startup / liveness / readiness probes, rolling updates with zero downtime, HPA |
-| Backups | none | nightly `pg_dumpall` CronJob, 7 days kept |
+| Backups | none | none yet (demo data is re-seeded on start) |
 | Cost | £0 | **£0** (all open source, Oracle Always Free) |
 
 Everything below is in the repo: `deploy/kubernetes/production/`, `deploy/argocd/`, `deploy/server/`, and the `gitops` job in
@@ -38,10 +38,10 @@ Everything below is in the repo: `deploy/kubernetes/production/`, `deploy/argocd
  │  openbao ns:  OpenBao (secrets, encrypted on disk) ◄── reads ── external-secrets ns: ESO           │
  │                                                                     │ writes Kubernetes Secrets    │
  │  bookkaro ns:                                                       ▼                              │
- │   Internet ─► Traefik (Ingress, :80/:443) ─┐       bookkaro-secrets, assistant-settings            │
- │   Cloudflare ─► cloudflared (HTTPS tunnel) ─┴─► gateway (SCG) ─► identity · catalog · booking ·   │
+ │   Internet ─► Traefik (Ingress, :80/:443)          bookkaro-secrets, assistant-settings            │
+ │                       └──────────────────────► gateway (SCG) ─► identity · catalog · booking ·   │
  │                                                                   payment · notification · assistant│
- │                                                    Postgres · Kafka · Redis · Grafana LGTM · backups│
+ │                                                    Postgres · Kafka · Redis                         │
  └────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -222,8 +222,7 @@ kubectl -n bookkaro get pods -w
 free -h                                      # whole stack: roughly 7-8 GB
 ```
 
-The app answers on **https://bookkaro-talha.duckdns.org** (and on the Cloudflare tunnel address the script printed,
-as a backup). For the domain, Oracle's **Security List** must allow ports 80 and 443: Oracle console → your VM → Subnet → Security List → Add
+The app answers on **https://bookkaro-talha.duckdns.org** (and on `http://<server-ip>`). For the domain, Oracle's **Security List** must allow ports 80 and 443: Oracle console → your VM → Subnet → Security List → Add
 Ingress Rule → source `0.0.0.0/0`, TCP, port `80,443`.
 
 ### Open the dashboards (nothing admin-related is exposed to the internet)
@@ -273,7 +272,6 @@ bash deploy/server/install.sh        # a fresh install
 | Why is a pod not starting? | `kubectl -n bookkaro describe pod <name>` (Events at the bottom) |
 | Restart everything | `kubectl -n bookkaro rollout restart deploy` |
 | Memory per pod | `kubectl top pods -A` |
-| Backups | `kubectl -n bookkaro get cronjob,jobs` · `kubectl -n bookkaro create job --from=cronjob/postgres-backup now` |
 | Change a secret | section 3, "Day-to-day" |
 | Pause GitOps (debugging) | Argo CD UI → app → disable auto-sync. Turn it back on afterwards! |
 
@@ -290,7 +288,6 @@ bash deploy/server/install.sh        # a fresh install
 | No NetworkPolicies | default-deny, then allow gateway → services → databases only |
 | Postgres, Kafka in pods; backups on the same disk | managed database and Kafka; backups copied to object storage, restores tested |
 | Argo CD admin password | SSO, RBAC per team, one Argo CD project per team |
-| Quick tunnel URL changes on restart | own domain, load balancer, WAF |
 
 ---
 

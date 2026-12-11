@@ -18,7 +18,6 @@ Every box was checked against the real config:
 | 6 services + frontend | `deploy/kubernetes/base/apps`, `deploy/kubernetes/base/apps` | ✅ |
 | Own database each, Kafka, Redis | `deploy/kubernetes/base/data` | ✅ |
 | Services also **call each other** | `backend/contracts/*Client.java` → `/internal/...` endpoints (e.g. payment asks booking the price) | ✅ added to the picture ("ask = HTTP /internal") |
-| Nightly backup | `deploy/kubernetes/production/backup.yaml` | ✅ added to the picture |
 | Argo CD, OpenBao + External Secrets, cert-manager | `deploy/argocd/` | ✅ not in the request path |
 | Monitoring | Grafana Cloud, **outside** the VM (set up in `deploy/README.md`) | ✅ survives the server |
 
@@ -70,7 +69,7 @@ features and fix reliability.
 | Observability | **Grafana Cloud** (free), outside the VM | separate monitoring stack + alerts + on-call | see problems even when the app is down |
 | Startup time | plain `java -jar` (10-minute startup probe) | CDS/AOT cache or GraalVM native images | fast scale-up and fast recovery |
 | Uptime check | **GitHub Actions every 30 min** (new) | probes from many countries every minute | know before customers tell you |
-| Backups | nightly dump on the VM, **+ Object Storage** (new) | point-in-time recovery, other region, tested restores | backups on the same disk die with it |
+| Backups | none (demo data is re-seeded) | point-in-time recovery, other region, tested restores | backups on the same disk die with it |
 | Disaster recovery | rebuild from git + backup | second region, RPO/RTO targets | survive losing a whole region |
 
 The **design** is already production-shaped (ingress, gateway, service per business area, database per service,
@@ -95,28 +94,11 @@ events, GitOps, secrets manager). Real production mostly adds **more copies** an
 `/gateway/health`, the website, `/api/v1/cities`, and that the HTTPS certificate has 14+ days left.
 If anything fails, the run goes red and **GitHub emails you**. Run it now: GitHub → Actions → **uptime** → Run workflow.
 
-### 3b. Backups that survive the server
+### 3b. Backups
 
-The nightly backup CronJob now has two steps: dump to the server's disk (as before), then **upload the same file to
-Oracle Object Storage** when `BACKUP_UPLOAD_URL` is set. One-time setup (all Always Free):
-
-1. Oracle console → **Storage → Buckets → Create bucket**, name `bookkaro-backups`, defaults.
-2. Open the bucket → **Pre-authenticated requests → Create**: target **Bucket**, access **Permit object writes**,
-   expiry one year ahead → **Create** → copy the URL (it ends in `/o/`). Treat it like a password.
-3. Optional: bucket → **Lifecycle policy rules → Create**: delete objects older than 30 days.
-4. Put the URL into OpenBao on the server (same way as the other secrets):
-   ```bash
-   # on the server, inside the repo folder
-   bash deploy/server/bao.sh kv patch secret/bookkaro/app BACKUP_UPLOAD_URL='https://objectstorage...../o/'
-   kubectl -n bookkaro annotate externalsecret bookkaro-secrets force-sync=$(date +%s) --overwrite
-   ```
-5. Test without waiting for 02:17:
-   ```bash
-   kubectl -n bookkaro create job --from=cronjob/postgres-backup backup-test
-   kubectl -n bookkaro logs job/backup-test -c upload      # "uploaded bookkaro-....sql.gz off the server"
-   ```
-   The file now shows in the bucket. **A backup you never restored is only a hope**: once, restore it into a
-   scratch database to prove it works.
+The server has no database backups: it runs a demo whose catalog is re-seeded on start, so losing the
+database only loses test bookings. For real data, add a nightly `pg_dump` CronJob that uploads to Oracle Object
+Storage, and test a restore once.
 
 ### 3c. Keep the VM from being stopped
 

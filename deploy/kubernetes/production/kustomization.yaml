@@ -2,8 +2,6 @@
 #   images         which image version runs (CI updates the newTag lines)
 #   secrets.yaml   passwords and keys, loaded from OpenBao
 #   ingress.yaml   HTTPS for bookkaro-talha.duckdns.org
-#   tunnel.yaml    backup URL through a Cloudflare tunnel
-#   backup.yaml    nightly database backup
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
@@ -13,8 +11,6 @@ resources:
   - ../base
   - secrets.yaml
   - ingress.yaml
-  - tunnel.yaml
-  - backup.yaml
 
 # newTag is the commit the image was built from. Set by CI; don't edit by hand.
 images:

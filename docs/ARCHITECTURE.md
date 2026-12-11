@@ -30,7 +30,6 @@
 
 On your laptop there is **no ingress**: `docker compose` publishes the gateway directly on `http://localhost:3000`, so
 the path is just `browser → gateway → service → DB`. On the Oracle server the ingress is added in front for HTTPS.
-The **Cloudflare tunnel** is a backup door that skips the ingress and goes straight to the gateway.
 
 ### How new code reaches that picture (delivery)
 
@@ -48,7 +47,7 @@ flowchart LR
   APP -->|"pull images"| REG
 ```
 
-The platform tools in the bottom strip of the HLD (Argo CD, OpenBao, cert-manager, backups) are **not in the request
+The platform tools in the bottom strip of the HLD (Argo CD, OpenBao, cert-manager) are **not in the request
 path** - they deploy, hold passwords, renew certificates and save data. Monitoring (Grafana Cloud) and the uptime
 check sit **outside** the server on purpose: they must keep working when it dies. Step-by-step deploy guide:
 [bookkaro-deploy-handbook.html](bookkaro-deploy-handbook.html).

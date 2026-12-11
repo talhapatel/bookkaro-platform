@@ -55,7 +55,7 @@ Think of the cluster as a **cinema company** 🎬:
 | `.env` with passwords | **Secret** `bookkaro-secrets`, written by External Secrets from OpenBao (`production/secrets.yaml`) | secrets are a separate, access-controlled object, never in git |
 | `depends_on` + the `db-init` job | **initContainer** `create-database` + **probes** | K8s doesn't order startup; pods wait/retry until ready |
 | `healthcheck:` | **startup / liveness / readiness probes** | three different questions, three different reactions (below) |
-| `ports: "3000:80"` on the gateway | **Ingress** (Traefik) for `bookkaro-talha.duckdns.org` + a Cloudflare tunnel | the door from the internet, with HTTPS |
+| `ports: "3000:80"` on the gateway | **Ingress** (Traefik) for `bookkaro-talha.duckdns.org` | the door from the internet, with HTTPS |
 | `docker compose up --scale booking-service=2` | `replicas` / HPA | more pods = no downtime if one dies; Kafka spreads the work |
 
 ## 4. How a request travels inside the cluster
@@ -166,7 +166,7 @@ Run these on the server and watch with `kubectl -n bookkaro get pods -w` in a se
 ```
 deploy/kubernetes/
 ├── base/          the whole platform, written once: apps/ (6 services, gateway, frontend), data/ (postgres, kafka, redis)
-└── production/    our server: GHCR images pinned to a commit, secrets from OpenBao, HTTPS ingress, tunnel, backups
+└── production/    our server: GHCR images pinned to a commit, secrets from OpenBao, HTTPS ingress
 ```
 
 An overlay says *only what's different* for one environment. A second environment (say `staging`) would be one more

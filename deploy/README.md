@@ -9,7 +9,7 @@ deploy/
 │   │   ├── apps/        6 services, gateway, frontend
 │   │   ├── data/        postgres, kafka, redis
 │   │   └── config.yaml  shared settings (hosts, ports)
-│   └── production/      our Oracle server: image versions, HTTPS, secrets, backup
+│   └── production/      our Oracle server: image versions, HTTPS, secrets
 ├── argocd/              what Argo CD installs on the server
 │   ├── root.yaml        applied once by hand; Argo CD installs everything in apps/
 │   ├── apps/            one file per Argo CD application

@@ -58,7 +58,6 @@ Two ways to run the same app:
 | **OpenBao + External Secrets** | OpenBao (a free Vault) is a safe for passwords on the server. External Secrets is the trusted helper that copies only what the app needs into Kubernetes Secrets. | A bank locker and the bank employee who fetches from it. |
 | **DNS / DuckDNS** | DNS turns a name into an IP address. DuckDNS gives us a free name that points to our server. | The internet's phone book. |
 | **HTTPS / certificate (cert-manager, Let's Encrypt)** | The padlock: an encrypted connection. Let's Encrypt gives free certificates; cert-manager gets and renews them automatically. | A sealed envelope with an official stamp. |
-| **Cloudflare tunnel** | A free extra https link to the server that works without a domain. | A back door with its own key. |
 | **Grafana** | Screens that show how fast and healthy the services are, plus their logs and traces. | The dashboard of a car. |
 
 ## Part 2 - every file and folder
@@ -156,8 +155,6 @@ Kustomize: a base written once, plus production/ for our server.
 | `deploy/kubernetes/production/kustomization.yaml` | Our server's version of the app: which images (from GHCR, pinned to a commit id), plus the extras below. CI rewrites the 8 newTag: lines. | The one folder Argo CD deploys. Changing a tag here = deploying that version. | 🖥 the server | Argo CD has nothing to deploy. |
 | `deploy/kubernetes/production/secrets.yaml` | Two ExternalSecrets: "make Secret bookkaro-secrets from OpenBao bookkaro/app" and the same for the AI settings. | Passwords come from the safe, never from Git. | 🖥 the server | Pods can't start: no passwords. |
 | `deploy/kubernetes/production/ingress.yaml` | The door from the internet to the gateway (Traefik), for bookkaro-talha.duckdns.org, with the certificate request and the http→https redirect. | People can open the site. | 🖥 the server | The site is unreachable from the internet. |
-| `deploy/kubernetes/production/tunnel.yaml` | A Cloudflare tunnel: a free backup https link. | A working link even without a domain. | 🖥 the server | Only the domain works. |
-| `deploy/kubernetes/production/backup.yaml` | A nightly job that dumps all databases, keeping 7 days, and uploads each dump to Oracle Object Storage when BACKUP_UPLOAD_URL is set. | You can restore data after a mistake, even if the whole server is lost. | 🖥 the server | No backups. |
 
 ### deploy/argocd/ - what Argo CD installs, in which order
 

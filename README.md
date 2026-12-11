@@ -137,7 +137,7 @@ learn one, know them all: [docs/CODE_STRUCTURE.md](docs/CODE_STRUCTURE.md).
 | ⭐ [START_HERE.md](docs/START_HERE.md) | run it, fix problems, first hour, reading order, tests, IDE setup, 2-week plan, exercises |
 | ⭐ [FILES_EXPLAINED.md](docs/FILES_EXPLAINED.md) | Docker, Kubernetes and deployment from zero, and **what every file is for** |
 | [DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | a 10-minute live demo: push a change, watch only that part deploy, prove it's live, roll back |
-| [PRODUCTION_EXPLAINED.md](docs/PRODUCTION_EXPLAINED.md) | how real production works vs ours, uptime monitor, off-server backups, **runbook when the site is down** |
+| [PRODUCTION_EXPLAINED.md](docs/PRODUCTION_EXPLAINED.md) | how real production works vs ours, uptime monitor, **runbook when the site is down** |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | the 6 services, **why these boundaries**, the **database schema of each**, how they work together (saga) |
 | [MICROSERVICES.md](docs/MICROSERVICES.md) | every building block: API gateway, **service discovery (why no Eureka)**, clients, circuit breakers, outbox, saga, security, config, tests |
 | [KAFKA.md](docs/KAFKA.md) | Kafka from zero with BookKaro's real use cases: topics, keys, consumer groups, guarantees, failures |
@@ -185,7 +185,7 @@ needs Docker) · `./mvnw -pl services/booking-service -am verify` (one service) 
 | Multi-instance safe (cluster lock for jobs, Redis rate limiter, chat memory in Postgres, outbox `SKIP LOCKED`) | ✅ done |
 | Real payment providers (Razorpay + Stripe test mode), webhooks, reconciliation, refunds | ✅ done |
 | Kubernetes manifests (Kustomize, probes, HPA, init containers) validated in CI; images published to GHCR | ✅ done |
-| GitOps deploy with Argo CD, multi-arch images pinned by commit SHA, secrets in OpenBao via External Secrets, HTTPS on a domain, nightly DB backups, live version in the footer | ✅ done |
+| GitOps deploy with Argo CD, multi-arch images pinned by commit SHA, secrets in OpenBao via External Secrets, HTTPS on a domain, live version in the footer | ✅ done |
 | Live notifications pushed to the browser (Server-Sent Events) | ✅ done |
 | Contract tests (Pact), Kafka dead-letter topics, schema registry | ⏳ next |
 | Refresh tokens / httpOnly cookies, asymmetric JWT keys (JWKS), mTLS, NetworkPolicies, KMS auto-unseal | ⏳ next |
