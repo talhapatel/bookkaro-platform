@@ -13,4 +13,4 @@
 | Read first | `ShowSeatRepository.claim` (atomic hold) → `BookingService` (hold, confirmPaid, cancel) → `rules/` (pricing, refunds, best seats) |
 
 Test alone: `cd backend && ./mvnw -pl services/booking-service -am verify` · in IntelliJ run
-`BookingServiceApplication` (see docs/START_HERE.md §6). Folders: docs/CODE_STRUCTURE.md §2.
+`BookingServiceApplication` (see README.md, "Run a service from IntelliJ"). Design: docs/ARCHITECTURE.md.

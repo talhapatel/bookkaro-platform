@@ -13,4 +13,4 @@
 | Read first | `AuthService` (register, login, JWT issue) → `AuthController` |
 
 Test alone: `cd backend && ./mvnw -pl services/identity-service -am verify` · in IntelliJ run
-`IdentityServiceApplication` (see docs/START_HERE.md §6). Folders: docs/CODE_STRUCTURE.md §2.
+`IdentityServiceApplication` (see README.md, "Run a service from IntelliJ"). Design: docs/ARCHITECTURE.md.

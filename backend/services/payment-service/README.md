@@ -13,4 +13,4 @@
 | Read first | `PaymentService.pay` (remote call outside the DB transaction) → `gateway/` → `event/RefundListener` |
 
 Test alone: `cd backend && ./mvnw -pl services/payment-service -am verify` · in IntelliJ run
-`PaymentServiceApplication` (see docs/START_HERE.md §6). Folders: docs/CODE_STRUCTURE.md §2.
+`PaymentServiceApplication` (see README.md, "Run a service from IntelliJ"). Design: docs/ARCHITECTURE.md.

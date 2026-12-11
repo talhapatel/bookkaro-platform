@@ -1,6 +1,7 @@
 # Deploy
 
-How BookKaro runs on the server. (For running it on your laptop, see `docker-compose.yml` in the repo root.)
+How BookKaro runs on the server. The full guide with diagrams is [docs/DEPLOY.md](../docs/DEPLOY.md).
+(For running it on your laptop, see the main README.)
 
 ```
 deploy/

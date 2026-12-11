@@ -13,4 +13,4 @@
 | Read first | `event/NotificationEventHandlers` → `NotificationDispatcher` → `channel/` (email, SMS, in-app) |
 
 Test alone: `cd backend && ./mvnw -pl services/notification-service -am verify` · in IntelliJ run
-`NotificationServiceApplication` (see docs/START_HERE.md §6). Folders: docs/CODE_STRUCTURE.md §2.
+`NotificationServiceApplication` (see README.md, "Run a service from IntelliJ"). Design: docs/ARCHITECTURE.md.

@@ -13,4 +13,4 @@
 | Read first | `CatalogAdminService.scheduleShow` (validation + event) and `CatalogBrowseService` (@Cacheable) |
 
 Test alone: `cd backend && ./mvnw -pl services/catalog-service -am verify` · in IntelliJ run
-`CatalogServiceApplication` (see docs/START_HERE.md §6). Folders: docs/CODE_STRUCTURE.md §2.
+`CatalogServiceApplication` (see README.md, "Run a service from IntelliJ"). Design: docs/ARCHITECTURE.md.

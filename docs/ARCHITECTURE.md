@@ -1,239 +1,186 @@
-# Architecture: business boundaries, data and flows
+# Architecture
 
-> Read this after [START_HERE.md](START_HERE.md). The building blocks (gateway, service discovery, Kafka, circuit breakers...)
-> are explained in [MICROSERVICES.md](MICROSERVICES.md). This page answers: **what are the services, why are they cut
-> this way, what data does each own, and how do they work together?**
+What the services are, what data each one owns, and how they work together.
 
-## 0. High-level design (HLD) - the whole system in one picture
-
-![BookKaro high-level architecture](images/hld.svg)
-
-### Follow one click: "book seat F7"
-
-| # | Box | What it does | Simple analogy |
-|---|---|---|---|
-| 1 | **Browser** | The React app sends `POST https://bookkaro-talha.duckdns.org/api/v1/bookings` | You post a letter |
-| - | **DNS (DuckDNS)** | Turns the name `bookkaro-talha.duckdns.org` into the server's IP address | The address book |
-| 2 | **Ingress (Traefik)** | The **front door of the server**. Ends HTTPS (padlock, certificate from cert-manager), checks the domain, passes the request inside the cluster | Building reception |
-| 3 | **API gateway (Spring Cloud Gateway)** | The **receptionist for the app**. Rejects forged/expired tokens, reads the path `/api/v1/bookings` and sends it to booking-service; rate limit per visitor (Redis) and a request id | Reception sends you to the right office |
-| 4 | **Microservice** (booking-service) | Business logic: checks the JWT, holds the seat. Finds other services by name (`http://catalog-service`) through Kubernetes DNS | The office that does the work |
-| 5 | **Data** | Writes to its **own** database `booking_db`, then publishes a `booking-events` message on Kafka. Payment and notification react to it later. Redis is the fast cache | The office's own filing cabinet + a notice board |
-
-### "Gateway first or ingress first?"
-
-**Ingress first, then the gateway.** They sound similar but have different jobs:
-
-- **Ingress** = the *server's* door. Kubernetes-level: one domain, HTTPS certificate, "let traffic into the cluster". It
-  knows nothing about bookings or payments.
-- **API gateway** = the *application's* router. It knows the business URLs (`/api/v1/auth`, `/api/v1/bookings`, ...)
-  and which service owns each.
-
-On your laptop there is **no ingress**: `docker compose` publishes the gateway directly on `http://localhost:3000`, so
-the path is just `browser → gateway → service → DB`. On the Oracle server the ingress is added in front for HTTPS.
-
-### How new code reaches that picture (delivery)
+## 1. One request, step by step
 
 ```mermaid
 flowchart LR
-  DEV["💻 Your Mac<br/>code + docker compose"] -->|"git push"| GH["GitHub<br/>repository"]
-  GH --> CI["GitHub Actions (CI)<br/>tests → build 8 images"]
-  CI -->|"push images"| REG[("GHCR<br/>image warehouse")]
-  CI -->|"commit new version<br/>deploy/kubernetes/production"| GH
-  subgraph VM["Oracle VM · k3s"]
-    ARGO["Argo CD"] -->|"apply"| APP["BookKaro pods"]
-    BAO["OpenBao<br/>(passwords)"] --> ESO["External Secrets"] -->|"Secret"| APP
-  end
-  ARGO -->|"reads every 2 min"| GH
-  APP -->|"pull images"| REG
+  B["1. Browser"] --> D["2. DuckDNS<br/>name to IP"]
+  D --> I["3. Ingress (Traefik)<br/>HTTPS"]
+  I --> G["4. API Gateway<br/>login check, routing"]
+  G --> S["5. booking-service<br/>does the work"]
+  S --> DB[("6. booking_db")]
+  S -.->|event| K{{"Kafka"}}
 ```
 
-The platform tools in the bottom strip of the HLD (Argo CD, OpenBao, cert-manager) are **not in the request
-path** - they deploy, hold passwords, renew certificates and save data. Monitoring (Grafana Cloud) and the uptime
-check sit **outside** the server on purpose: they must keep working when it dies. Step-by-step deploy guide:
-[bookkaro-deploy-handbook.html](bookkaro-deploy-handbook.html).
-
-> **How would a big company run this?** Same boxes, but many copies across 3 data centres, a CDN and firewall in
-> front, replicated databases and a second region for disasters: [PRODUCTION_EXPLAINED.md](PRODUCTION_EXPLAINED.md).
-
-## 1. The big picture (zoomed in: services and data, local view)
-
-```
-                         ┌──────────────────────── your browser ────────────────────────┐
-                         │  React app (frontend)                                         │
-                         └───────────────┬──────────────────────────────────────────────┘
-                                         │  http://localhost:3000   (one origin, no CORS)
-                         ┌───────────────▼──────────────┐
-                         │  API GATEWAY (Spring Cloud)   │  routes by URL prefix, JWT check, rate limit, request id
-                         └──┬────┬────┬────┬────┬────┬──┘
-          /auth /users      │    │    │    │    │    │   /assistant /mcp /admin/ai
-                  ┌─────────▼┐ ┌─▼────────┐ ┌▼─────────┐ ┌▼─────────┐ ┌▼────────────┐ ┌▼───────────┐
-                  │ identity │ │ catalog  │ │ booking  │ │ payment  │ │notification │ │ assistant  │
-                  │  :8081   │ │  :8082   │ │  :8083   │ │  :8084   │ │   :8085     │ │  :8086     │
-                  └────┬─────┘ └────┬─────┘ └────┬─────┘ └────┬─────┘ └──────┬──────┘ └─────┬──────┘
-                       │ own DB     │ own DB     │ own DB     │ own DB       │ own DB       │ own DB      
-                  identity_db  catalog_db  booking_db  payment_db  notification_db  assistant_db
-                                      (six databases on one Postgres server)
-
-     ════════════════════════════  Kafka: identity-events · catalog-events · booking-events · payment-events  ═══
-     Redis: cache (catalog) + rate-limit counters                     LLM: Ollama / Groq / Gemini (assistant only)
-```
-
-Two ways services talk (and only these two):
-
-| Style | When | Example in BookKaro |
+| Step | Box | Job |
 |---|---|---|
-| **Ask** - synchronous HTTP to `/internal/...` | I need an answer **now** to continue | payment asks booking "how much is booking 42?" before charging |
-| **Tell** - asynchronous Kafka event | something happened; whoever cares may react | payment says `PaymentSucceeded`; booking confirms, notification sends a ticket |
+| 1 | Browser | the React app calls `POST /api/v1/bookings` |
+| 2 | DuckDNS | turns `bookkaro-talha.duckdns.org` into the server's IP |
+| 3 | Ingress (Traefik) | the **server's** front door: HTTPS certificate, lets traffic into Kubernetes |
+| 4 | API Gateway (Spring Cloud Gateway) | the **app's** front door: rejects bad tokens, rate limit, sends `/api/v1/bookings` to booking-service |
+| 5 | booking-service | business logic: holds the seats |
+| 6 | Database + Kafka | saves to its **own** database, then tells other services with an event |
 
-Rule of thumb: **prefer events**. Every synchronous call is a runtime dependency: if booking-service is down, payment
-cannot charge. Events keep services working even when others are down (Kafka keeps the message).
+**Ingress vs gateway:** the ingress knows domains and HTTPS. The gateway knows our API URLs and which service owns
+each one. On your laptop there is no ingress; the gateway is on http://localhost:3000.
 
-## 2. Why these six services? (business boundaries)
+## 2. The six services
 
-We cut services along **business capabilities** - things the business would name, each with its own vocabulary and
-its own data - not along technical layers ("a database service", "a validation service" would be wrong). In
-Domain-Driven Design this is a **bounded context**.
-
-| Service | Business capability | Owns (source of truth) | Why it is separate |
+| Service | Port | Job | Owns (its own database) |
 |---|---|---|---|
-| **identity** | "Who are you?" | users, passwords, roles | Security-critical, small, changes rarely. Every other service only needs the JWT it issues. |
-| **catalog** | "What is on, where, when?" | cities, cinemas, screens, seat layouts, movies, show schedule | **Read-heavy** (browsing). Cached and scaled differently from booking. Edited by admins. |
-| **booking** | "Which seats are yours?" | seat inventory per show, holds, bookings, prices, coupons, refund rules | The **hard, write-heavy** core: concurrency, holds that expire. Needs strong consistency inside its own DB. |
-| **payment** | "Did the money move?" | payments, provider references, refunds | Talks to external providers (Razorpay, Stripe), compliance (PCI), different release rhythm. |
-| **notification** | "Tell the customer" | inbox messages | Pure consumer of events; may be slow or down without hurting bookings. |
-| **assistant** | "Help me in plain English" | chat memory, pending confirmations, RAG documents | Very different tech (LLMs), heavy and unpredictable load, experimental. Must not destabilise booking. |
+| **identity** | 8081 | login, issues the JWT | users, passwords, roles |
+| **catalog** | 8082 | movies, cinemas, show times | cities, venues, screens, seats, movies, shows |
+| **booking** | 8083 | seat holds and bookings | seat inventory per show, bookings, coupons |
+| **payment** | 8084 | take money, refund | payments, refunds |
+| **notification** | 8085 | inbox and live updates | notifications |
+| **assistant** | 8086 | AI chat | chat memory, pending AI actions, uploaded documents |
 
-### Same word, different meaning (why boundaries matter)
+Plus **gateway-service** (routing) and **frontend** (the React files).
 
-The word **"seat"** shows why one shared model would be a mess:
+**Why split this way?** Each service is one business area with its own data and its own load. Catalog is read a
+lot and cached. Booking is the hard part (many people, same seat). The AI is slow and heavy, so it is kept away from
+booking.
 
-- In **catalog**, a seat is *furniture*: row F, number 7, PRIME, in Audi 1. It exists once.
-- In **booking**, a seat is *inventory for one show*: F7 at the 8:30 PM show of RRR, `HELD` until 20:42 by booking 981.
+**Rules every service follows:**
 
-Same for **"show"**: catalog cares about the schedule (start, end, screen, prices); booking only needs a snapshot
-(movie title, venue, time) to print on a ticket. Each service keeps its OWN model of the concept. That is not
-duplication - it is two different things that share a name.
+- never read another service's database
+- never import another service's classes (Maven doesn't allow it)
+- service-to-service calls go to `/internal/...`, which the gateway never exposes
 
-### What a service never does
+## 3. How services talk: "ask" and "tell"
 
-- read or write another service's database (not even "just a quick join")
-- import another service's classes (Maven makes it impossible: services do not depend on each other)
-- call another service's public API meant for browsers - service-to-service calls go to `/internal/**`
-
-## 3. Data: one database per service
-
-Every service has its own database (`identity_db`, `catalog_db`, ...). Locally they share one Postgres **server** to
-save memory; in production each would typically get its own server or managed instance (RDS, Cloud SQL).
-
-Every database also has the same three **platform** tables, shipped in the `common` library:
-
-| Table | Pattern | Why |
+| Style | When | Example |
 |---|---|---|
-| `platform.outbox_event` | Transactional outbox | events are saved in the SAME transaction as the business change, then sent to Kafka |
-| `platform.processed_event` | Idempotent consumer | remembers which events this service already handled (Kafka may deliver twice) |
-| `platform.idempotency_record` | Idempotency key | a retried "create booking" / "pay" request returns the first result instead of acting twice |
+| **Ask**: HTTP call to `/internal/...` | I need an answer now | payment asks booking "how much is booking 42?" |
+| **Tell**: Kafka event | something happened; whoever cares reacts | payment says `PaymentSucceeded`; booking confirms |
 
-### Schema per service
+Prefer **tell**. If booking is down, its events wait in Kafka and are processed when it comes back.
 
-**identity_db** - `identity.app_user` (id, name, email *unique*, phone, password_hash (BCrypt), role, preferred_city)
+### The events
 
-**catalog_db**
+| Event | From | Who reacts |
+|---|---|---|
+| `UserRegistered` | identity | notification: welcome message |
+| `ShowScheduled` | catalog | booking: makes its own copy of the show and seats |
+| `ShowCancelled` | catalog | booking: cancels all its bookings with full refund |
+| `PaymentSucceeded` | payment | booking: confirms seats |
+| `PaymentFailed` | payment | booking keeps the hold; notification tells the customer |
+| `PaymentRefunded` | payment | notification |
+| `BookingConfirmed` | booking | notification: e-ticket |
+| `BookingCancelled` | booking | payment: refund; notification |
+| `BookingConfirmationFailed` | booking | payment: refund (the hold had expired) |
+
+Topics: `identity-events`, `catalog-events`, `booking-events`, `payment-events` (3 partitions each).
+Message key = `booking-<id>`, so all events of one booking stay in order.
+
+## 4. Booking a ticket (the saga)
+
+There is no database transaction across services. Instead each service does its own step and publishes an event.
+This chain is a **saga**. Nobody is in charge; each service reacts (**choreography**).
+
+```mermaid
+sequenceDiagram
+  actor C as Customer
+  participant B as booking
+  participant P as payment
+  participant N as notification
+  C->>B: hold seats F7, F8
+  B-->>C: HELD for 8 minutes
+  C->>P: pay
+  P->>B: ask: amount? still held?
+  P->>P: charge card
+  P--)B: PaymentSucceeded (Kafka)
+  B->>B: seats CONFIRMED
+  B--)N: BookingConfirmed (Kafka)
+  N-->>C: e-ticket + live toast
 ```
-city 1──* venue 1──* screen 1──* seat (row_label, seat_number, grid_column, category)
-movie 1──* movie_language, movie_genre        (+ poster_url, rating, votes)
-show (movie_id, screen_id, start_time, end_time, language, format, status) 1──* show_price (category, price)
-```
-Foreign keys are fine **inside** a service.
 
-**booking_db**
-```
-show_info   (show_id PK, movie_title, venue_name, city, screen_name, start_time, cancelled)   <- copy from catalog-events
-show_seat   (id, show_id, seat_id, row_label, seat_number, category, price, status, booking_id, hold_expires_at)
-booking     (id, booking_ref, user_id, show_id, status, totals..., coupon_code, hold_expires_at, payment_id, version)
-booking_seat(booking_id FK, show_seat_id, label, category, price)
-coupon      (code PK, type, discount_value, max_discount, min_order_amount, valid_until)
-```
-`show_info` and `show_seat` are **projections**: booking-service builds them from catalog's `ShowScheduled` events
-(pattern: *event-carried state transfer*). So booking can show a seat map and print a ticket even if catalog is down.
-`user_id` and `show_id` are plain numbers - **references by value**, no foreign key to another database.
+**When it goes wrong:**
 
-**payment_db** - `payment.payment` (id, booking_id, user_id, amount, method, status, gateway, provider_order_id,
-provider_reference, failure_reason, refunded_amount, version)
+- card declined → `PaymentFailed` → seats stay held, customer can try UPI
+- hold expired while paying → `BookingConfirmationFailed` → payment refunds automatically (compensation)
+- customer cancels → booking works out the refund → `BookingCancelled` → payment refunds
+- cinema cancels a show → `ShowCancelled` → every booking cancelled and refunded
 
-**notification_db** - `notification.notification` (id, user_id, type, title, body, created_at, read_at)
+## 5. The safety tricks
 
-**assistant_db** - `assistant.chat_message` (conversation memory), `assistant.pending_action` (what the AI prepared,
-waiting for the human to confirm), `assistant.policy_document` (admin-uploaded RAG documents).
+| Problem | Fix | Where |
+|---|---|---|
+| Two people click the same seat at the same moment | one SQL `UPDATE ... WHERE status='AVAILABLE'`; the database lets only one win, the other gets 409 | `SeatConcurrencyIT` tests 40 threads |
+| Saved to DB but Kafka send failed | **outbox**: the event is saved in the same transaction, a job sends it to Kafka later | `common/event/outbox` |
+| Kafka delivers the same event twice | **idempotent consumer**: table `processed_event` remembers handled events | `common` |
+| Browser retries "pay" | **idempotency key** header: the second request returns the first result | `idempotency_record` |
+| A called service is slow or down | timeouts + **circuit breaker** (stop calling for 20 s after many failures) | `ServiceClient`, Resilience4j |
 
-### The price of separate databases (and how we pay it)
+Every database has these platform tables: `outbox_event`, `processed_event`, `idempotency_record`.
 
-| Problem | Solution used here |
+## 6. Security
+
+- **identity** issues a JWT at login (valid 12 h). Every service checks it itself, no call to identity.
+- The **gateway** also checks it, so bad tokens stop at the door.
+- Each service decides **what you may do** (e.g. only the owner can cancel a booking).
+- `/internal/...` needs a short-lived **service token** (10 min) that only services have.
+
+## 7. Data in each database
+
+| Database | Main tables |
 |---|---|
-| No JOIN across services | keep a local copy of what you need from events (booking's `show_info`) |
-| No transaction across services | **saga**: a chain of local transactions + compensating actions |
-| Data is briefly out of date | accept **eventual consistency** (the UI shows "confirming..." for half a second) |
-| Duplicate / out-of-order messages | idempotent consumers + Kafka message key = aggregate id (keeps per-booking order) |
+| identity_db | `app_user` |
+| catalog_db | `city → venue → screen → seat`, `movie`, `show`, `show_price` |
+| booking_db | `show_info` and `show_seat` (copies built from catalog's events), `booking`, `booking_seat`, `coupon` |
+| payment_db | `payment` |
+| notification_db | `notification` |
+| assistant_db | `chat_message`, `pending_action`, `policy_document` |
 
-## 4. How the services work together
+Booking keeps its **own copy** of show data from `ShowScheduled` events. So the seat map works even if catalog is down.
 
-### Booking a ticket (choreographed saga)
+## 8. Other parts, in one line each
 
-```
-customer      gateway        booking-service              payment-service             notification-service
-   │  POST /bookings  │──────────►│ hold seats (atomic UPDATE)  │                              │
-   │◄──── 201 HELD ───│           │ status PENDING_PAYMENT      │                              │
-   │  POST /payments  │─────────────────────────────────────────►│ GET /internal/.../payable ──►│(booking)
-   │                  │           │◄──────────────── HTTP ───────│ amount? still held?          │
-   │                  │           │                              │ charge card / UPI            │
-   │◄── SUCCEEDED ────│           │                              │ outbox: PaymentSucceeded ──► Kafka
-   │                  │           │◄═══════ payment-events ══════│                              │
-   │                  │           │ confirm seats -> CONFIRMED   │                              │
-   │                  │           │ outbox: BookingConfirmed ════════════════ booking-events ══►│ e-ticket in inbox
-```
-
-**What if it goes wrong?**
-
-- *Card declined* -> `PaymentFailed` -> booking keeps the hold (try UPI), notification tells the customer.
-- *Hold expired while paying* -> booking cannot confirm -> publishes `BookingConfirmationFailed` ->
-  payment-service **refunds** automatically (the *compensating transaction*).
-- *Customer cancels* -> booking computes the refund (rules live in booking) -> `BookingCancelled(refundAmount)` ->
-  payment refunds -> `PaymentRefunded` -> notification.
-- *Cinema cancels a show* -> catalog publishes `ShowCancelled` -> booking cancels every booking with a full refund
-  -> payment refunds each one.
-
-Nobody orchestrates this; each service reacts to events. That is **choreography**. The alternative, an
-**orchestrator** (one "booking saga" service that tells everyone what to do, e.g. with Temporal or Camunda), is easier
-to follow when a flow has many steps - see [MICROSERVICES.md](MICROSERVICES.md#saga-choreography-vs-orchestration).
-
-### Showing a seat map - no service call at all
-
-The seat map is served by booking-service from its own `show_seat` table. Catalog announced the show earlier with
-`ShowScheduled` (seat layout + prices inside the event). Catalog can be down and customers can still book.
-
-### The AI assistant books a ticket
-
-```
-customer: "book 2 seats for RRR tomorrow evening"
-assistant-service ──► catalog-service   /internal/v1/catalog/shows?...       find the show
-                  ──► booking-service   /internal/v1/bookings/hold-best-seats  HOLD the best 2 seats
-                  ◄── "B7, B8 held for 8 min, Rs 910" -> shows a Confirm card (PendingAction in assistant_db)
-customer clicks Confirm
-assistant-service ──► payment-service   /internal/v1/payments/sandbox-card    pay
-                       ... the normal saga confirms the booking via Kafka ...
-```
-
-The assistant owns no movies, seats or money. It is a **client** of the other services, like the web UI - which is why
-it can be built, scaled and even switched off independently.
-
-## 5. Where to look in the code
-
-| You want to see... | Open |
+| Part | How it works |
 |---|---|
-| a service's public contract | `backend/contracts/.../contracts/<service>/` |
-| the gateway's routing table | `gateway/default.conf.template` |
-| the saga | `booking/service/BookingService.confirmPaid`, `booking/event/PaymentEventsListener`, `payment/event/RefundListener` |
-| the projection | `booking/event/ShowInventoryProjector` |
-| service-to-service HTTP | `common/client/ServiceClient`, `contracts/booking/BookingClient`, `payment/config/ClientsConfig` |
-| outbox + Kafka | `common/event/outbox/*`, `common/event/KafkaEventTransport`, `KafkaEventBridge` |
+| **Payments** | built-in sandbox, plus Razorpay and Stripe test mode. Card details go straight to the provider, never to us. A payment can finish by browser callback, webhook, or a reconciliation job; all three are safe to repeat. |
+| **Live notifications** | Server-Sent Events: the browser keeps one HTTP response open and the server writes new messages into it |
+| **Service discovery** | Kubernetes / Docker DNS: services call `http://booking-service:8083`. No Eureka needed. |
+| **Configuration** | shared settings in `common/.../bookkaro-common.yml`; each value can be overridden by an environment variable |
+| **Observability** | every log line has a request id and trace id; OpenTelemetry traces across services; Grafana locally on :3001 |
+| **Frontend** | feature folders (`features/booking`, `features/movies`...), TanStack Query for server data, small contexts for login and city |
 
-Next: [MICROSERVICES.md](MICROSERVICES.md) - every building block, why we added it and how.
+## 9. Design patterns you can point to
+
+| Pattern | Where | Why |
+|---|---|---|
+| **Database per service** | every service | services change and deploy alone |
+| **API Gateway** | `gateway-service` | one front door for the browser |
+| **Saga** | booking ↔ payment | no transaction across services |
+| **Transactional outbox** | `common/event/outbox` | never lose an event |
+| **Strategy** | payment gateways (sandbox, Razorpay, Stripe), refund rules, pricing rules | swap behaviour without `if/else` chains |
+| **Adapter** | `BookKaroMcpServer` over the chat tools | same tools, different protocol |
+| **Facade** | `ChatAgent` hides the AI model call | one simple method for a complex thing |
+| **Template** | `prompts/*.txt` with `{placeholders}` | text outside the code |
+| **Repository** | Spring Data JPA in every service | database access in one place |
+| **Observer / pub-sub** | Kafka events | services don't know who listens |
+| **Circuit breaker** | `ServiceClient`, AI model calls | fail fast instead of hanging |
+
+## 10. Main decisions (and the cost)
+
+| Decision | Why | Cost |
+|---|---|---|
+| Started as a modular monolith, then split into 6 services | boundaries were proven first; split was cheap | more memory, network errors, harder debugging |
+| One Git repo with `common` and `contracts` libraries | one build, shared code in one place | all services in one pipeline |
+| Kafka events over HTTP calls | services keep working when others are down | data is briefly out of date (eventual consistency) |
+| Choreography, not an orchestrator | the flow is short | harder to follow if it grows |
+| Kubernetes DNS, not Eureka | the platform already does it | none here |
+| Testcontainers (real Postgres) in tests | found a real bug mocks would have missed | tests need Docker, slower |
+
+## 11. Where to find things in the code
+
+| You want | Open |
+|---|---|
+| what services say to each other | `backend/contracts/` |
+| gateway routes | `backend/services/gateway-service/src/main/resources/application.yml` |
+| the saga | `booking/service/BookingService`, `booking/event/PaymentEventsListener`, `payment/event/RefundListener` |
+| booking's copy of shows | `booking/event/ShowInventoryProjector` |
+| service-to-service HTTP | `common/client/ServiceClient` |
+| outbox + Kafka | `common/event/outbox/`, `common/event/KafkaEventTransport` |

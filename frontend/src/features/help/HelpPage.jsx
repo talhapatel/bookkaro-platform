@@ -183,10 +183,10 @@ The LLM never calls the payment - plain Java does, after your click.`}</pre>
       <section className="card p-5">
         <h2 className="font-bold text-ink">Read next (in the repo)</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5">
-          <li><code>docs/START_HERE.md</code> - run it, then read the code in this order</li>
-          <li><code>docs/ARCHITECTURE.md</code>, <code>docs/DESIGN_PATTERNS.md</code> - every pattern with the file that uses it</li>
-          <li><code>docs/GEN_AI.md</code> - RAG, tools, MCP, memory, evaluation</li>
-          <li><code>docs/MICROSERVICES.md</code>, <code>docs/KAFKA.md</code> - gateway, discovery, events, resilience</li>
+          <li><code>README.md</code> - run it on your laptop</li>
+          <li><code>docs/ARCHITECTURE.md</code> - services, data, Kafka, saga, design patterns</li>
+          <li><code>docs/AI.md</code> - prompts, tools, RAG, memory, MCP</li>
+          <li><code>docs/DEPLOY.md</code>, <code>docs/CI_CD.md</code> - the live server and the pipeline</li>
           <li><code>docs/INTERVIEW_GUIDE.md</code> - explain all of this in an interview</li>
         </ul>
       </section>

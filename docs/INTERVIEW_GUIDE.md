@@ -1,185 +1,164 @@
-# Interview guide - explain BookKaro like a senior engineer
+# Interview guide
 
-> How to use: learn the pitch, then for each topic be able to say **what → why → how (where in code) → trade-off**.
-> The trade-off is what makes an answer senior. Deeper reading is linked in every section.
+For each topic, say: **what** → **why** → **where in the code** → **the trade-off**. The trade-off is what makes
+an answer senior.
 
 ## 1. The 2-minute pitch
 
-> "BookKaro is a BookMyShow-style ticketing platform I use to practise full-stack engineering. The backend is six
-> Spring Boot 4 microservices - identity, catalog, booking, payment, notification and an AI assistant - each with its
-> own Postgres database, behind a Spring Cloud Gateway, running on Docker Compose or Kubernetes.
+> "BookKaro is a BookMyShow-style ticket app. The backend is six Spring Boot microservices: identity, catalog,
+> booking, payment, notification and an AI assistant. Each has its own Postgres database, behind a Spring Cloud
+> Gateway.
 >
-> The hardest part is booking: thousands of people clicking the same seat. I solved double booking with one atomic
-> conditional UPDATE, and seats are *held* for 8 minutes while the customer pays.
+> The hardest part is booking: many people clicking the same seat. One conditional SQL UPDATE makes sure only one
+> wins, and seats are held for 8 minutes while the customer pays.
 >
-> Booking and payment are separate services, so there is no shared transaction: they run a choreographed saga over
-> Kafka - PaymentSucceeded confirms the seats; if the hold had expired, booking publishes a failure and payment
-> refunds automatically. Events are never lost thanks to a transactional outbox, and consumers are idempotent because
-> Kafka delivers at least once.
+> Booking and payment are separate, so there's no shared transaction. They run a saga over Kafka: PaymentSucceeded
+> confirms the seats, and if the hold expired, payment refunds automatically. An outbox makes sure events are never
+> lost, and consumers ignore duplicates.
 >
-> The AI assistant uses Spring AI with tool calling and RAG: it can find shows and hold seats, but money only moves
-> after the customer clicks Confirm - human in the loop. It also exposes the same tools as an MCP server.
+> The AI assistant uses Spring AI with tools and RAG. It can find shows and hold seats, but money only moves after
+> the customer clicks Confirm.
 >
-> Each service has unit, ArchUnit and Testcontainers tests; CI runs an end-to-end smoke test of the whole system and
-> publishes an image per service to GHCR. The React frontend uses TanStack Query and feature folders."
+> It runs on Kubernetes on a free Oracle server. CI tests and builds images; Argo CD deploys from Git; passwords
+> are in OpenBao."
 
-Shorter 30-second version: *six Spring Boot microservices with database-per-service, Kafka saga with outbox, atomic
-seat holds, Spring AI agent with human confirmation, Kubernetes + GitHub Actions.*
+**30 seconds:** *six Spring Boot microservices, database per service, Kafka saga with outbox, safe seat holds,
+Spring AI agent with human confirmation, Kubernetes with GitOps.*
 
-## 2. Questions by topic
+## 2. Questions and short answers
 
-### Microservices & architecture ([ARCHITECTURE.md](ARCHITECTURE.md), [MICROSERVICES.md](MICROSERVICES.md))
+### Architecture ([ARCHITECTURE.md](ARCHITECTURE.md))
 
-**Q: How did you decide the service boundaries?**
-By business capability / bounded context, each owning its data: identity (who), catalog (what's on), booking
-(which seats are yours), payment (money), notification, assistant. Test: could a team own it and deploy it alone?
-Different load profiles too: catalog is read-heavy and cached, booking is write-heavy and consistency-critical.
-*Where:* `backend/services/*`. *Trade-off:* "seat" exists in catalog (furniture) and booking (inventory per show) -
-two models on purpose.
+| Question | Answer |
+|---|---|
+| How did you choose the services? | By business area, each owning its data. Different load too: catalog is read-heavy, booking is write-heavy. |
+| Why not one shared database? | A schema change would break other services and they couldn't deploy alone. Cost: no joins across services, so we use events. |
+| Monolith or microservices first? | Modular monolith first, split when boundaries are proven. That's what we did. |
+| Sync or async? | Events by default. HTTP only when I need the answer now (payment asks the amount), with timeout and circuit breaker. |
+| Why no Eureka? | Kubernetes DNS already finds services and only sends traffic to ready pods. |
+| What does the gateway do? | One entry point: routes by URL, checks the JWT, rate limit in Redis, request id. `/internal` is never public. |
+| Security between services? | Users get a JWT that every service checks itself. `/internal` needs a short-lived service token. |
+| What if booking is down? | Browsing still works. Payment fails fast (circuit breaker). Events wait in Kafka. |
 
-**Q: Why not one shared database?**
-Shared tables couple services at the deepest level - a schema change breaks others, and you can't deploy alone.
-Database per service; booking keeps a projection of show data from catalog's events. *Cost:* no joins/transactions
-across services → events, sagas, eventual consistency.
+### Data consistency
 
-**Q: Monolith or microservices - which would you start with?**
-A modular monolith, until boundaries are proven and teams/scale need independent deploys. BookKaro did exactly that
-([MONOLITH_TO_MICROSERVICES.md](MONOLITH_TO_MICROSERVICES.md)). Microservices cost network failures, eventual
-consistency, more memory, tracing to debug.
-
-**Q: Sync or async communication?**
-Async events by default ("tell"); sync HTTP only when the caller cannot continue without the answer ("ask") -
-payment must know the booking amount before charging. Sync calls get timeouts + circuit breakers.
-*Where:* `contracts/booking/BookingClient`, `common/client/ServiceClient`.
-
-**Q: How do services find each other? Why no Eureka?**
-Kubernetes Service DNS (`booking-service:8083`) + readiness probes = server-side discovery built into the platform.
-Eureka is client-side discovery; on K8s it duplicates the platform. Eureka/Consul make sense on VMs.
-
-**Q: What does your API gateway do?**
-Single entry point; routes `/api/v1/<area>` to the owning service; rate limiting, request id, timeouts, one origin
-(no CORS); `/internal/**` never exposed; JWT checked at the edge; rate limit per visitor counted in Redis.
-Spring Cloud Gateway, the same image in Docker Compose and Kubernetes, behind Traefik (Ingress + HTTPS) on the
-server. Service discovery is DNS (Docker / Kubernetes), so no Eureka.
-
-**Q: How is security handled across services?**
-identity issues a JWT; every service verifies it locally (stateless, no call to identity). Authorization in each
-service. `/internal/**` needs a short-lived SERVICE token. Next steps: RS256/JWKS, OAuth2 client credentials, mTLS.
-
-**Q: What happens if booking-service is down?**
-Browsing still works (catalog). Payment can't start (sync call → 503 fast thanks to the circuit breaker, not a hang).
-Events for booking wait in Kafka and are processed when it comes back. Notifications still arrive for others.
-
-### Data consistency ([KAFKA.md](KAFKA.md))
-
-**Q: How do you prevent double booking?** `UPDATE show_seat SET status='HELD' ... WHERE id IN (...) AND
-status='AVAILABLE'`, compare updated-rows with requested. The database serialises one statement; the loser gets 409.
-No `synchronized` (useless across pods), no distributed lock. Tested with 40 concurrent threads (`SeatConcurrencyIT`).
-
-**Q: Explain your saga.** hold → payment charges → `PaymentSucceeded` → booking confirms → `BookingConfirmed` →
-notification. Compensation: hold expired → `BookingConfirmationFailed` → payment refunds. Choreography (no
-orchestrator) because the flow is short; I'd use Temporal/Camunda orchestration for long flows.
-
-**Q: Dual-write problem?** Outbox: event row in the same DB transaction, relay publishes to Kafka with retries,
-`SKIP LOCKED` so replicas don't double-send. Alternative: Debezium CDC.
-
-**Q: Exactly-once?** At-least-once + idempotent consumers (`processed_event` table, same transaction) = effectively
-once. Idempotency keys for HTTP retries (`Idempotency-Key` header, like Stripe).
-
-**Q: Kafka ordering and scaling?** Key = aggregate id (`booking-981`) → same partition → ordered. Consumer group per
-service; more pods in the same group share partitions (max = partition count, 3 here).
-
-**Q: Seat hold expiry with many pods?** Hold timestamp makes seats available immediately in queries; a scheduler
-cleans up, guarded by a Postgres advisory lock so only one pod runs it.
+| Question | Answer |
+|---|---|
+| How do you stop double booking? | `UPDATE show_seat SET status='HELD' WHERE id IN (...) AND status='AVAILABLE'`, then check the row count. The database lets one win; the other gets 409. Tested with 40 threads. |
+| Explain the saga | hold → pay → `PaymentSucceeded` → confirm → `BookingConfirmed` → ticket. If the hold expired: `BookingConfirmationFailed` → refund. |
+| Save to DB and send to Kafka safely? | Outbox: the event row is saved in the same transaction; a job sends it to Kafka. |
+| Exactly once? | Kafka is at-least-once; consumers remember handled event ids, so it is effectively once. |
+| Kafka ordering? | Key = `booking-<id>`, so one booking's events go to one partition, in order. |
 
 ### Spring Boot / Java
 
-**Q: Why records for DTOs and events?** Immutable, concise, safe to share between threads and services.
-**Q: Transactions and remote calls?** Never hold a DB transaction during a payment provider call - save attempt,
-call outside, save result (`PaymentService`).
-**Q: `open-in-view=false` why?** Forces DTOs to be built inside the transaction; prevents N+1 and lazy-loading surprises (found a real bug).
-**Q: Virtual threads?** Enabled: cheap blocking I/O for DB, HTTP and slow LLM calls.
-**Q: How do you test?** Pyramid: unit → ArchUnit → Testcontainers per service with fakes for neighbours → e2e smoke
-([CI_CD.md](CI_CD.md#2-the-tests-what-each-kind-proves)). Next: contract tests (Pact).
+| Question | Answer |
+|---|---|
+| Why records? | short, can't be changed, safe to share |
+| Remote calls in a transaction? | Never. Save, call outside the transaction, save the result. |
+| `open-in-view=false`? | DTOs are built inside the transaction; avoids lazy-loading surprises (it found a real bug) |
+| Virtual threads? | On: cheap waiting for DB, HTTP and slow AI calls |
+| How do you test? | unit → ArchUnit → Testcontainers per service with fakes for neighbours |
 
-### Gen AI ([GEN_AI.md](GEN_AI.md))
+### AI ([AI.md](AI.md))
 
-**Q: How does the assistant book safely?** Tools can only *prepare* (hold seats, quote a refund) and create a
-PendingAction; money moves only when the human confirms - plain Java, no LLM. Protects against hallucination and
-prompt injection.
-**Q: What is RAG and why?** Retrieve relevant policy chunks, put them in the prompt, answer from them - no
-hallucinated refund rules, updatable without retraining. Keyword search (TF-IDF); a vector store is the next step for large document sets.
-**Q: Slow model?** 60 s timeout → smaller model → deterministic rules; circuit breaker per model. Free options:
-Groq/Gemini (OpenAI-compatible API) or local Ollama.
-**Q: What is MCP?** A standard protocol to expose tools/resources/prompts to any AI client (Claude Desktop, IDEs);
-BookKaro reuses the chat tools, with read-only/destructive hints.
+| Question | Answer |
+|---|---|
+| How does the AI book safely? | Tools only prepare (hold seats, quote refund). Money moves in plain Java after the customer clicks Confirm. |
+| What is RAG? | Find the right policy section and put it in the prompt, so the answer comes from our rules. We use keyword search; a vector store is the next step. |
+| Where are the prompts? | In `prompts/*.txt` with `{placeholders}`, filled by `PromptTemplates`. Change wording without changing Java. |
+| Slow model? | 60 s timeout, then a smaller model, then a clear "AI isn't responding" message |
+| What is MCP? | A standard way to offer our tools to any AI app. Same tools as the chat. |
 
-### Frontend ([REACT_FOR_BACKEND_ENGINEERS.md](REACT_FOR_BACKEND_ENGINEERS.md))
+### DevOps ([DEPLOY.md](DEPLOY.md), [CI_CD.md](CI_CD.md))
 
-**Q: State management?** Server state in TanStack Query (cache, refetch, invalidation), app-wide state in small
-contexts (auth, city), local state with `useState`/`useReducer`. No Redux needed.
-**Q: Performance?** `React.memo` on the 200+ seat buttons + `useCallback`/`useMemo`; lazy-loaded admin and help pages.
-**Q: HOC?** `withAuth(AdminPage, {admin:true})`, `withErrorBoundary(AssistantWidget)`; hooks are the modern default.
-**Q: Real-time updates?** Server-Sent Events: one long HTTP response the server writes into; pushed after the DB
-commit, 25 s heartbeat, `fetch` instead of `EventSource` so the JWT goes in a header, Redis pub/sub to scale past one
-instance ([REALTIME_NOTIFICATIONS.md](REALTIME_NOTIFICATIONS.md)).
+| Question | Answer |
+|---|---|
+| How is it deployed? | One image per service, Kubernetes Deployment + Service each, Kustomize base + production. Argo CD syncs from Git. |
+| CI/CD? | Tests, then images of what changed, then CI commits the new tag; Argo CD deploys. CI has no server password. |
+| Liveness vs readiness? | Liveness fails → restart. Readiness fails → no traffic. |
+| Secrets? | OpenBao → External Secrets → Kubernetes Secret → env vars. The Java code doesn't know about OpenBao. |
+| Zero downtime? | Rolling update: the old pod serves until the new one is ready. |
 
-### DevOps ([KUBERNETES.md](KUBERNETES.md), [CI_CD.md](CI_CD.md))
+## 3. "Design BookMyShow" in 45 minutes
 
-**Q: How is it deployed?** One image per service; Kubernetes Deployment + Service each, probes, resource requests,
-HPA for booking/catalog, init container creates each service's database; Kustomize overlays per environment.
-**Q: CI/CD?** Parallel test job per service, e2e with Docker Compose, Trivy scan, publish to GHCR on main with SHA
-tags; next GitOps with Argo CD and canary.
-**Q: Liveness vs readiness?** Liveness failing → restart; readiness failing → no traffic (e.g. still warming up).
-**Q: Observability?** Request id through gateway and services, service name in logs, OpenTelemetry traces across
-services, Micrometer metrics per service, Grafana LGTM.
+1. **Requirements:** browse, seat map, hold and pay, ticket, cancel. No double booking. Big spikes on release day.
+2. **Numbers:** reads ≫ writes (about 100:1), so cache the catalog.
+3. **Services and data:** the six services, one database each.
+4. **Seat booking:** hold with a timer using one atomic UPDATE; at huge scale shard by show, add a waiting room.
+5. **Payment:** saga, outbox, webhooks + reconciliation, refunds.
+6. **Scale:** CDN, Redis cache, read replicas, autoscaling, Kafka partitions, rate limits.
+7. **Trade-offs:** choreography vs orchestrator, eventual consistency, cost of microservices.
 
-## 3. System design: "Design BookMyShow" in 45 minutes
+## 4. STAR stories
 
-1. **Requirements (5 min)** - browse movies by city, see shows, seat map, hold + pay, ticket, cancel/refund, admin
-   schedules shows. Non-functional: **no double booking** (strong consistency for seats), browsing at huge scale
-   (eventual is fine), payment reliability, peak spikes (blockbuster release).
-2. **Estimates** - reads ≫ writes (100:1), spikes at release time → cache catalog, queue-friendly writes.
-3. **Services & data (10 min)** - the six services above, database per service. Draw the
-   [ARCHITECTURE](ARCHITECTURE.md#1-the-big-picture) picture.
-4. **Deep dive: seat booking (10 min)** - seat inventory per show; hold with TTL via atomic conditional update;
-   expiry; idempotency key on hold; at very high scale: shard by show id, or Redis `SETNX` per seat as a front
-   cache with DB as truth, virtual waiting room for blockbuster launches.
-5. **Deep dive: payment (5 min)** - saga, outbox, webhooks + reconciliation job, idempotent completion, compensation.
-6. **Scale & reliability (5 min)** - CDN for posters/static, Redis cache for catalog, read replicas, HPA, Kafka
-   partitions, circuit breakers, rate limiting at the gateway, multi-AZ.
-7. **Observability & ops** - tracing, SLOs (p99 hold < 300 ms), alerts on outbox backlog and payment failure rate.
-8. **Trade-offs to mention** - choreography vs orchestration, eventual consistency in UI, cost of microservices.
+**Double booking**
+- *Situation:* two customers can click the same seat at the same moment.
+- *Task:* one winner, even with many pods.
+- *Action:* one conditional UPDATE + row count check; a 40-thread test.
+- *Result:* exactly one wins, others get 409, no locks to manage.
 
-## 4. STAR stories (behavioural rounds)
+**Production outage**
+- *Situation:* the live server froze, then pods kept crash-looping.
+- *Task:* bring it back and stop it happening again.
+- *Action:* found too little memory and CPU; resized, lowered CPU requests, longer startup probe, deploy only what changed.
+- *Result:* stable server, smaller deploys, a runbook and uptime check.
 
 **Splitting the monolith**
-- *S:* a working modular monolith, but the AI part's slow, heavy LLM calls could hurt booking, and I wanted
-  independent deploys.
-- *T:* split into services without losing functionality or tests.
-- *A:* boundaries already enforced (schema per module, api packages, events) → moved modules to services, added a
-  gateway, internal APIs with service tokens, topic-per-service Kafka, per-service tests with fakes, an e2e job.
-- *R:* six independently deployable services, all flows working, 86+ backend tests + an end-to-end smoke test; the
-  AI is isolated from booking.
-
-**The double-booking race**
-- *S:* two customers can click the same seat in the same millisecond. *T:* guarantee one winner across many pods.
-- *A:* replaced read-then-write with one conditional UPDATE + row count check; wrote a 40-thread test and a 20-request
-  smoke race. *R:* exactly one 201, others 409, no locks to manage.
-
-**The slow local AI**
-- *S:* on a laptop CPU the model took over a minute; users saw timeouts and 1000% CPU.
-- *T:* keep AI as the priority but never fail the user.
-- *A:* per-model timeout with real cancellation (JDK HTTP client), fallback to a smaller model, then rules; capped
-  Ollama CPUs; added free cloud options (Groq, Gemini).
-- *R:* answers within ~60 s worst case, laptop stays usable, zero-cost options.
-
-**A bug caught by integration tests**
-- *S/T:* admin show cancellation returned 500 only against a real DB. *A:* found a lazy-loading access outside the
-  transaction; services now return DTOs. *R:* class of bug eliminated; argument for Testcontainers over mocks.
+- *Situation:* the slow AI could hurt booking.
+- *Task:* split into services without breaking anything.
+- *Action:* boundaries already existed; moved modules into services, added gateway, internal APIs, Kafka, per-service tests.
+- *Result:* six services that deploy alone; the AI is isolated.
 
 ## 5. Numbers to remember
 
-6 services · 6 databases · 4 Kafka topics × 3 partitions · hold 8 min · seat race: 40 threads → 1 winner ·
-AI timeout 60 s per model · JWT 12 h, service token 10 min · circuit breaker: 50% of last 10 calls, open 20 s ·
-outbox relay every 500 ms · 8 Docker images.
+6 services · 6 databases · 4 Kafka topics × 3 partitions · hold 8 min · 40 threads → 1 winner ·
+AI timeout 60 s · JWT 12 h, service token 10 min · circuit breaker opens 20 s · 8 images
+
+---
+
+## 6. Live demo: "from git push to live" in 10 minutes
+
+**The day before:** site is up (`curl -s https://bookkaro-talha.duckdns.org/gateway/health`), last CI run is green,
+`ssh` to the server works. Keep a recent green CI run open as a backup.
+
+**Tabs to open:** live site (scroll to the footer "Live version ..."), GitHub Actions, slides, Terminal, and a
+Terminal with SSH to the server.
+
+| Time | Do | Say |
+|---|---|---|
+| 0:00 | Show the system picture | "Browser → HTTPS → gateway → the right service → its own database. Services talk through Kafka." |
+| 1:00 | Make a small change and push (below) | "That's all I do. No server login." |
+| 2:00 | Actions → **What changed?** | "Only the frontend changed, so the Java services aren't rebuilt." |
+| 3:00 | Pipeline slide | "Tests → image for Intel and ARM → GHCR → CI commits the new version." |
+| 4:00 | Secrets slide | "Passwords live in OpenBao, never in Git." |
+| ~6:30 | Show the bot commit `deploy: <sha>`; ask Argo CD to check now | "Argo CD checks Git every 2 minutes; I'm just asking it to look now." |
+| ~7:30 | Refresh the site | "New heading, and the footer shows my commit id. It's live." |
+| 8:00 | Rollback slide | "To undo: revert the deploy commit." |
+| 9:00 | Questions | |
+
+**The change (on your Mac):**
+
+```bash
+git pull
+sed -i '' 's/Movies in {city}/Now showing in {city}/' frontend/src/features/movies/HomePage.jsx
+git commit -am "Home page heading"
+git push
+git log --oneline -1      # this id will show in the footer
+```
+
+**Make Argo CD check now (on the server):**
+
+```bash
+kubectl -n argocd annotate application bookkaro argocd.argoproj.io/refresh=normal --overwrite
+kubectl -n bookkaro rollout status deploy/frontend
+```
+
+**After the demo:** `git revert --no-edit <your commit> && git push`
+
+| If on stage... | Do |
+|---|---|
+| CI is slow | keep talking, show the backup run |
+| a job is red | "This is why CI exists: it stopped a broken change." Show the backup run. |
+| site still old | ask Argo CD to check now; `kubectl -n argocd get applications` |
+| site is down | run it locally with `docker compose up -d` |
