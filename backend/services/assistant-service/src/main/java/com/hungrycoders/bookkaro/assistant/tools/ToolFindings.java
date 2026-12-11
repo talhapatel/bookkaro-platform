@@ -6,12 +6,13 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Collects tool results during one chat turn so the UI can show show cards and Confirm cards. */
+/** Collects tool results during one chat turn so the UI can show show cards, Confirm cards and policy sources. */
 public class ToolFindings {
 
     private final List<BookKaroTools.ShowOption> shows = Collections.synchronizedList(new ArrayList<>());
     private final List<PendingAction> actions = Collections.synchronizedList(new ArrayList<>());
     private final List<String> toolsUsed = Collections.synchronizedList(new ArrayList<>());
+    private final List<String> sources = Collections.synchronizedList(new ArrayList<>());
     private final boolean recording;
 
     public ToolFindings() {
@@ -40,6 +41,11 @@ public class ToolFindings {
         if (recording) toolsUsed.add(tool);
     }
 
+    /** A policy section the answer was based on (shown as a source under the answer). */
+    void addSource(String citation) {
+        if (recording && !sources.contains(citation)) sources.add(citation);
+    }
+
     public List<BookKaroTools.ShowOption> shows() {
         return List.copyOf(shows);
     }
@@ -50,5 +56,9 @@ public class ToolFindings {
 
     public List<String> toolsUsed() {
         return List.copyOf(toolsUsed);
+    }
+
+    public List<String> sources() {
+        return List.copyOf(sources);
     }
 }

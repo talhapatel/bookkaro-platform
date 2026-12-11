@@ -2,7 +2,6 @@ package com.hungrycoders.bookkaro.assistant.service;
 
 import com.hungrycoders.bookkaro.assistant.config.AssistantProperties;
 import com.hungrycoders.bookkaro.assistant.prompt.PromptTemplates;
-import com.hungrycoders.bookkaro.assistant.rag.RetrievedChunk;
 import com.hungrycoders.bookkaro.assistant.tools.ToolFindings;
 import com.hungrycoders.bookkaro.assistant.tools.ToolsFactory;
 import com.hungrycoders.bookkaro.common.security.AuthenticatedUser;
@@ -68,14 +67,13 @@ class ChatAgent {
         return chat != null;
     }
 
-    String ask(AuthenticatedUser user, String city, String question, List<RetrievedChunk> policies,
+    String ask(AuthenticatedUser user, String city, String question,
                String memoryKey, ToolFindings findings, String model) throws Exception {
         List<Message> history = memory.get(memoryKey);
         String systemPrompt = prompts.render("chat-system", Map.of(
                 "today", TODAY.format(LocalDate.now(clock)),
                 "customer", user.name(),
                 "city", city == null || city.isBlank() ? "not chosen yet" : city,
-                "policies", policyText(policies),
                 "notes", notes(history)));
         List<Message> earlierTurns = history.stream().filter(m -> !(m instanceof SystemMessage)).toList();
 
@@ -103,13 +101,6 @@ class ChatAgent {
         } catch (ExecutionException e) {
             throw e.getCause() instanceof Exception cause ? cause : e;
         }
-    }
-
-    private static String policyText(List<RetrievedChunk> policies) {
-        if (policies.isEmpty()) return "(nothing relevant - do not answer policy questions from memory)";
-        return policies.stream()
-                .map(p -> "[" + p.chunk().citation() + "]\n" + p.chunk().content())
-                .collect(Collectors.joining("\n\n"));
     }
 
     /** Notes saved earlier in this chat, e.g. which shows were listed (see ChatContextStore). */

@@ -1,6 +1,7 @@
 package com.hungrycoders.bookkaro.assistant.tools;
 
 import com.hungrycoders.bookkaro.assistant.service.ActionService;
+import com.hungrycoders.bookkaro.assistant.rag.PolicyKnowledgeBase;
 import com.hungrycoders.bookkaro.assistant.repository.PendingActionStore;
 import com.hungrycoders.bookkaro.assistant.tools.BookKaroTools.Channel;
 import com.hungrycoders.bookkaro.assistant.tools.BookKaroTools.Session;
@@ -20,15 +21,17 @@ public class ToolsFactory {
     private final BookingCommands bookingCommands;
     private final PendingActionStore actions;
     private final ActionService actionService;
+    private final PolicyKnowledgeBase policies;
     private final Clock clock;
 
     ToolsFactory(CatalogQueries catalog, BookingQueries bookingQueries, BookingCommands bookingCommands,
-                 PendingActionStore actions, ActionService actionService, Clock clock) {
+                 PendingActionStore actions, ActionService actionService, PolicyKnowledgeBase policies, Clock clock) {
         this.catalog = catalog;
         this.bookingQueries = bookingQueries;
         this.bookingCommands = bookingCommands;
         this.actions = actions;
         this.actionService = actionService;
+        this.policies = policies;
         this.clock = clock;
     }
 
@@ -47,5 +50,6 @@ public class ToolsFactory {
     BookingCommands bookingCommands() { return bookingCommands; }
     PendingActionStore actions() { return actions; }
     ActionService actionService() { return actionService; }
+    PolicyKnowledgeBase policies() { return policies; }
     Clock clock() { return clock; }
 }

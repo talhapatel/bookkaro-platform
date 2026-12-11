@@ -24,6 +24,9 @@ import java.util.Optional;
 @Transactional(readOnly = true)
 class CatalogQueryService implements CatalogQueries {
 
+    /** How far ahead "upcoming shows" look when no date is given. */
+    static final int UPCOMING_DAYS = 7;
+
     private final ShowRepository shows;
     private final MovieRepository movies;
     private final CityRepository cities;
@@ -49,11 +52,17 @@ class CatalogQueryService implements CatalogQueries {
                 .toList();
     }
 
+    /**
+     * Shows that have not started yet.
+     * With a date: only that day. Without a date: the next {@value #UPCOMING_DAYS} days.
+     */
     @Override
     public List<ShowSnapshot> findShows(String city, Long movieId, LocalDate date) {
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDateTime from = date == null || date.equals(now.toLocalDate()) ? now : date.atStartOfDay();
-        LocalDateTime to = (date == null ? now.toLocalDate().plusDays(2) : date.plusDays(1)).atStartOfDay();
+        LocalDateTime to = date == null
+                ? now.toLocalDate().plusDays(UPCOMING_DAYS).atStartOfDay()
+                : date.plusDays(1).atStartOfDay();
         return shows.search(movieId, city, null, from, to).stream().limit(30).map(CatalogQueryService::snapshot).toList();
     }
 

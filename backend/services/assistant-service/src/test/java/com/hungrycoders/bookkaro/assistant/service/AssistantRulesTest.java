@@ -1,10 +1,6 @@
 package com.hungrycoders.bookkaro.assistant.service;
 
-import com.hungrycoders.bookkaro.assistant.rag.PolicyChunk;
-import com.hungrycoders.bookkaro.assistant.rag.RetrievedChunk;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -21,16 +17,4 @@ class AssistantRulesTest {
         assertThat(ConfirmationIntent.of("cancel my booking for Sunday")).isEqualTo(ConfirmationIntent.NONE);
     }
 
-    @Test
-    void keepsOnlyChunksCloseToTheBestMatch() {
-        var found = List.of(chunk("refunds", 0.68), chunk("cinema cancels", 0.34), chunk("fees", 0.30));
-
-        assertThat(AssistantService.relevant(found)).extracting(r -> r.chunk().section())
-                .containsExactly("refunds", "cinema cancels");
-        assertThat(AssistantService.relevant(List.of())).isEmpty();
-    }
-
-    private static RetrievedChunk chunk(String section, double score) {
-        return new RetrievedChunk(new PolicyChunk(section, "doc", "Policy", section, "text"), score);
-    }
 }

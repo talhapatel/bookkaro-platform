@@ -67,9 +67,10 @@ public class BookKaroMcpServer {
     }
 
     @McpTool(name = "find_showtimes", title = "Find showtimes",
-            description = "Bookable shows with showId, cinema and start time.",
+            description = "Bookable shows with showId, cinema and start time. No date = next 7 days. "
+                    + "If the day has no shows, returns a note and the next available shows.",
             annotations = @McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
-    public List<BookKaroTools.ShowOption> findShowtimes(
+    public BookKaroTools.Showtimes findShowtimes(
             @McpToolParam(description = "City, e.g. Pune") String city,
             @McpToolParam(required = false, description = "Movie title or part of it") String movieTitle,
             @McpToolParam(required = false, description = "YYYY-MM-DD, today, tomorrow or a weekday") String date) {
@@ -84,7 +85,7 @@ public class BookKaroMcpServer {
     }
 
     @McpTool(name = "search_policies", title = "Search policies (RAG)",
-            description = "Semantic search over BookKaro policies: refunds, cancellation, seat holds, payments, offers.",
+            description = "Keyword search over BookKaro policies: refunds, cancellation, seat holds, payments, offers.",
             annotations = @McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
     public List<String> searchPolicies(@McpToolParam(description = "The question") String question) {
         return knowledgeBase.search(question, 3).stream()

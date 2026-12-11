@@ -26,7 +26,7 @@ import java.util.function.Supplier;
  * Tools exposed to the LLM (Spring AI tool calling) and to MCP clients.
  *
  * <ul>
- *   <li>Read tools: search, showtimes, seat availability, the user's bookings.</li>
+ *   <li>Read tools: movies, showtimes, seat availability, policies (RAG), the user's bookings.</li>
  *   <li>Prepare tools: {@code holdSeats}, {@code requestCancellation}. They hold seats (released automatically)
  *       and create a {@link PendingAction}; nothing is charged until the user confirms ({@link ActionService}).</li>
  * </ul>
@@ -36,6 +36,7 @@ import java.util.function.Supplier;
 public class BookKaroTools {
 
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", Locale.ENGLISH);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH);
 
     private final ToolsFactory deps;
     private final Session session;
@@ -47,7 +48,9 @@ public class BookKaroTools {
 
     // --- read tools
 
-    @Tool(description = "Search movies now showing. All filters optional. Returns id, title, rating, languages, genres.")
+    @Tool(description = """
+            List movies that have shows coming up. All filters optional. Returns id, title, rating, languages, genres.
+            It does NOT return show times: for "tonight", "today", "when is X on" or booking, use findShowtimes.""")
     public List<MovieCard> searchMovies(
             @ToolParam(required = false, description = "City name, e.g. Mumbai") String city,
             @ToolParam(required = false, description = "Words from the movie title") String title,
@@ -57,25 +60,53 @@ public class BookKaroTools {
         return deps.catalog().searchMovies(blankToNull(city), blankToNull(title), blankToNull(language), blankToNull(genre));
     }
 
-    @Tool(description = "Find bookable shows (showId, cinema, time). ALWAYS use this before mentioning any show time.")
-    public List<ShowOption> findShowtimes(
+    @Tool(description = """
+            Find bookable shows (showId, cinema, time). ALWAYS use this before mentioning any show time.
+            Leave date empty to get all upcoming shows (next 7 days).
+            If the asked day has no shows, the result has a note and the next available shows instead.""")
+    public Showtimes findShowtimes(
             @ToolParam(description = "City name, e.g. Pune") String city,
             @ToolParam(required = false, description = "Movie title or part of it") String movieTitle,
-            @ToolParam(required = false, description = "YYYY-MM-DD, 'today', 'tomorrow' or a weekday like 'saturday'") String date) {
+            @ToolParam(required = false, description = "YYYY-MM-DD, 'today', 'tonight', 'tomorrow' or a weekday like 'saturday'") String date) {
         session.findings().used("findShowtimes");
+
+        // 1. Which movie? (none = all movies)
         Long movieId = null;
         if (movieTitle != null && !movieTitle.isBlank()) {
             var movies = deps.catalog().searchMovies(null, movieTitle.trim(), null, null);
-            if (movies.isEmpty()) return List.of();
+            if (movies.isEmpty()) {
+                return Showtimes.none("No movie called '" + movieTitle.trim() + "' is showing. Try searchMovies.");
+            }
             movieId = movies.getFirst().id();
         }
-        var options = deps.catalog().findShows(blankToNull(city), movieId, parseDate(date)).stream()
-                .limit(10)
-                .map(s -> new ShowOption(s.showId(), s.movieTitle(), s.venueName(), s.city(), WHEN.format(s.startTime()),
-                        s.language(), s.format()))
+
+        // 2. Shows on the asked day (or all upcoming shows when no day was asked)
+        LocalDate day = parseDate(date);
+        List<ShowOption> shows = showsOn(city, movieId, day);
+        if (!shows.isEmpty() || day == null) {
+            return remember(new Showtimes(shows.isEmpty() ? "No upcoming shows in the next 7 days." : null, shows));
+        }
+
+        // 3. Nothing that day: offer the next available shows, so the customer still gets an answer
+        List<ShowOption> upcoming = showsOn(city, movieId, null);
+        String note = upcoming.isEmpty()
+                ? "No shows on " + DAY.format(day) + " and none in the next 7 days."
+                : "No shows on " + DAY.format(day) + ". These are the next available shows.";
+        return remember(new Showtimes(note, upcoming));
+    }
+
+    @Tool(description = """
+            Search BookKaro's policies: refunds, cancellation, seat holds, payments, fees, tickets, cinema entry,
+            offers, coupons and accounts. Use it for ANY policy question, answer only from what it returns,
+            and name the section. Do not use it for movies or show times.""")
+    public List<PolicySection> searchPolicies(
+            @ToolParam(description = "The policy question in a few words, e.g. 'refund if I cancel'") String question) {
+        session.findings().used("searchPolicies");
+        List<PolicySection> sections = deps.policies().bestMatches(question).stream()
+                .map(match -> new PolicySection(match.chunk().citation(), match.chunk().content()))
                 .toList();
-        session.findings().addShows(options);
-        return options;
+        sections.forEach(section -> session.findings().addSource(section.source()));
+        return sections;
     }
 
     @Tool(description = "How many seats are still free for a show, per seat category (CLASSIC, PRIME, RECLINER).")
@@ -134,6 +165,20 @@ public class BookKaroTools {
     }
 
     // --- helpers
+
+    private List<ShowOption> showsOn(String city, Long movieId, LocalDate day) {
+        return deps.catalog().findShows(blankToNull(city), movieId, day).stream()
+                .limit(10)
+                .map(s -> new ShowOption(s.showId(), s.movieTitle(), s.venueName(), s.city(), WHEN.format(s.startTime()),
+                        s.language(), s.format()))
+                .toList();
+    }
+
+    /** Shows found are also shown as clickable cards under the answer. */
+    private Showtimes remember(Showtimes result) {
+        session.findings().addShows(result.shows());
+        return result;
+    }
 
     private void releasePreviousHold() {
         deps.actions().latestPending(session.conversationKey())
@@ -196,6 +241,17 @@ public class BookKaroTools {
             this.payNextStep = payNextStep;
             this.cancelNextStep = cancelNextStep;
         }
+    }
+
+    /** What findShowtimes returns: the shows, plus a note when they are not for the day asked. */
+    public record Showtimes(String note, List<ShowOption> shows) {
+        static Showtimes none(String note) {
+            return new Showtimes(note, List.of());
+        }
+    }
+
+    /** One policy section: where it comes from (shown as a source under the answer) and its text. */
+    public record PolicySection(String source, String text) {
     }
 
     /** Compact show summary for the model and the UI cards. */

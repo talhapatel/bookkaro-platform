@@ -2,6 +2,8 @@ package com.hungrycoders.bookkaro.assistant.rag;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -32,6 +34,19 @@ class PolicyRetrievalTest {
     @Test
     void findsCouponHelp() {
         assertTop3("my coupon was not applied why", "Why was my coupon not applied");
+    }
+
+    @Test
+    void keepsOnlySectionsCloseToTheBestMatch() {
+        var found = List.of(chunk("refunds", 0.68), chunk("cinema cancels", 0.34), chunk("fees", 0.30));
+
+        assertThat(PolicyKnowledgeBase.keepBest(found)).extracting(r -> r.chunk().section())
+                .containsExactly("refunds", "cinema cancels");
+        assertThat(PolicyKnowledgeBase.keepBest(List.of())).isEmpty();
+    }
+
+    private static RetrievedChunk chunk(String section, double score) {
+        return new RetrievedChunk(new PolicyChunk(section, "doc", "Policy", section, "text"), score);
     }
 
     private void assertTop3(String question, String expectedSection) {
