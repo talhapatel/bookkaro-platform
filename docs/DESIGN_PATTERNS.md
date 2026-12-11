@@ -102,7 +102,7 @@ sentences, *where* to look, and *why* we needed it. Open the file next to this p
 | **Circuit breaker** | Stop calling a dead dependency; fail fast. | Resilience4j: payment gateways, LLM |
 | **Timeout** | Never wait forever on a remote call. | LLM call with `Future.get(timeout)`, Kafka send `get(5s)` |
 | **Rate limiting** | Protect expensive endpoints (LLM) from abuse. | `RateLimiter` in the assistant |
-| **Graceful degradation / fallback** | Keep working when a dependency is down. | assistant "basic mode", keyword RAG |
+| **Graceful degradation / fallback** | Keep working when a dependency is down. | keyword RAG when no embedding model; a clear "AI unavailable" reply |
 | **Cache-aside** | Read-heavy catalog data from Redis, evict on writes. | `@Cacheable`/`@CacheEvict` in catalog services |
 | **No remote call inside a DB transaction** | Holding locks/connections while waiting for a gateway. | `PaymentService.pay` (TX1 → call → TX2) |
 | **Correlation id** | Find all logs of one request. | `CorrelationIdFilter` (`X-Request-Id`) |

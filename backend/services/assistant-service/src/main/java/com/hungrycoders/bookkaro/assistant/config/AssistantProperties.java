@@ -14,12 +14,11 @@ import java.util.List;
  * @param requestsPerMinute per-user rate limit
  * @param ollamaModels      local models shown in the model picker
  * @param openaiModels      OpenAI models shown when the provider is openai
- * @param chatMode          auto | agent | guided (auto: agent for cloud and local 7B+ models, guided otherwise)
  */
 @ConfigurationProperties(prefix = "bookkaro.ai")
 public record AssistantProperties(String ragStore, String embeddingModel, Duration timeout, int requestsPerMinute,
                                   int maxMessageLength, int memoryMessages, double minRetrievalScore,
-                                  List<String> ollamaModels, List<String> openaiModels, String chatMode) {
+                                  List<String> ollamaModels, List<String> openaiModels) {
 
     public AssistantProperties {
         if (ragStore == null) ragStore = "auto";
@@ -30,7 +29,6 @@ public record AssistantProperties(String ragStore, String embeddingModel, Durati
         if (memoryMessages <= 0) memoryMessages = 12;
         if (minRetrievalScore <= 0) minRetrievalScore = 0.55;
         if (ollamaModels == null) ollamaModels = List.of("qwen2.5:0.5b", "qwen2.5:1.5b", "qwen2.5:3b", "llama3.2:3b", "qwen2.5:7b");
-        if (chatMode == null || chatMode.isBlank()) chatMode = "auto";
         if (openaiModels == null) openaiModels = List.of("gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1-nano");
     }
 }

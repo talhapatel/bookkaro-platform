@@ -175,13 +175,13 @@ separates a senior answer from a junior one.
   `PendingAction`. Money moves only when the customer clicks Confirm (or types exactly "yes") - plain Java, no LLM.
 - **Where:** `assistant/tools/BookKaroTools`, `assistant/service/ActionService`, `ConfirmationIntent`, `AssistantBookingIT`.
 
-## <a id="adr-015"></a>ADR-015 AI first, smaller model if slow, rules as the last resort
+## <a id="adr-015"></a>ADR-015 AI first, smaller model if slow, then a clear message
 
 - **Problem:** on a laptop CPU a local model can need over a minute per answer; users saw timeouts.
-- **Decision:** try the chosen model for 60 s (AI agent with tool calling) → then a smaller downloaded model →
-  then fast rules (`IntentParser` + `GuidedAssistant`). A timed-out call is really cancelled (JDK HTTP client closes the
-  connection, Ollama stops), and each model has its own circuit breaker.
-- **Why:** the AI stays the priority, but the product never just fails. "Graceful degradation".
+- **Decision:** try the chosen model for 60 s (AI agent with tool calling), then a smaller model, then reply
+  "the AI assistant isn't responding right now". A timed-out call is really cancelled, and each model has its own
+  circuit breaker. (An earlier rule-based fallback was removed: its answers looked like a broken bot.)
+- **Why:** one clear behaviour that is easy to explain; the rest of the site works without the AI.
 - **Where:** `assistant/service/AssistantService.answer`, `AiModelService.smallerModelThan`, [GEN_AI.md](GEN_AI.md).
 
 ## <a id="adr-016"></a>ADR-016 RAG: keyword search first, vectors when ready, documents managed by admins

@@ -4,19 +4,16 @@ import com.hungrycoders.bookkaro.assistant.dto.AssistantReply;
 import com.hungrycoders.bookkaro.assistant.service.ActionService.ActionResult;
 import com.hungrycoders.bookkaro.assistant.repository.PendingActionStore;
 import com.hungrycoders.bookkaro.assistant.dto.AssistantReply.ActionCard;
-import com.hungrycoders.bookkaro.assistant.dto.ChatIntent;
 import com.hungrycoders.bookkaro.assistant.config.AssistantProperties;
 import com.hungrycoders.bookkaro.assistant.rag.PolicyKnowledgeBase;
 import com.hungrycoders.bookkaro.assistant.rag.RetrievedChunk;
 import com.hungrycoders.bookkaro.assistant.tools.BookKaroTools.ShowOption;
 import com.hungrycoders.bookkaro.assistant.tools.ToolFindings;
 import com.hungrycoders.bookkaro.assistant.tools.ToolsFactory;
-import com.hungrycoders.bookkaro.contracts.catalog.CatalogQueries;
 import com.hungrycoders.bookkaro.common.error.BookKaroException;
 import com.hungrycoders.bookkaro.common.ratelimit.RateLimiter;
 import com.hungrycoders.bookkaro.common.security.AuthenticatedUser;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -40,7 +37,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import java.util.function.BiFunction;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -58,6 +54,7 @@ import java.util.stream.Collectors;
  *   <li>generate, calling tools for live data or to hold seats</li>
  *   <li>timeout and circuit breaker per model; if no model answers, a clear "AI unavailable" reply</li>
  * </ol>
+ * There is no rule-based fallback: if the AI is off or fails, the reply says so.
  */
 @Service
 public class AssistantService {
@@ -96,17 +93,14 @@ public class AssistantService {
 
     private final ChatClient chat;   // null when no chat model is configured
     private final PolicyKnowledgeBase knowledgeBase;
-    private final CatalogQueries catalog;
     private final ToolsFactory tools;
     private final PendingActionStore pendingActions;
     private final ActionService actionService;
     private final ChatMemory memory;
-    private final CircuitBreaker breaker;          // guided-mode helper calls
     private final CircuitBreakerRegistry breakers; // one breaker per model, so a slow model does not trip the others
     private final RateLimiter rateLimiter;
     private final AiDiagnostics diagnostics;
     private final AiModelService models;
-    private final GuidedAssistant guidedAssistant;
     private final ChatContextStore contexts;
     private final AssistantProperties props;
     private final Clock clock;
@@ -114,24 +108,21 @@ public class AssistantService {
     private final ExecutorService llmCalls = Executors.newVirtualThreadPerTaskExecutor();
 
     AssistantService(ObjectProvider<ChatModel> chatModel, ObjectProvider<ChatClient.Builder> chatClientBuilder,
-                     PolicyKnowledgeBase knowledgeBase, CatalogQueries catalog, ToolsFactory tools,
+                     PolicyKnowledgeBase knowledgeBase, ToolsFactory tools,
                      PendingActionStore pendingActions, ActionService actionService, ChatMemory memory,
                      CircuitBreakerRegistry breakers, RateLimiter rateLimiter, AiDiagnostics diagnostics, AiModelService models,
-                     GuidedAssistant guidedAssistant, ChatContextStore contexts,
+                     ChatContextStore contexts,
                      AssistantProperties props, Clock clock, MeterRegistry metrics) {
         this.chat = chatModel.getIfAvailable() == null ? null : chatClientBuilder.getObject().build();
         this.knowledgeBase = knowledgeBase;
-        this.catalog = catalog;
         this.tools = tools;
         this.pendingActions = pendingActions;
         this.actionService = actionService;
         this.memory = memory;
-        this.breaker = breakers.circuitBreaker("llm");
         this.breakers = breakers;
         this.rateLimiter = rateLimiter;
         this.diagnostics = diagnostics;
         this.models = models;
-        this.guidedAssistant = guidedAssistant;
         this.contexts = contexts;
         this.props = props;
         this.clock = clock;
@@ -144,19 +135,11 @@ public class AssistantService {
         return chat(user, conversationId, message, city, null);
     }
 
+    /** @param model model from the picker ({@link AiModelService}); null for the default */
     public AssistantReply chat(AuthenticatedUser user, String conversationId, String message, String city, String model) {
-        return chat(user, conversationId, message, city, model, null);
-    }
-
-    /**
-     * @param model model from the picker ({@link AiModelService}); null for the default
-     * @param mode  "agent" or "guided" ({@link #chooseMode}); null for bookkaro.ai.chat-mode
-     */
-    public AssistantReply chat(AuthenticatedUser user, String conversationId, String message, String city, String model,
-                               String mode) {
         Timer.Sample sample = Timer.start(metrics);
         String chosenModel = models.resolve(model);
-        AssistantReply reply = answer(user, conversationId, message, city, chosenModel, mode);
+        AssistantReply reply = answer(user, conversationId, message, city, chosenModel);
         sample.stop(metrics.timer("bookkaro.assistant.latency", "mode", reply.mode(),
                 "model", chosenModel == null ? "none" : chosenModel));
         reply.toolsUsed().forEach(tool -> metrics.counter("bookkaro.assistant.tool.calls", "tool", tool).increment());
@@ -164,7 +147,7 @@ public class AssistantService {
     }
 
     private AssistantReply answer(AuthenticatedUser user, String conversationId, String message, String city,
-                                  String model, String requestedMode) {
+                                  String model) {
         String question = message == null ? "" : message.strip();
         if (question.isEmpty() || question.length() > props.maxMessageLength()) {
             throw BookKaroException.badRequest("Message must be 1-" + props.maxMessageLength() + " characters");
@@ -177,12 +160,12 @@ public class AssistantService {
         var shortcut = answerOpenConfirmation(user, conversation, memoryKey, question);
         if (shortcut != null) return shortcut;
 
-        var findings = new ToolFindings();
-        String mode = chooseMode(requestedMode, model);
-        if (chat == null || "guided".equals(mode)) {
-            return guided(user, conversation, memoryKey, city, question, findings, chat == null ? null : model, "");
+        if (chat == null) {
+            return new AssistantReply(conversation, AI_OFF, "off", List.of(), List.of(), List.of(), List.of());
         }
-        // Chosen model, then one smaller model on failure. No rule-based answer: if the AI fails, say so.
+
+        var findings = new ToolFindings();
+        // Chosen model, then one smaller model if it fails. If both fail, say so.
         List<RetrievedChunk> context = relevant(knowledgeBase.search(question, 3));
         List<String> sources = context.stream().map(r -> r.chunk().citation()).distinct().toList();
         String fallbackModel = models.smallerModelThan(model).orElse(null);
@@ -209,6 +192,9 @@ public class AssistantService {
                 List.of("error:ai-unavailable"));
     }
 
+    static final String AI_OFF = "The AI assistant isn't set up on this server yet. "
+            + "You can still pick a movie and your seats from the home page.";
+
     static final String AI_UNAVAILABLE = "Sorry, the AI assistant isn't responding right now. "
             + "Please try again in a minute, or pick a movie and your seats from the home page.";
 
@@ -218,111 +204,8 @@ public class AssistantService {
         return all;
     }
 
-    /**
-     * Guided mode: classify the message (rules first, LLM only as a fallback) and let {@link GuidedAssistant}
-     * do the work. At most one small LLM call, and it also works without a model.
-     *
-     * @param model null to skip the LLM entirely
-     */
-    private AssistantReply guided(AuthenticatedUser user, String conversation, String memoryKey, String city,
-                                  String question, ToolFindings findings, String model, String prefix) {
-        LocalDate today = LocalDate.now(clock);
-        ChatIntent intent = new IntentParser(catalog.movieTitles(), catalog.cityNames()).parse(question, today);
-        String understoodBy = "intent:rules";
-        if (intent.type() == ChatIntent.Type.UNKNOWN && model != null && chat != null) {
-            ChatIntent fromModel = intentFromModel(question, model, today);
-            if (fromModel != null) {
-                intent = intent.orElse(fromModel);
-                understoodBy = "intent:llm";
-            }
-        }
-        BiFunction<String, String, String> policyWriter = model == null || chat == null ? null
-                : (q, policy) -> writePolicyAnswer(q, policy, model);
-        var result = guidedAssistant.answer(user.id(), memoryKey, city, intent, question, findings, policyWriter);
-        memory.add(memoryKey, List.of(new UserMessage(question), new AssistantMessage(result.answer())));
-        List<String> used = new java.util.ArrayList<>(findings.toolsUsed());
-        used.addFirst(understoodBy);
-        return new AssistantReply(conversation, prefix + result.answer(), chat == null ? "basic" : "guided",
-                result.sources(), findings.shows(), cards(findings), used);
-    }
-
-    /**
-     * auto   - LLM with tools, then a smaller model if it fails
-     * agent  - same as auto
-     * guided - rules first, LLM only for messages the rules cannot classify
-     */
-    String chooseMode(String requested, String model) {
-        String mode = requested != null && !requested.isBlank() ? requested : props.chatMode();
-        return "agent".equals(mode) || "guided".equals(mode) ? mode : "auto";
-    }
-
-    /** Single classification call: no tools, small prompt. */
-    private ChatIntent intentFromModel(String question, String model, LocalDate today) {
-        String system = """
-                Classify a message sent to a movie ticket app. Today is %s.
-                type: FIND_SHOWS, BOOK, MY_BOOKINGS, CANCEL, POLICY, GREETING or UNKNOWN.
-                movie: one of [%s] or null. city: one of [%s] or null.
-                genre: Comedy, Action, Drama, Thriller, Horror, Romance, Animation, Sci-Fi, Family or null.
-                date: today, tomorrow, a weekday or YYYY-MM-DD, or null. seats: a number or null."""
-                .formatted(today, String.join(", ", catalog.movieTitles()), String.join(", ", catalog.cityNames()));
-        try {
-            LlmIntent read = withTimeout(() -> chat.prompt().system(system).user(question)
-                    .options(ToolCallingChatOptions.builder().model(model)).call().entity(LlmIntent.class));
-            return read == null ? null : read.toIntent(today);
-        } catch (Exception e) {
-            log.info("LLM intent extraction skipped: {}", e.toString());
-            return null;
-        }
-    }
-
-    /** Answers from the retrieved policy text without tools. */
-    private String writePolicyAnswer(String question, String policy, String model) {
-        try {
-            return withTimeout(() -> chat.prompt()
-                    .system("Answer the customer's question in at most 60 words using ONLY this policy text. "
-                            + "If it does not answer the question, say so.\n\n" + policy)
-                    .user(question).options(ToolCallingChatOptions.builder().model(model)).call().content());
-        } catch (Exception e) {
-            log.info("LLM policy answer skipped: {}", e.toString());
-            return null;
-        }
-    }
-
-    private <T> T withTimeout(java.util.concurrent.Callable<T> work) throws Exception {
-        return breaker.executeCallable(() -> {
-            var call = llmCalls.submit(work);
-            try {
-                return call.get(Math.min(props.timeout().toSeconds(), 45), TimeUnit.SECONDS);
-            } catch (TimeoutException e) {
-                call.cancel(true);
-                throw e;
-            } catch (ExecutionException e) {
-                throw e.getCause() instanceof Exception cause ? cause : e;
-            }
-        });
-    }
-
     private static List<ActionCard> cards(ToolFindings findings) {
         return findings.actions().stream().map(ActionCard::from).toList();
-    }
-
-    /** Fields are strings because small models handle them more reliably than enums or dates. */
-    record LlmIntent(String type, String movie, String genre, String language, String city, String date, Integer seats) {
-        ChatIntent toIntent(LocalDate today) {
-            ChatIntent.Type parsed;
-            try {
-                parsed = type == null ? ChatIntent.Type.UNKNOWN : ChatIntent.Type.valueOf(type.trim().toUpperCase());
-            } catch (IllegalArgumentException e) {
-                parsed = ChatIntent.Type.UNKNOWN;
-            }
-            return new ChatIntent(parsed, blank(movie), blank(genre), blank(language), blank(city),
-                    date == null ? null : IntentParser.parseDateWord(date, today), null, null,
-                    seats != null && seats > 0 && seats <= 10 ? seats : null, null, null, null);
-        }
-
-        private static String blank(String s) {
-            return s == null || s.isBlank() || "null".equalsIgnoreCase(s) ? null : s.trim();
-        }
     }
 
     /** Handles yes/no while a confirmation is pending; returns null otherwise. */
@@ -361,8 +244,7 @@ public class AssistantService {
         return new Status(diagnostics.report(), knowledgeBase.strategyName(),
                 List.of("searchMovies", "findShowtimes", "checkSeatAvailability", "myBookings", "holdSeats",
                         "requestCancellation"),
-                "/api/v1/mcp", props.chatMode(), chat == null ? "basic" : chooseMode(null, models.defaultModel()),
-                models.smallerModelThan(models.defaultModel()).orElse(null), props.timeout().toSeconds());
+                "/api/v1/mcp", models.smallerModelThan(models.defaultModel()).orElse(null), props.timeout().toSeconds());
     }
 
     private String callModel(AuthenticatedUser user, String city, String question, List<RetrievedChunk> context,
@@ -378,7 +260,7 @@ public class AssistantService {
         // Prompt order: one system message (rules, RAG context, notes), previous turns, new question.
         List<Message> history = memory.get(memoryKey);
         String notes = history.stream().filter(SystemMessage.class::isInstance)
-                .map(m -> ChatContextStore.readablePart(m.getText())).collect(Collectors.joining("\n"));
+                .map(Message::getText).collect(Collectors.joining("\n"));
         List<Message> turns = history.stream().filter(m -> !(m instanceof SystemMessage)).toList();
         String fullSystem = notes.isEmpty() ? system : system + "\nNOTES FROM EARLIER IN THIS CHAT\n" + notes + "\n";
 
@@ -410,9 +292,9 @@ public class AssistantService {
      */
     private void rememberShows(String memoryKey, List<ShowOption> shows) {
         if (shows.isEmpty()) return;
-        contexts.save(memoryKey, new ChatContext(shows.stream()
-                .map(s -> new ChatContext.ListedShow(s.showId(), s.movie() + " - " + s.venue() + ", " + s.startsAt()))
-                .toList(), null, null, null, null, null, null));
+        contexts.saveListedShows(memoryKey, shows.stream()
+                .map(s -> new ChatContextStore.ListedShow(s.showId(), s.movie() + " - " + s.venue() + ", " + s.startsAt()))
+                .toList());
     }
 
     /**
@@ -435,7 +317,6 @@ public class AssistantService {
     }
 
     public record Status(AiDiagnostics.Report ai, String ragStrategy, List<String> chatTools, String mcpEndpoint,
-                         String chatMode, String defaultModeForDefaultModel, String fallbackModel,
-                         long timeoutSeconds) {
+                         String fallbackModel, long timeoutSeconds) {
     }
 }

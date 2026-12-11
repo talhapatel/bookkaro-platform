@@ -83,7 +83,7 @@ public class AiDiagnostics {
 
     private String hint() {
         if (chatModel == null) {
-            return "AI is off (basic mode). Add AI_CHAT_PROVIDER=openai and a free GROQ_API_KEY to .env, "
+            return "AI is off. Add AI_CHAT_PROVIDER=openai and a free GROQ_API_KEY to .env, "
                     + "or use the Ollama profile for a local model (see .env.example).";
         }
         if (modelReady == null) return "Checking the model...";

@@ -58,7 +58,7 @@ Wait until the services answer (about a minute after the command returns), then 
 | Setup in `.env` | `AI_CHAT_PROVIDER=openai` and `GROQ_API_KEY=gsk_...` (free key: https://console.groq.com/keys) | `AI_CHAT_PROVIDER=ollama` and `AI_PROVIDER_LABEL=ollama` |
 | Start with | `docker compose up -d --build` | `COMPOSE_PROFILES=full,ollama` in `.env`, then `docker compose up -d --build` |
 
-Nothing set? The assistant still works in **basic mode** (rules instead of AI). After changing `.env`, run the
+Nothing set? The chat says the AI is off; the rest of the app works. After changing `.env`, run the
 start command again. Groq speaks the OpenAI API, so Spring AI uses its OpenAI client with Groq's address - no code
 change. The chat text goes to Groq: fine for demo data. Slow Ollama? Pick `qwen2.5:0.5b` in the chat header.
 
@@ -71,7 +71,7 @@ change. The chat text goes to Groq: fine for demo data. Slow Ollama? Pick `qwen2
 | page says "Cannot reach BookKaro" / 502 | services still starting (Java takes ~1 min) | `docker compose ps`; wait; `docker compose logs -f <service>` |
 | a service keeps restarting, `exited (137)` | out of memory | give Docker more memory (8–12 GB) |
 | seat map empty right after the first start | booking-service is still reading the shows from Kafka | wait ~30 s and reload |
-| assistant says "basic mode" | no AI configured, or Ollama still downloading | set up `.env` (above); `docker compose logs -f ollama-init` |
+| assistant says "AI is off" | no AI configured, or Ollama still downloading | set up `.env` (above); `docker compose logs -f ollama-init` |
 | Docker CPU at 800-1000 % | Ollama answering on the CPU | use Groq, or a smaller model |
 | old data / weird state | data from earlier runs | `docker compose down -v && docker compose up -d --build` |
 

@@ -28,8 +28,8 @@ spring.ai.model.chat: ollama        # or openai, or none
 spring.ai.model.embedding: ollama   # or openai, or none
 ```
 
-`AssistantService` receives `ObjectProvider<ChatModel>`; if none is configured it runs in **basic mode**
-(rule-based fallback) — the app never breaks because AI is missing.
+`AssistantService` receives `ObjectProvider<ChatModel>`; if none is configured the chat replies that the AI isn't
+set up, and the rest of the app works as usual.
 
 | Model (`OLLAMA_CHAT_MODEL` in `.env`) | Download | Tool calling / booking by chat | Use when |
 |---|---|---|---|
@@ -53,7 +53,7 @@ The same data is at `GET /api/v1/assistant/status` (`AiDiagnostics`):
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| "basic mode" badge | no `GROQ_API_KEY` in `.env` | add `AI_CHAT_PROVIDER=openai` + the free key to `.env` and `docker compose up -d`, or use the Ollama profile |
+| "AI is off" in the chat header | no `GROQ_API_KEY` in `.env` | add `AI_CHAT_PROVIDER=openai` + the free key to `.env` and `docker compose up -d`, or use the Ollama profile |
 | "Model ... is not available yet" | first start still downloading the model | `docker compose logs -f ollama-init`, wait |
 | First answer takes 30-60 s | model loading into RAM | we now warm it up at start-up and keep it loaded (`keep-alive: 30m`) |
 | Answers slow on every question, Docker CPU ~1000 % | CPU inference (Docker has no GPU) | pick a smaller model in the chat header (`qwen2.5:0.5b`) |
@@ -72,40 +72,22 @@ The same data is at `GET /api/v1/assistant/status` (`AiDiagnostics`):
 | No way to see why AI is off | `AiDiagnostics` + status line in the chat |
 | MCP offered 5 anonymous read tools only | 9 tools with safety hints, user from the JWT, resources and prompt templates |
 
-## 1b. Agent mode vs Guided mode (why the chat works even on a slow laptop)
-
-| | **Agent** | **Guided** |
-|---|---|---|
-| Who decides what to do | the LLM: it plans and calls tools in a loop | rules (`IntentParser`) or ONE small LLM call (structured output) |
-| Who does the work | tools, called by the LLM | plain Java (`GuidedAssistant`) using the same tools |
-| LLM calls per message | 2-4 (each re-reads the whole prompt) | 0 (rules understood it) or 1 (short, no tools) |
-| Good for | cloud models (Groq, Gemini, OpenAI) and local 7B+ | small local models on a CPU, or no model at all |
-| Multi-turn | chat memory + "shows listed" note | `ChatContext` remembers listed shows, the movie, and what we asked ("how many seats?") |
-
-**AI first (default `bookkaro.ai.chat-mode=auto`):**
+## 1b. How one chat message is answered
 
 ```
-message ──► agent with the chosen model (e.g. qwen2.5:3b)     max 60 s (AI_TIMEOUT)
-              │ too slow / error
+message ──► the AI with the chosen model calls tools (findShowtimes, holdSeats, ...)   max 60 s (AI_TIMEOUT)
+              │ error or too slow
               ▼
-            agent with a SMALLER model (qwen2.5:1.5b)         max 60 s   - the next smaller downloaded model,
-              │ too slow / error                                          or AI_FALLBACK_MODEL
+            the AI with a smaller model (AI_FALLBACK_MODEL, or the next smaller local one)
+              │ error or too slow
               ▼
-            guided rules (no AI)                             instant    - the answer says what happened
+            "Sorry, the AI assistant isn't responding right now."
 ```
 
-Engineering details worth knowing:
-- **The slow call is really cancelled.** The HTTP client is the JDK client (`spring.http.clients.imperative.factory=jdk`):
-  cancelling the timed-out call closes the connection and Ollama stops generating - otherwise the smaller model would
-  wait in Ollama's queue behind the abandoned answer.
-- **One circuit breaker per model** (`llm:qwen2.5:3b`, `llm:qwen2.5:1.5b`). After repeated timeouts the 3b breaker
-  opens and messages go straight to the 1.5b for 20 s, instead of waiting 60 s every time.
-- `agent` mode = the same AI chain without the rules; `guided` mode = rules first (fastest on a CPU).
-- Without any model the assistant still works in guided mode ("basic mode", rules only):
-"comedy shows tomorrow in Pune" -> list, "book the 2nd one" -> "how many seats?" -> "2" -> seats held -> "yes" -> booked.
-
-This is a common production pattern: **route simple, frequent requests through deterministic code and use the LLM
-only where language understanding is really needed** - cheaper, faster, testable (`IntentParserTest`, `GuidedChatIT`).
+- **The slow call is really cancelled**, so a smaller model doesn't wait behind an abandoned answer.
+- **One circuit breaker per model**: after repeated failures a model is skipped for 20 s instead of waiting 60 s each time.
+- A plain "yes"/"no" to a confirmation card never goes to the AI: `ConfirmationIntent` handles it in Java.
+- With no model configured, the chat says the AI isn't set up.
 
 ## 2. RAG — answering policy questions from OUR documents
 

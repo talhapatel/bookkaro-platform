@@ -2,7 +2,6 @@ package com.hungrycoders.bookkaro.it;
 
 import org.junit.jupiter.api.Test;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -28,10 +27,6 @@ class AiAdminIT extends IntegrationTest {
                 .andExpect(jsonPath("$.chunks").value(1));
 
         getAs(admin, "/api/v1/admin/ai/documents/" + name).andExpect(jsonPath("$.chunks[0].section").value("Popcorn combos"));
-        // RAG works even without an LLM: basic mode answers with the best matching section
-        String reply = postAs(customerToken(), "/api/v1/assistant/chat", "{\"message\":\"price of popcorn combo\"}")
-                .andReturn().getResponse().getContentAsString();
-        assertThat(reply).contains("Rs 450");
 
         mvc.perform(delete("/api/v1/admin/ai/documents/" + name).header("Authorization", "Bearer " + admin))
                 .andExpect(status().isNoContent());

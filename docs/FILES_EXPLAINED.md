@@ -73,7 +73,7 @@ The first things you see in the repository.
 | `README.md` | The front page of the project on GitHub. | Tells anyone what BookKaro is, how to run it and where to learn more. | 📖 reading | People don't know where to start. |
 | `.gitignore` | A list of files Git must never save. | Keeps secrets (.env) and build output (target/, node_modules/, dist/) out of GitHub. | 💻 your Mac | Passwords or 500 MB of build files end up on GitHub. |
 | `.env.example` | A template of your local settings, with explanations. | You copy it to .env and fill in your own values (Groq key, ports), and choose full or lite mode and whether to download ready-built images. Safe to share because it has no real secrets. | 💻 your Mac | Nobody knows which settings exist. |
-| `.env (not in Git)` | Your own local settings and secrets. | Docker Compose reads it automatically. Never uploaded (listed in .gitignore). | 💻 your Mac | Defaults are used: the AI runs in basic mode. |
+| `.env (not in Git)` | Your own local settings and secrets. | Docker Compose reads it automatically. Never uploaded (listed in .gitignore). | 💻 your Mac | Defaults are used: the AI chat is off. |
 | `docker-compose.yml` | Describes every container on your Mac: the 6 services, gateway, website, Postgres, Redis, Kafka, and in full mode Grafana, Kafka UI and the AI assistant (plus optional Ollama). Each image is built locally or downloaded from GHCR. | One command (docker compose up -d --build) starts the whole system the same way on every computer. CI uses it for the end-to-end test. | 💻 your Mac | You would start 14 programs by hand, in the right order, with the right settings. |
 
 ### backend/ - the six Java services

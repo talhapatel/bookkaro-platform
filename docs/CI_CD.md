@@ -52,7 +52,7 @@ Other settings:
 
 | Kind | Run with | Needs | Examples |
 |---|---|---|---|
-| Unit | `./mvnw test` | nothing | `PricingEngineTest`, `BestSeatFinderTest`, `BookingLifecycleTest`, `ScreenLayoutBuilderTest`, `JwtTokenServiceTest`, `ServiceClientTest`, `EventTopicsTest`, `IntentParserTest`, `PolicyRetrievalTest`, `RazorpayGatewayTest`, `StripeGatewayTest` |
+| Unit | `./mvnw test` | nothing | `PricingEngineTest`, `BestSeatFinderTest`, `BookingLifecycleTest`, `ScreenLayoutBuilderTest`, `JwtTokenServiceTest`, `ServiceClientTest`, `EventTopicsTest`, `PolicyRetrievalTest`, `RazorpayGatewayTest`, `StripeGatewayTest` |
 | Architecture | `./mvnw test` | nothing | `ArchitectureTest` in every service |
 | Integration | `./mvnw verify` (Failsafe, `*IT`) | Docker | `BookingFlowIT`, `SeatConcurrencyIT`, `PaymentFlowIT`, `HostedPaymentIT`, `CatalogIT`, `IdentityIT`, `NotificationIT`, `AssistantBookingIT`, `McpServerIT` |
 | Frontend | `npm test` (Vitest) | nothing | `seatSelection.test.js`, `format.test.js`, `withErrorBoundary.test.jsx` |
@@ -95,7 +95,7 @@ reading like the real flow, and needs no `when(...).thenReturn(...)` per test.
 | payment | `PaymentFlowIT` | declined → `PaymentFailed`; UPI → `PaymentSucceeded` with the amount from booking-service (never from the browser); `BookingCancelled` → refund; `BookingConfirmationFailed` → compensation refund; expired hold / foreign booking refused |
 | payment | `HostedPaymentIT` | Razorpay popup (forged vs genuine signature), signed / unsigned / duplicate webhooks, Stripe redirect + refresh, expired session - against a fake provider HTTP server |
 | notification | `NotificationIT` | events from three services become inbox messages exactly once |
-| assistant | `AssistantBookingIT`, `GuidedChatIT`, `McpServerIT`, `AiAdminIT`, `ChatMemoryIT` | AI prepares, human confirms (pays once); guided chat books with no LLM; MCP tools/resources/prompts and caller identity; RAG documents; memory in Postgres |
+| assistant | `AssistantBookingIT`, `McpServerIT`, `AiAdminIT`, `ChatMemoryIT` | AI prepares, human confirms (pays once); MCP tools/resources/prompts and caller identity; RAG documents; memory in Postgres |
 
 > **A real bug integration tests once found:** cancelling a show returned HTTP 500 - a JPA entity left the
 > transaction and the controller touched a lazy association (`LazyInitializationException`, we run with

@@ -205,7 +205,7 @@ const S = [
  {z:'lap',t:'Write code',short:'Laptop',time:'as long as you like',
   what:'You change the app and run the whole thing on your own computer first, with one command.',
   like:'Cooking a new dish at home before putting it on the restaurant menu.',
-  steps:['<code>docker compose up -d --build</code> starts every part in Docker: the website, 6 Java services, the database (Postgres), the message line (Kafka), the cache (Redis), Grafana and Kafka UI.','The AI assistant uses Groq\'s free cloud AI: in a file called <code>.env</code> put <code>AI_CHAT_PROVIDER=openai</code> and <code>GROQ_API_KEY=gsk_…</code>. No key? It still runs, in basic mode.','Want the AI on your own computer? <code>docker compose --profile full --profile ollama up -d --build</code> (see .env.example).','Open http://localhost:3000 and try it.'],
+  steps:['<code>docker compose up -d --build</code> starts every part in Docker: the website, 6 Java services, the database (Postgres), the message line (Kafka), the cache (Redis), Grafana and Kafka UI.','The AI assistant uses Groq\'s free cloud AI: in a file called <code>.env</code> put <code>AI_CHAT_PROVIDER=openai</code> and <code>GROQ_API_KEY=gsk_…</code>. No key? The site runs; the chat says the AI is off.','Want the AI on your own computer? <code>docker compose --profile full --profile ollama up -d --build</code> (see .env.example).','Open http://localhost:3000 and try it.'],
   files:['docker-compose.yml','.env.example','.env'],cmd:'docker compose up -d --build',
   fail:'Port already used? Set another port in <code>.env</code> (e.g. <code>UI_PORT=3005</code>). Something broken? <code>docker compose logs -f</code>.'},
  {z:'lap',t:'Save a checkpoint',short:'Commit',time:'seconds',

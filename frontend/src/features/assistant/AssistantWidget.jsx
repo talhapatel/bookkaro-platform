@@ -38,12 +38,11 @@ export function AssistantWidget() {
   const { data: status } = useQuery({ queryKey: keys.assistantStatus, queryFn: () => get('/assistant/status'), staleTime: 30_000 })
   const ai = status?.ai
   const [model, setModel] = useLocalStorage('bookkaro.aiModel', '') // '' = server default
-  const [mode, setMode] = useLocalStorage('bookkaro.aiMode', 'auto')
 
   const addBot = (reply) => setMessages((m) => [...m, { role: 'bot', shows: [], sources: [], actions: [], ...reply }])
 
   const send = useMutation({
-    mutationFn: (message) => post('/assistant/chat', { conversationId, message, city, model: model || null, mode }),
+    mutationFn: (message) => post('/assistant/chat', { conversationId, message, city, model: model || null }),
     onSuccess: (reply) => {
       setConversationId(reply.conversationId)
       addBot(reply)
@@ -105,22 +104,9 @@ export function AssistantWidget() {
             <p className="text-xs text-slate-300" title={ai?.hint}>
               {ai?.aiEnabled
                 ? `${ai.chatProvider} · RAG: ${status.ragStrategy} ${ai.modelReady ? '🟢' : '🟡'}`
-                : 'Basic mode (no AI model)'}
+                : 'AI is off on this server'}
             </p>
-            {ai?.aiEnabled && (
-              <div className="flex flex-wrap items-center gap-3">
-                <ModelPicker value={model} onChange={setModel} />
-                <label className="mt-1 flex items-center gap-2 text-[11px] text-slate-300"
-                       title="Auto and Agent: the AI answers (a smaller model retries if it fails). Guided: quick rules first, fastest on a laptop.">
-                  Mode
-                  <select className="rounded bg-white/10 px-1 py-0.5 text-[11px] text-white" value={mode} onChange={(e) => setMode(e.target.value)}>
-                    <option value="auto" className="text-ink">auto (AI first{status?.fallbackModel ? `, then ${status.fallbackModel}` : ''})</option>
-                    <option value="agent" className="text-ink">agent</option>
-                    <option value="guided" className="text-ink">guided (fast)</option>
-                  </select>
-                </label>
-              </div>
-            )}
+            {ai?.aiEnabled && <ModelPicker value={model} onChange={setModel} />}
             {ai && !(ai.modelReady && ai.warmedUp) && <p className="mt-1 text-[11px] text-amber-300">{ai.hint}</p>}
           </div>
           {!user ? (
@@ -202,11 +188,10 @@ function Bubble({ message, settled, busy, onDecide, onNavigate }) {
           <span className="text-xs font-semibold text-emerald-700">Select seats yourself →</span>
         </Link>
       ))}
-      {(message.sources?.length > 0 || message.toolsUsed?.length > 0 || ['basic', 'guided', 'ai'].includes(message.mode)) && (
+      {(message.sources?.length > 0 || message.toolsUsed?.length > 0) && (
         <p className="text-[10px] text-slate-400">
-          {{ basic: 'basic mode (no AI)', guided: 'guided', ai: 'agent' }[message.mode]}
-          {message.sources?.length > 0 && ` · RAG sources: ${message.sources.join('; ')}`}
-          {message.toolsUsed?.length > 0 && ` · tools: ${message.toolsUsed.join(', ')}`}
+          {message.sources?.length > 0 && `RAG sources: ${message.sources.join('; ')} · `}
+          {message.toolsUsed?.length > 0 && `tools: ${message.toolsUsed.join(', ')}`}
         </p>
       )}
     </div>

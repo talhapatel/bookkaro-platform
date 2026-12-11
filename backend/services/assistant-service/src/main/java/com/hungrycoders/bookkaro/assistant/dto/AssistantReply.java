@@ -10,7 +10,7 @@ import java.util.UUID;
 /**
  * One assistant answer: text for humans + structured data the UI turns into buttons.
  *
- * @param mode     "ai" (LLM answered), "action" (a confirmation ran, no LLM) or "fallback" (rule-based, no model)
+ * @param mode     "ai" (the model answered), "action" (a yes/no confirmation ran, no model) or "off" (no model configured)
  * @param sources  policy sections used for the answer (citations build trust and help debugging)
  * @param shows    shows the tools found -> UI renders "Select seats" buttons
  * @param actions  things the AI prepared -> UI renders "Confirm" / "Cancel" buttons (human in the loop)

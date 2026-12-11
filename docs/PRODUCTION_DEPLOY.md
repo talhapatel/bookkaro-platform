@@ -134,7 +134,7 @@ new changes wait.
 
 ```bash
 bash deploy/server/bao.sh kv get secret/bookkaro/app                        # read (as admin)
-bash deploy/server/bao.sh kv patch secret/bookkaro/assistant OPENAI_CHAT_MODEL=openai/gpt-oss-120b
+bash deploy/server/bao.sh kv patch secret/bookkaro/assistant OPENAI_CHAT_MODEL=qwen/qwen3.8-27b
 bash deploy/server/bao.sh kv metadata get secret/bookkaro/app               # every version is kept
 bash deploy/server/bao.sh kv rollback -version=1 secret/bookkaro/app        # undo a change
 kubectl -n bookkaro annotate externalsecret bookkaro-secrets force-sync=$(date +%s) --overwrite   # copy now

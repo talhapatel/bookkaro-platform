@@ -46,8 +46,7 @@ class AssistantController {
     /** Chat needs a signed-in user (tools can read "my bookings"; rate limits are per user). */
     @PostMapping("/chat")
     AssistantReply chat(@AuthenticationPrincipal AuthenticatedUser user, @Valid @RequestBody ChatRequest request) {
-        return assistant.chat(user, request.conversationId(), request.message(), request.city(), request.model(),
-                request.mode());
+        return assistant.chat(user, request.conversationId(), request.message(), request.city(), request.model());
     }
 
     /** The "Confirm" button on a card the AI prepared. Plain Java runs the action - no LLM involved. */
@@ -81,8 +80,7 @@ class AssistantController {
     }
 
     record ChatRequest(@Size(max = 64) String conversationId, @NotBlank @Size(max = 1000) String message,
-                       @Size(max = 60) String city, @Size(max = 80) String model,
-                       @jakarta.validation.constraints.Pattern(regexp = "^(auto|agent|guided)?$") String mode) {
+                       @Size(max = 60) String city, @Size(max = 80) String model) {
     }
 
     record ModelsResponse(String provider, String defaultModel, List<AiModelService.ModelOption> models) {
