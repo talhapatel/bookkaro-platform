@@ -28,7 +28,6 @@ public class PolicyChunkVector {
     @Column(columnDefinition = "text")
     private String content;
 
-    private String contentHash;
     private String model;
 
     @Column(columnDefinition = "vector")
@@ -42,13 +41,12 @@ public class PolicyChunkVector {
     }
 
     public PolicyChunkVector(String id, String document, String title, String section, String content,
-                             String contentHash, String model, String embedding, Instant createdAt) {
+                             String model, String embedding, Instant createdAt) {
         this.id = id;
         this.document = document;
         this.title = title;
         this.section = section;
         this.content = content;
-        this.contentHash = contentHash;
         this.model = model;
         this.embedding = embedding;
         this.createdAt = createdAt;

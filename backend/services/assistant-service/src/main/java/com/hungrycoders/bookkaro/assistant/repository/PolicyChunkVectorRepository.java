@@ -1,6 +1,5 @@
 package com.hungrycoders.bookkaro.assistant.repository;
 
-import java.util.Collection;
 import java.util.List;
 
 import com.hungrycoders.bookkaro.assistant.entity.PolicyChunkVector;
@@ -9,24 +8,15 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-/** Policy sections with their vectors. The search itself is one SQL query using pgvector. */
+/**
+ * Policy sections with their vectors. Rows belong to a document (foreign key, deleted with it).
+ * The search itself is one SQL query using pgvector.
+ */
 public interface PolicyChunkVectorRepository extends JpaRepository<PolicyChunkVector, String> {
-
-    /** True when this document is already indexed with this content and model. */
-    boolean existsByDocumentAndContentHash(String document, String contentHash);
 
     @Modifying
     @Query("delete from PolicyChunkVector c where c.document = :document")
     void deleteByDocument(@Param("document") String document);
-
-    /** Removes sections of documents that no longer exist. */
-    @Modifying
-    @Query("delete from PolicyChunkVector c where c.document not in :documents")
-    void deleteByDocumentNotIn(@Param("documents") Collection<String> documents);
-
-    /** Vector rows per document, shown on the admin page. */
-    @Query("select c.document as document, count(c) as vectors from PolicyChunkVector c group by c.document")
-    List<VectorCount> countPerDocument();
 
     /**
      * The sections closest in meaning to the question, from switched-on documents only.
@@ -43,12 +33,6 @@ public interface PolicyChunkVectorRepository extends JpaRepository<PolicyChunkVe
             """, nativeQuery = true)
     List<NearestChunk> findNearest(@Param("question") String questionVector, @Param("model") String model,
                                    @Param("limit") int limit);
-
-    /** One row of {@link #countPerDocument}. */
-    interface VectorCount {
-        String getDocument();
-        long getVectors();
-    }
 
     /** One row of {@link #findNearest}. */
     interface NearestChunk {

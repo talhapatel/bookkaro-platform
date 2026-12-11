@@ -99,26 +99,48 @@ similar meaning get similar vectors, so "money back" finds the "refund" section 
 
 | When | What happens | Code |
 |---|---|---|
-| App starts | the built-in `.md` files are copied into `policy_document` (`source = BUILT_IN`); then every document whose text changed is embedded | `PolicyDocumentService.copyBuiltInDocuments`, `PolicyVectorIndex.indexAllDocuments` |
-| Admin uploads | the **original text** is saved in `policy_document` with status `PENDING`, **and** a `PolicyDocumentChanged` event in the outbox, in one transaction. The request returns at once. | `PolicyDocumentService.save` |
-| Event arrives from Kafka | the sections are embedded and saved in `policy_chunk`; the document's status becomes `EMBEDDED`, or `FAILED` with the error | `PolicyVectorIndex.onDocumentChanged` |
+| App starts | the built-in `.md` files are saved into `policy_document` (`source = BUILT_IN`) like an upload: new or changed ones become `PENDING` with an outbox event | `PolicyDocumentService.copyBuiltInDocuments` |
+| Admin uploads | one transaction: the **original text** in `policy_document` with status `PENDING`, **and** a `PolicyDocumentChanged` event in the outbox. The request returns at once. | `PolicyDocumentService.save` |
+| Event arrives from Kafka (fast path) | the job claims the document and embeds it | `PolicyEmbeddingJob.onDocumentChanged` |
+| Every 30 s (safety net) | the job embeds every document still `PENDING`, or `FAILED` whose wait is over: catches a lost event, a model switched on later, API errors | `PolicyEmbeddingJob.embedWaitingDocuments` |
 | Admin switches a document off | both searches skip it; its vectors are kept | `PATCH /api/v1/admin/ai/documents/{name}` |
-| Admin clicks Re-embed | status `PENDING`, a new event, embedded again | `POST /api/v1/admin/ai/documents/{name}/embed` |
-| Admin deletes | the document is removed; the event removes its vectors | same event |
+| Admin clicks Re-embed | back to `PENDING` with a fresh retry count, and a new event | `POST /api/v1/admin/ai/documents/{name}/embed` |
+| Admin deletes | the document is deleted; its vectors go with it (foreign key `ON DELETE CASCADE`) | `PolicyDocumentService.delete` |
 | Customer asks | the question is embedded; Postgres returns the nearest sections of switched-on documents | `PolicyChunkVectorRepository.findNearest` |
 
-**Why the outbox and Kafka?** Embedding calls an outside API, which can be slow or down. Saving the event in the
-same transaction as the document means it can't get lost (even if the app crashes right after), and the upload
-doesn't wait for the API. The listener is safe to run twice: an unchanged document isn't embedded again.
+**Why the outbox, Kafka and a job?** Embedding calls an outside API, which can be slow, down or rate-limited.
+- Saving the event in the same transaction as the document means it can't get lost.
+- The upload doesn't wait for the API.
+- The job retries failures by itself, and picks up anything the events missed. It's the same idea as the
+  outbox relay: **the database row is the to-do list, the job works through it.**
 
-**Embedding status** (column `embedding_status` in `policy_document`, shown on the admin page):
+**Claim before work.** Two pods (or the Kafka listener and the timer) may try the same document. The job first
+runs one conditional `UPDATE ... SET status = 'EMBEDDING' WHERE status IN ('PENDING','FAILED')`. Only one worker
+gets "1 row updated"; the others skip it. A worker that crashed mid-way is noticed after 10 minutes and the
+document goes back to `PENDING`.
 
-| Status | Meaning |
+**Embedding status** (column `embedding_status` in `policy_document`; the admin page shows it with a sentence
+that explains what to do, from `PolicyDocument.describe`):
+
+```
+PENDING ──job claims it──► EMBEDDING ──ok──► EMBEDDED
+   ▲                           │
+   └── wait 1, 2, 4, 8 min ◄── FAILED   (after 5 failures: wait for "Re-embed")
+```
+
+| Status | The admin page says |
 |---|---|
-| `PENDING` | waiting for the event to be processed |
-| `EMBEDDED` | every section has a vector in `policy_chunk` |
-| `FAILED` | the embedding API failed; the error is in `embedding_error`. Fix the setting, then click **Re-embed** |
-| `NO_MODEL` | no embedding model is set up: keyword search only |
+| `PENDING` + no model | "Saved, not embedded: no embedding model is set up. The assistant finds it by keyword search." |
+| `PENDING` | "Saved. Waiting for the embedding job (it runs within 30 seconds)." |
+| `EMBEDDING` | "Embedding now..." |
+| `EMBEDDED` | "Embedded: 4 of 4 sections have a vector (gemini-embedding-001)." |
+| `FAILED` | "Embedding failed (try 2 of 5): <error + hint>. Next try in about 2 min." |
+
+The list is **one query joining** `policy_document` with `policy_chunk` (`PolicyDocumentRepository.findAllWithVectorCounts`),
+so "Vectors" on the page is what is really in the vector table.
+
+**The model name is sent with every embedding request** (`PolicyVectorIndex.embed`). Without it, the client uses
+OpenAI's default embedding model, which Gemini doesn't have: it answers **404**.
 
 The search is one SQL query. `<=>` is pgvector's *cosine distance* (0 = same meaning):
 
@@ -132,15 +154,16 @@ limit 3;
 **Good to know:**
 
 - The embedding call happens **outside** the database transaction (never hold a transaction during a remote call).
-- A section is re-embedded only when its document's text or the embedding model changes (`content_hash`).
+- A document is embedded again only when its text changes, "Re-embed" is clicked, or the embedding model changes
+  (checked at start-up: `embedding_model` on the document).
 - **Safety net:** vector search is used only when **every switched-on document is `EMBEDDED`**, so it never misses
   a document. Otherwise (no model, one failed, one still pending) search uses **keyword search (TF-IDF)**.
   The admin page shows the current search mode at the top of the documents table.
 
-Tests: `PolicyVectorSearchIT` (upload → event → vectors in Postgres → search finds it; switched off → skipped;
-a failing embedding → `FAILED` + keyword fallback; with a small fake embedding model), `AiAdminIT` (built-in copied
-into the table, on/off, no model), `PolicyRetrievalTest` (keyword search), and `BookKaroToolsTest` (sources only
-appear when `searchPolicies` was used).
+Tests: `PolicyVectorSearchIT` (the job embeds built-ins; upload → event → vectors → search finds it; switched off →
+skipped; deleted → vectors gone; a failing API → `FAILED` + message + keyword fallback; Re-embed), `AiAdminIT`
+(built-ins in the table, on/off, the "no model" message), `PolicyVectorIndexTest` (the model name is sent),
+`PolicyRetrievalTest` (keyword search), `BookKaroToolsTest` (sources only when `searchPolicies` was used).
 
 ## 7. Data saved with JPA
 

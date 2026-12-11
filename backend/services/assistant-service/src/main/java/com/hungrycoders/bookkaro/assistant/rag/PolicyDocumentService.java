@@ -5,13 +5,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Consumer;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import com.hungrycoders.bookkaro.assistant.entity.PolicyDocumentEntity;
 import com.hungrycoders.bookkaro.assistant.entity.PolicyDocumentEntity.Source;
-import com.hungrycoders.bookkaro.assistant.repository.PolicyChunkVectorRepository;
 import com.hungrycoders.bookkaro.assistant.repository.PolicyDocumentRepository;
 import com.hungrycoders.bookkaro.common.error.BookKaroException;
 import com.hungrycoders.bookkaro.common.event.EventPublisher;
@@ -22,7 +19,6 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -31,8 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>Built-in: the .md files in the jar, copied into the table at start-up. Can be switched off, not deleted.</li>
  *   <li>Uploaded: added by an admin. Can be replaced, switched off and deleted.</li>
  * </ul>
- * After a change it publishes {@link PolicyDocumentChanged} through the outbox (same transaction as the change),
- * so it reaches Kafka even if the app crashes right after. {@link PolicyVectorIndex} then updates the vectors.
+ * Every save stores the document as PENDING <b>and</b> a {@link PolicyDocumentChanged} event in the outbox, in
+ * the same transaction. The event goes to Kafka and {@link PolicyEmbeddingJob} makes the vectors.
  */
 @Service
 public class PolicyDocumentService {
@@ -42,23 +38,23 @@ public class PolicyDocumentService {
     private static final int MAX_CHARACTERS = 100_000;
 
     private final PolicyDocumentRepository documents;
-    private final PolicyChunkVectorRepository vectors;
     private final PolicyDocumentLoader loader;
+    private final PolicyVectorIndex vectors;
     private final EventPublisher events;   // outbox: saved in the same transaction, then sent to Kafka
     private final Clock clock;
 
-    PolicyDocumentService(PolicyDocumentRepository documents, PolicyChunkVectorRepository vectors,
-                          PolicyDocumentLoader loader, EventPublisher events, Clock clock) {
+    PolicyDocumentService(PolicyDocumentRepository documents, PolicyDocumentLoader loader, PolicyVectorIndex vectors,
+                          EventPublisher events, Clock clock) {
         this.documents = documents;
-        this.vectors = vectors;
         this.loader = loader;
+        this.vectors = vectors;
         this.events = events;
         this.clock = clock;
     }
 
     // --- start-up
 
-    /** Copies the built-in .md files into the table. Runs before the vector index ({@code @Order(1)}). */
+    /** Copies the built-in .md files into the table; new or changed ones wait for embedding. */
     @EventListener(ApplicationReadyEvent.class)
     @Order(1)
     @Transactional
@@ -71,9 +67,10 @@ public class PolicyDocumentService {
             if (markdown.equals(document.content())) return;   // unchanged: keep its status and on/off switch
             document.update(PolicyDocumentLoader.titleOf(markdown, name), markdown, now);
             documents.save(document);
-            log.info("Built-in policy '{}' copied into the database", name);
+            events.publish(PolicyDocumentChanged.of(name, now));
+            log.info("Built-in policy '{}' saved, waiting for embedding", name);
         });
-        // a built-in file that was removed from the code
+        // a built-in file that was removed from the code (its vectors go with it: foreign key)
         documents.findAll().stream()
                 .filter(d -> d.isBuiltIn() && !files.containsKey(d.name()))
                 .forEach(documents::delete);
@@ -81,12 +78,12 @@ public class PolicyDocumentService {
 
     // --- reading
 
+    /** Every document with its vector count (one query joining policy_document and policy_chunk). */
     public List<PolicyDocument> all() {
-        Map<String, Long> vectorCounts = vectors.countPerDocument().stream()
-                .collect(Collectors.toMap(PolicyChunkVectorRepository.VectorCount::getDocument,
-                        PolicyChunkVectorRepository.VectorCount::getVectors));
-        return documents.findAllByOrderByName().stream()
-                .map(d -> PolicyDocument.from(d, vectorCounts.getOrDefault(d.name(), 0L)))
+        Instant now = clock.instant();
+        String model = vectors.hasModel() ? vectors.modelName() : null;
+        return documents.findAllWithVectorCounts().stream()
+                .map(row -> PolicyDocument.from(row.getDocument(), row.getVectors(), model, now))
                 .toList();
     }
 
@@ -101,9 +98,14 @@ public class PolicyDocumentService {
                 .toList();
     }
 
+    /** True when every switched-on document has its vectors, so vector search sees everything. */
+    public boolean allEnabledEmbedded() {
+        return documents.countByEnabledTrueAndEmbeddingStatusNot(PolicyDocumentEntity.EmbeddingStatus.EMBEDDED) == 0;
+    }
+
     // --- admin changes
 
-    /** Creates or replaces an uploaded document. */
+    /** Creates or replaces an uploaded document. It is embedded in the background. */
     @Transactional
     public void save(String name, String title, String markdown) {
         String content = markdown == null ? "" : markdown.strip();
@@ -120,58 +122,34 @@ public class PolicyDocumentService {
             throw BookKaroException.conflict("'" + name + "' is a built-in document and cannot be replaced");
         }
         String finalTitle = title == null || title.isBlank() ? PolicyDocumentLoader.titleOf(content, name) : title.strip();
-        document.update(finalTitle, content, now);
-        documents.save(document);                                        // the original text, shown on the admin page
-        events.publish(PolicyDocumentChanged.of(name, false, now));     // outbox -> Kafka -> PolicyVectorIndex embeds it
+        document.update(finalTitle, content, now);              // the original text, status PENDING
+        documents.save(document);
+        events.publish(PolicyDocumentChanged.of(name, now));   // outbox -> Kafka -> PolicyEmbeddingJob
     }
 
+    /** Deletes an uploaded document; its vectors are deleted with it (foreign key ON DELETE CASCADE). */
     @Transactional
     public void delete(String name) {
-        PolicyDocumentEntity document = documents.findById(name)
-                .orElseThrow(() -> BookKaroException.notFound("Document", name));
+        PolicyDocumentEntity document = load(name);
         if (document.isBuiltIn()) throw BookKaroException.conflict("Built-in documents cannot be deleted");
         documents.delete(document);
-        events.publish(PolicyDocumentChanged.of(name, false, clock.instant()));   // its vectors are removed
     }
 
     /** Switch a document on or off. Off = both searches skip it; its vectors are kept for when it comes back. */
     @Transactional
     public void setEnabled(String name, boolean enabled) {
-        change(name, document -> document.setEnabled(enabled));
+        load(name).setEnabled(enabled);
     }
 
-    /** Asks the vector index to embed this document again (e.g. after a failure). */
+    /** The "Re-embed" button: back to PENDING with a fresh retry count, and a new event. */
     @Transactional
     public void reembed(String name) {
-        change(name, PolicyDocumentEntity::markPending);
-        events.publish(PolicyDocumentChanged.of(name, true, clock.instant()));
+        Instant now = clock.instant();
+        load(name).waitForEmbedding(now);
+        events.publish(PolicyDocumentChanged.of(name, now));
     }
 
-    // --- embedding status, written by PolicyVectorIndex (each in its own small transaction)
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markEmbedded(String name) {
-        documents.findById(name).ifPresent(d -> d.markEmbedded(clock.instant()));
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markFailed(String name, String error) {
-        documents.findById(name).ifPresent(d -> d.markFailed(error));
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markNoModel(String name) {
-        documents.findById(name).ifPresent(PolicyDocumentEntity::markNoModel);
-    }
-
-    /** True when every switched-on document has its vectors, so vector search sees everything. */
-    public boolean allEnabledEmbedded() {
-        return documents.countByEnabledTrueAndEmbeddingStatusNot(PolicyDocumentEntity.EmbeddingStatus.EMBEDDED) == 0;
-    }
-
-    private void change(String name, Consumer<PolicyDocumentEntity> change) {
-        PolicyDocumentEntity document = documents.findById(name)
-                .orElseThrow(() -> BookKaroException.notFound("Document", name));
-        change.accept(document);
+    private PolicyDocumentEntity load(String name) {
+        return documents.findById(name).orElseThrow(() -> BookKaroException.notFound("Document", name));
     }
 }

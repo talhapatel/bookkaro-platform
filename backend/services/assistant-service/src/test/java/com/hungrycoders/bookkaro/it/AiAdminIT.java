@@ -1,13 +1,12 @@
 package com.hungrycoders.bookkaro.it;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Duration;
 import java.util.List;
 
 import com.hungrycoders.bookkaro.assistant.rag.PolicyKnowledgeBase;
@@ -34,11 +33,11 @@ class AiAdminIT extends IntegrationTest {
         getAs(adminToken(), "/api/v1/admin/ai/documents")
                 .andExpect(jsonPath("$[?(@.name == 'cancellation-and-refunds')].source").value("BUILT_IN"))
                 .andExpect(jsonPath("$[?(@.name == 'cancellation-and-refunds')].enabled").value(true));
-        getAs(adminToken(), "/api/v1/admin/ai/rag").andExpect(jsonPath("$.searchMode").value("keyword-tfidf (no embedding model)"));
+        getAs(adminToken(), "/api/v1/admin/ai/rag").andExpect(jsonPath("$.searchMode").value("keyword-tfidf (no embedding model set up)"));
     }
 
     @Test
-    void uploadedDocumentIsStoredAndNoModelIsShown() throws Exception {
+    void uploadedDocumentIsStoredAndTheMissingModelIsExplained() throws Exception {
         String admin = adminToken();
         String name = "food-" + System.nanoTime() % 100000;
 
@@ -47,9 +46,11 @@ class AiAdminIT extends IntegrationTest {
                 .andExpect(jsonPath("$.source").value("UPLOADED"))
                 .andExpect(jsonPath("$.sections").value(1));
 
-        // the outbox event arrives in the background: without an embedding model the status says so
-        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
-                getAs(admin, "/api/v1/admin/ai/documents/" + name).andExpect(jsonPath("$.embeddingStatus").value("NO_MODEL")));
+        // without an embedding model the document waits, and the page says why
+        getAs(admin, "/api/v1/admin/ai/documents/" + name)
+                .andExpect(jsonPath("$.embeddingStatus").value("PENDING"))
+                .andExpect(jsonPath("$.vectors").value(0))
+                .andExpect(jsonPath("$.statusMessage").value(containsString("no embedding model is set up")));
         getAs(admin, "/api/v1/admin/ai/documents/" + name).andExpect(jsonPath("$.chunks[0].section").value("Popcorn combos"));
 
         mvc.perform(delete("/api/v1/admin/ai/documents/" + name).header("Authorization", "Bearer " + admin))

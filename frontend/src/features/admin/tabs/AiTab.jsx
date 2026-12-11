@@ -7,8 +7,8 @@ import { adminApi, adminKeys } from '../api'
 /**
  * AI admin:
  *  - Documents: the policy documents the assistant answers from (built-in + uploaded, all in one table).
- *    Each "## " section is turned into a vector in the background; the table shows whether that worked,
- *    and each document can be switched on or off.
+ *    Saving a document stores it as "waiting"; a background job (started by a Kafka event, and checking every
+ *    30 s) turns each "## " section into a vector. The table shows where each document is, from the database.
  *  - Models: download local Ollama models for the chat model picker.
  */
 export function AiTab() {
@@ -24,21 +24,27 @@ export function AiTab() {
   )
 }
 
-/** Embedding status -> badge colour and text. */
+/** Embedding status -> badge colour and text. The full explanation is in doc.statusMessage. */
 const EMBEDDING = {
+  PENDING: { tone: 'amber', label: 'waiting' },
+  EMBEDDING: { tone: 'brand', label: 'embedding...' },
   EMBEDDED: { tone: 'green', label: 'embedded' },
-  PENDING: { tone: 'amber', label: 'embedding...' },
   FAILED: { tone: 'red', label: 'failed' },
-  NO_MODEL: { tone: 'slate', label: 'keyword only' },
 }
 
 function EmbeddingBadge({ doc }) {
   const status = EMBEDDING[doc.embeddingStatus] ?? EMBEDDING.PENDING
-  return <span title={doc.embeddingError ?? ''}><Badge tone={status.tone}>{status.label}</Badge></span>
+  return <span title={doc.statusMessage}><Badge tone={status.tone}>{status.label}</Badge></span>
 }
 
-/** Ask the server again every 2 s while a document is still being embedded. */
-const whileEmbedding = (query) => (query.state.data?.some?.((d) => d.embeddingStatus === 'PENDING') ? 2000 : false)
+const isWaiting = (d) => d.embeddingStatus === 'PENDING' || d.embeddingStatus === 'EMBEDDING'
+
+/** Ask the server again every 3 s while a document is still waiting for its vectors. */
+const whileEmbedding = (query) => {
+  const data = query.state.data
+  const docs = Array.isArray(data) ? data : data ? [data] : []
+  return docs.some(isWaiting) ? 3000 : false
+}
 
 function useToggleDocument() {
   const toast = useToast()
@@ -67,7 +73,7 @@ function Documents({ selected, onSelect }) {
       </div>
       <p className="mt-1 text-xs text-slate-500">
         Search mode: <span className="font-semibold text-ink">{rag?.searchMode ?? '...'}</span>.
-        Vectors = sections stored with a vector in <code>policy_chunk</code>.
+        Vectors = sections with a vector in <code>policy_chunk</code>. Hover a status for details.
       </p>
       <table className="mt-3 w-full text-left text-sm">
         <thead className="text-xs uppercase text-slate-400">
@@ -80,7 +86,7 @@ function Documents({ selected, onSelect }) {
               <td><Badge tone={d.source === 'UPLOADED' ? 'green' : 'slate'}>{d.source === 'UPLOADED' ? 'uploaded' : 'built-in'}</Badge></td>
               <td>{d.sections}</td>
               <td>{d.vectors}</td>
-              <td><EmbeddingBadge doc={d} /></td>
+              <td><EmbeddingBadge doc={d} />{d.embeddingStatus === 'FAILED' && <p className="mt-1 max-w-[14rem] truncate text-[11px] text-red-600" title={d.statusMessage}>{d.embeddingError}</p>}</td>
               <td onClick={(e) => e.stopPropagation()}>
                 <input type="checkbox" className="h-4 w-4 cursor-pointer" checked={d.enabled} aria-label={`Use ${d.title}`}
                   onChange={(e) => toggle.mutate({ name: d.name, enabled: e.target.checked })} />
@@ -97,14 +103,13 @@ function DocumentView({ name, onClose }) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const { data: doc } = useQuery({
-    queryKey: adminKeys.document(name), queryFn: () => adminApi.document(name),
-    refetchInterval: (q) => (q.state.data?.embeddingStatus === 'PENDING' ? 2000 : false),
+    queryKey: adminKeys.document(name), queryFn: () => adminApi.document(name), refetchInterval: whileEmbedding,
   })
   const toggle = useToggleDocument()
   const reembed = useMutation({
     mutationFn: () => adminApi.reembedDocument(name),
     onSuccess: () => {
-      toast('Embedding again in the background...', 'success')
+      toast('Queued: the embedding job will pick it up in a moment', 'success')
       queryClient.invalidateQueries({ queryKey: adminKeys.documents })
       queryClient.invalidateQueries({ queryKey: adminKeys.document(name) })
     },
@@ -137,10 +142,11 @@ function DocumentView({ name, onClose }) {
         <EmbeddingBadge doc={doc} />
         <span className="text-slate-500">{doc.vectors} of {doc.chunks.length} sections have a vector</span>
         {doc.embeddedAt && <span className="text-slate-400">· embedded {new Date(doc.embeddedAt).toLocaleString()}</span>}
-        <button className="btn-outline ml-auto py-1 text-xs" disabled={reembed.isPending || doc.embeddingStatus === 'PENDING'} onClick={() => reembed.mutate()}>Re-embed</button>
+        <button className="btn-outline ml-auto py-1 text-xs" disabled={reembed.isPending || isWaiting(doc)} onClick={() => reembed.mutate()}>Re-embed</button>
       </div>
-      {doc.embeddingStatus === 'FAILED' && <Alert>Embedding failed: {doc.embeddingError}. Search uses keywords until this is fixed or the document is switched off.</Alert>}
-      {doc.embeddingStatus === 'NO_MODEL' && <p className="text-xs text-slate-500">No embedding model is set up, so this document is found by keyword search.</p>}
+      {doc.embeddingStatus === 'FAILED'
+        ? <Alert>{doc.statusMessage}</Alert>
+        : <p className="text-xs text-slate-600">{doc.statusMessage}</p>}
       <p className="text-xs text-slate-500">How RAG sees it: {doc.chunks.length} sections (one per "## " heading). The best 1-2 are put into the prompt. Below is the original text, split into sections.</p>
       {doc.chunks.map((c) => (
         <div key={c.id} className="rounded-lg border border-slate-200 p-3">
@@ -167,7 +173,7 @@ function UploadDocument({ onSaved }) {
   const save = useMutation({
     mutationFn: () => adminApi.saveDocument(form.name, { title: form.title || null, content: form.content }),
     onSuccess: (d) => {
-      toast(`Saved ${d.title}: ${d.sections} sections, embedding in the background...`, 'success')
+      toast(`Saved ${d.title} (${d.sections} sections). Waiting for the embedding job...`, 'success')
       queryClient.invalidateQueries({ queryKey: adminKeys.documents })
       queryClient.invalidateQueries({ queryKey: adminKeys.document(d.name) })
       onSaved(d.name)

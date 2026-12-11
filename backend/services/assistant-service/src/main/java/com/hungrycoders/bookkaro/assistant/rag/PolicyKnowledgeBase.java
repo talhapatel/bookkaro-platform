@@ -29,7 +29,7 @@ public class PolicyKnowledgeBase {
     }
 
     public List<RetrievedChunk> search(String question, int topK) {
-        if (vectors.isReady()) {
+        if (vectorSearchReady()) {
             try {
                 return vectors.search(question, topK);
             } catch (RuntimeException e) {
@@ -41,9 +41,14 @@ public class PolicyKnowledgeBase {
 
     /** How policies are searched right now, shown in the chat status and on the admin page. */
     public String strategy() {
-        if (vectors.isReady()) return "vector (" + vectors.modelName() + ")";
-        if (vectors.hasModel()) return "keyword-tfidf (some documents are not embedded yet)";
-        return "keyword-tfidf (no embedding model)";
+        if (vectorSearchReady()) return "vector (" + vectors.modelName() + ")";
+        if (vectors.hasModel()) return "keyword-tfidf (some switched-on documents are not embedded yet)";
+        return "keyword-tfidf (no embedding model set up)";
+    }
+
+    /** Vector search only when every switched-on document has its vectors, so it never misses one. */
+    private boolean vectorSearchReady() {
+        return vectors.hasModel() && documents.allEnabledEmbedded();
     }
 
     /** The 1 or 2 sections that best answer the question (used by the chat's searchPolicies tool). */
