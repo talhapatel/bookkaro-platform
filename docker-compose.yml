@@ -63,6 +63,7 @@ x-spring-service: &spring-service
 services:
   # ---------------------------------------------------------------- data
   postgres:
+    restart: unless-stopped              # come back by itself after Docker Desktop restarts
     image: pgvector/pgvector:pg17          # Postgres + the pgvector extension (assistant's embeddings)
     environment:
       POSTGRES_DB: postgres
@@ -90,6 +91,7 @@ services:
     restart: "no"
 
   redis:
+    restart: unless-stopped              # come back by itself after Docker Desktop restarts
     image: redis:7-alpine                  # shared cache (keys prefixed per service) + rate-limit counters
     ports: ["127.0.0.1:16379:6379"]
     healthcheck:
@@ -99,6 +101,7 @@ services:
       retries: 30
 
   kafka:
+    restart: unless-stopped              # come back by itself after Docker Desktop restarts
     image: apache/kafka:3.9.0              # single-node KRaft broker (no ZooKeeper)
     ports: ["127.0.0.1:19094:9094"]        # EXTERNAL listener, for your IDE: KAFKA_BOOTSTRAP=localhost:19094
     environment:
@@ -231,6 +234,7 @@ services:
   # Docker on a Mac has NO GPU, so the model runs on the CPU: small model, at most 4 CPUs and 6 GB, one answer at a time.
   ollama:                                  # OPTIONAL local AI: only with  docker compose --profile ollama ...
     image: ollama/ollama:latest
+    restart: unless-stopped              # come back by itself after Docker Desktop restarts
     profiles: ["ollama"]
     cpus: ${OLLAMA_CPUS:-4}
     mem_limit: ${OLLAMA_MEMORY:-6g}
