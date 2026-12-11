@@ -1,0 +1,25 @@
+flowchart TD
+  B["Browser<br/>GET /api/v1/bookings"] --> T["Traefik (Ingress)<br/>HTTPS"]
+  T --> TV
+  subgraph GW["API Gateway: WHO are you?"]
+    TV{"1. Token sent but<br/>fake or expired?"}
+    PUB{"2. Public API?<br/>movies, seat map..."}
+    LOG{"3. No token?"}
+    ADM{"4. /admin URL<br/>and not ADMIN?"}
+    RL{"5. Too many<br/>requests?"}
+    ROUTE["6. Route to the<br/>owning service"]
+  end
+  TV -->|no| PUB
+  TV -->|yes| R401a["401 log in again"]
+  PUB -->|no| LOG
+  PUB -->|yes| RL
+  LOG -->|no| ADM
+  LOG -->|yes| R401b["401 please sign in"]
+  ADM -->|no| RL
+  ADM -->|yes| R403["403 not allowed"]
+  RL -->|no| ROUTE
+  RL -->|yes| R429["429 slow down"]
+  ROUTE --> SVC["booking-service: WHAT may you do?<br/>checks the token again,<br/>'is this YOUR booking?'"]
+  SVC --> DB[("booking_db")]
+  classDef stop fill:#fdecea,stroke:#d93025,color:#15181d
+  class R429,R401a,R401b,R403 stop

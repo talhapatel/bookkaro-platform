@@ -101,6 +101,25 @@ bookkaro:
   security:
     jwt:
       secret: ${JWT_SECRET:change-me-in-production-this-is-a-local-dev-secret-0123456789}
+  gateway:
+    # API calls that work WITHOUT login (method + path). Every other /api/** call needs a valid token,
+    # and /api/v1/admin/** also needs the ADMIN role. Login and register (/api/v1/auth/**) are always open.
+    # Keep this in step with each service's PublicEndpoints class: the services check again.
+    public-endpoints:
+      - GET  /api/v1/cities
+      - GET  /api/v1/movies
+      - GET  /api/v1/movies/**
+      - GET  /api/v1/venues
+      - GET  /api/v1/shows/*
+      - GET  /api/v1/seat-maps/*
+      - POST /api/v1/bookings/price-preview
+      - GET  /api/v1/offers
+      - POST /api/v1/webhooks/**             # Razorpay / Stripe call us; they check a signature, not a login
+      - GET  /api/v1/assistant/status
+      - GET  /api/v1/assistant/models
+      - POST /api/v1/assistant/smart-search
+      - ANY  /api/v1/mcp
+      - ANY  /api/v1/mcp/**                  # MCP tools work anonymously; user tools read the token if sent
 
 management:
   endpoints:

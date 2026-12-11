@@ -95,8 +95,13 @@ Every database has these platform tables: `outbox_event`, `processed_event`, `id
 
 ## 6. Security
 
+![How one request is checked](images/diagrams/request-auth-flow.png)
+
+
 - **identity** issues a JWT at login (valid 12 h). Every service checks it itself, no call to identity.
-- The **gateway** also checks it, so bad tokens stop at the door.
+- The **gateway** checks WHO you are (`EdgeAuthFilter`): a bad token → 401, no token on a page that needs
+  login → 401, an admin URL without the ADMIN role → 403. Public calls are listed in the gateway's
+  `application.yml` (`public-endpoints`).
 - Each service decides **what you may do** (e.g. only the owner can cancel a booking).
 - `/internal/...` needs a short-lived **service token** (10 min) that only services have.
 

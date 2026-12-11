@@ -19,6 +19,17 @@ A movie-ticket booking app, like BookMyShow, built to learn and show full-stack 
 
 On your laptop there is no Ingress: you open the gateway directly on http://localhost:3000.
 
+## How one request is checked
+
+![How one request is checked](docs/images/diagrams/request-auth-flow.png)
+
+- **The gateway checks WHO you are.** A fake or expired token, or no token on a page that needs login, is
+  stopped here (401). Admin pages need the ADMIN role (403). Too many requests get 429.
+- **The service checks WHAT you may do.** booking-service checks the token again and makes sure it is
+  *your* booking. So even a request that skips the gateway can't do harm.
+- **Public pages** (movies, seat map, offers) need no login. The list is in
+  `backend/services/gateway-service/src/main/resources/application.yml` (`public-endpoints`).
+
 ## Run it on your laptop
 
 You need **Docker Desktop** with 8 GB memory (Settings → Resources).
