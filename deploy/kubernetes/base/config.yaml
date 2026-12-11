@@ -17,7 +17,7 @@ data:
   BOOKING_SERVICE_URL: http://booking-service:8083
   PAYMENT_SERVICE_URL: http://payment-service:8084
   PUBLIC_URL: http://localhost:3000                      # overridden from OpenBao in production
-  # Telemetry export is off by default; deploy/k3s/grafana-cloud.sh enables it through bookkaro-secrets.
+  # Telemetry export is off by default; deploy/server/grafana-cloud.sh enables it through bookkaro-secrets.
   OTEL_EXPORT: "false"
   TRACING_SAMPLING: "0.0"
 ---

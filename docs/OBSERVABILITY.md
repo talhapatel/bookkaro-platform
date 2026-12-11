@@ -39,7 +39,7 @@ Make a booking in the UI, then in Grafana:
 ## On the live server
 
 The server does not run Grafana: monitoring that lives on the machine it watches dies with it. The services send
-the same OpenTelemetry traces and metrics to **Grafana Cloud** (free) once `deploy/k3s/grafana-cloud.sh` has stored
+the same OpenTelemetry traces and metrics to **Grafana Cloud** (free) once `deploy/server/grafana-cloud.sh` has stored
 its address and key in OpenBao. Setup: [PRODUCTION_EXPLAINED.md §3d](PRODUCTION_EXPLAINED.md#3d-monitoring-outside-the-server-grafana-cloud-free).
 
 ## Where the code is

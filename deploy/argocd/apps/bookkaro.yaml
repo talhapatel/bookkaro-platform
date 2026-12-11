@@ -1,4 +1,4 @@
-# The application, from k8s/overlays/oracle.
+# BookKaro itself: deploy/kubernetes/production.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -11,7 +11,7 @@ spec:
   source:
     repoURL: https://github.com/talhapatel/bookkaro-platform.git
     targetRevision: main
-    path: k8s/overlays/oracle
+    path: deploy/kubernetes/production
   destination:
     server: https://kubernetes.default.svc
     namespace: bookkaro

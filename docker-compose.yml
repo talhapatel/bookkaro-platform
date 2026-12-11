@@ -71,7 +71,7 @@ services:
     environment:
       PGPASSWORD: ${DB_PASSWORD:-bookkaro}
     volumes:
-      - ./infra/postgres/create-databases.sql:/create-databases.sql:ro,z   # :z for SELinux hosts
+      - ./deploy/docker/create-databases.sql:/create-databases.sql:ro,z   # :z for SELinux hosts
     command: ["psql", "-h", "postgres", "-U", "bookkaro", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-q", "-f", "/create-databases.sql"]
     restart: "no"
 

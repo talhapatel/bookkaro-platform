@@ -18,7 +18,7 @@ run services, though. The public demo on the free Oracle VM uses the setup you m
 | Backups | none | nightly `pg_dumpall` CronJob, 7 days kept |
 | Cost | £0 | **£0** (all open source, Oracle Always Free) |
 
-Everything below is in the repo: `k8s/overlays/oracle/`, `gitops/`, `deploy/k3s/`, and the `gitops` job in
+Everything below is in the repo: `deploy/kubernetes/production/`, `deploy/argocd/`, `deploy/server/`, and the `gitops` job in
 `.github/workflows/ci.yml`.
 
 ---
@@ -28,7 +28,7 @@ Everything below is in the repo: `k8s/overlays/oracle/`, `gitops/`, `deploy/k3s/
 ```
                  ┌──────────────────────────── GitHub ─────────────────────────────┐
    git push ───► │ CI: test ─► build images (amd64+arm64) ─► push ghcr.io/...:<sha>│
-                 │      └─► commit "deploy: oracle -> <sha>" in k8s/overlays/oracle │
+                 │      └─► commit "deploy: oracle -> <sha>" in deploy/kubernetes/production │
                  └───────────────────────────────▲─────────────────────────────────┘
                                                  │ Argo CD polls git every 2 min (pull, not push:
                                                  │ CI never gets a key to the server)
@@ -49,7 +49,7 @@ Everything below is in the repo: `k8s/overlays/oracle/`, `gitops/`, `deploy/k3s/
 
 ## 2. Service discovery, the Kubernetes way
 
-Every service has a **Service** object next to its Deployment (`k8s/base/services/*.yaml`):
+Every service has a **Service** object next to its Deployment (`deploy/kubernetes/base/apps/*.yaml`):
 
 ```yaml
 kind: Service
@@ -70,7 +70,7 @@ What that gives you, with no extra software:
    3 pods, callers don't change anything.
 
 So the services are configured with plain names (`BOOKING_SERVICE_URL: http://booking-service:8083` in
-`k8s/base/services-config.yaml`), and so does the gateway's routing table (Spring Cloud Gateway,
+`deploy/kubernetes/base/config.yaml`), and so does the gateway's routing table (Spring Cloud Gateway,
 `backend/services/gateway-service/src/main/resources/application.yml`).
 
 See it on the server:
@@ -99,7 +99,7 @@ works like `vault`. Free, runs in the cluster.
 |---|---|---|
 | Secrets: DB password, JWT key, admin password, payment keys | OpenBao `secret/bookkaro/app` | encrypted, access-controlled, versioned, audited, never in git |
 | Environment arguments: `PUBLIC_URL`, AI provider, model, Groq key | OpenBao `secret/bookkaro/app` / `secret/bookkaro/assistant` | different per environment, change without a commit |
-| Shared, non-secret config: hostnames, Kafka address, cache type | git, `k8s/base/services-config.yaml` (ConfigMap) | reviewed in pull requests, same everywhere |
+| Shared, non-secret config: hostnames, Kafka address, cache type | git, `deploy/kubernetes/base/config.yaml` (ConfigMap) | reviewed in pull requests, same everywhere |
 
 ### How a secret reaches a service
 
@@ -114,9 +114,9 @@ External Secrets Operator ──3. writes──► Secret bookkaro-secrets (name
                                          every service's environment (JWT_SECRET, DB_PASSWORD, ...)
 ```
 
-- `gitops/platform/secret-store.yaml`: the **ClusterSecretStore**, i.e. how ESO reaches and logs in to OpenBao.
-- `k8s/overlays/oracle/secrets.yaml`: the two **ExternalSecrets**: "make Secret X from OpenBao path Y".
-- `deploy/k3s/openbao-init.sh`: creates the engine, the **policy** (read `secret/bookkaro/*`, nothing else), the
+- `deploy/argocd/platform/secret-store.yaml`: the **ClusterSecretStore**, i.e. how ESO reaches and logs in to OpenBao.
+- `deploy/kubernetes/production/secrets.yaml`: the two **ExternalSecrets**: "make Secret X from OpenBao path Y".
+- `deploy/server/setup-openbao.sh`: creates the engine, the **policy** (read `secret/bookkaro/*`, nothing else), the
   **role** (only service account `external-secrets/external-secrets` may use it) and the first random values.
 - The Spring services have **no Vault code** and did not change. That is the point of ESO: apps keep reading
   environment variables, the platform decides where they come from.
@@ -124,8 +124,8 @@ External Secrets Operator ──3. writes──► Secret bookkaro-secrets (name
 ### Sealed and unsealed
 
 OpenBao encrypts everything it stores. When it starts it is **sealed**: it has the data but not the key to read it.
-`openbao-init.sh` creates that key once (`~/.bookkaro/openbao-init.json`, mode 600, **back it up**) and unseals.
-After a restart, `gitops/platform/openbao-unsealer.yaml` (a CronJob, every 2 minutes) unseals it again.
+`setup-openbao.sh` creates that key once (`~/.bookkaro/openbao-init.json`, mode 600, **back it up**) and unseals.
+After a restart, `deploy/argocd/platform/openbao-unsealer.yaml` (a CronJob, every 2 minutes) unseals it again.
 
 While OpenBao is sealed the **app keeps running**: the Kubernetes Secrets ESO already wrote are still there. Only
 new changes wait.
@@ -133,10 +133,10 @@ new changes wait.
 ### Day-to-day
 
 ```bash
-bash deploy/k3s/bao.sh kv get secret/bookkaro/app                        # read (as admin)
-bash deploy/k3s/bao.sh kv patch secret/bookkaro/assistant OPENAI_CHAT_MODEL=openai/gpt-oss-120b
-bash deploy/k3s/bao.sh kv metadata get secret/bookkaro/app               # every version is kept
-bash deploy/k3s/bao.sh kv rollback -version=1 secret/bookkaro/app        # undo a change
+bash deploy/server/bao.sh kv get secret/bookkaro/app                        # read (as admin)
+bash deploy/server/bao.sh kv patch secret/bookkaro/assistant OPENAI_CHAT_MODEL=openai/gpt-oss-120b
+bash deploy/server/bao.sh kv metadata get secret/bookkaro/app               # every version is kept
+bash deploy/server/bao.sh kv rollback -version=1 secret/bookkaro/app        # undo a change
 kubectl -n bookkaro annotate externalsecret bookkaro-secrets force-sync=$(date +%s) --overwrite   # copy now
 kubectl -n bookkaro rollout restart deploy                               # pods read env vars at start
 ```
@@ -167,28 +167,28 @@ around: an agent **inside** the cluster pulls the desired state from git and app
 2. Job `images` builds the 8 images for **amd64 and arm64** (the Oracle server is ARM) and pushes
    `ghcr.io/talhapatel/bookkaro-<name>:<sha>`. The Dockerfiles compile on the build machine's CPU
    (`FROM --platform=$BUILDPLATFORM`) so the ARM build only repeats the small runtime layer.
-3. Job `gitops` rewrites the 8 `newTag:` lines in `k8s/overlays/oracle/kustomization.yaml` to `<sha>` and commits
+3. Job `gitops` rewrites the 8 `newTag:` lines in `deploy/kubernetes/production/kustomization.yaml` to `<sha>` and commits
    `deploy: oracle -> <sha> [skip ci]`.
 4. Argo CD sees the commit (within 2 minutes), renders the overlay with Kustomize and applies the difference.
    Deployments roll pod by pod (`maxUnavailable: 0`): a new pod gets traffic only when its readiness probe passes.
 
 ### App of apps and sync waves
 
-`gitops/root.yaml` is the only thing applied by hand (by `bootstrap.sh`). It points at `gitops/apps/`, one file per
+`deploy/argocd/root.yaml` is the only thing applied by hand (by `install.sh`). It points at `deploy/argocd/apps/`, one file per
 Argo CD Application, installed in order:
 
 | Wave | App | Source |
 |---|---|---|
 | -3 | `external-secrets` | Helm chart `external-secrets` 2.10.0 |
 | -3 | `openbao` | Helm chart `openbao` 0.26.0 |
-| -2 | `platform` | `gitops/platform/` (secret store, unsealer) |
-| 0 | `bookkaro` | `k8s/overlays/oracle/` |
+| -2 | `platform` | `deploy/argocd/platform/` (secret store, unsealer) |
+| 0 | `bookkaro` | `deploy/kubernetes/production/` |
 
-To add a component, add a file to `gitops/apps/` and push. To upgrade a chart, change its `targetRevision` and push.
+To add a component, add a file to `deploy/argocd/apps/` and push. To upgrade a chart, change its `targetRevision` and push.
 
 One detail worth knowing for interviews: booking and catalog have a **HorizontalPodAutoscaler**, which changes
 `spec.replicas`. Git says `replicas: 1`, so a naive self-heal would fight the autoscaler forever.
-`gitops/apps/bookkaro.yaml` tells Argo CD to ignore that field.
+`deploy/argocd/apps/bookkaro.yaml` tells Argo CD to ignore that field.
 
 ---
 
@@ -201,15 +201,15 @@ One detail worth knowing for interviews: booking and catalog have a **Horizontal
 2. Make the 8 images public so the server can pull them without a password: GitHub → your profile → **Packages** →
    each `bookkaro-*` → **Package settings** → **Change visibility** → Public.
    (Private works too: put a GHCR token in OpenBao and add an `imagePullSecret`. Public is simpler for a demo.)
-3. Forked the repo under another name? Replace `talhapatel` in `gitops/**/*.yaml` and
-   `k8s/overlays/oracle/kustomization.yaml`.
+3. Forked the repo under another name? Replace `talhapatel` in `deploy/argocd/**/*.yaml` and
+   `deploy/kubernetes/production/kustomization.yaml`.
 
 ### On the server
 
 ```bash
 ssh opc@<server-ip>
 cd ~/bookkaro-platform && git pull
-bash deploy/k3s/bootstrap.sh
+bash deploy/server/install.sh
 ```
 
 It stops the Compose version, installs k3s, Helm and Argo CD, hands over to git, initialises OpenBao (asks for your
@@ -232,7 +232,7 @@ Ingress Rule → source `0.0.0.0/0`, TCP, port `80,443`.
 # on your laptop
 ssh -L 8080:localhost:8080 -L 8200:localhost:8200 -L 3001:localhost:3001 opc@<server-ip>
 # then, in that SSH session
-bash deploy/k3s/dashboards.sh
+bash deploy/server/dashboards.sh
 ```
 
 Argo CD on http://localhost:8080, OpenBao on http://localhost:8200, Grafana on http://localhost:3001.
@@ -243,21 +243,21 @@ The demo answers on **https://bookkaro-talha.duckdns.org** with a free Let's Enc
 
 1. **DuckDNS** (duckdns.org, sign in with GitHub or Google) points `bookkaro-talha` at the server's public IP.
 2. Oracle's **Security List** allows TCP 80 and 443 (step above).
-3. `gitops/apps/cert-manager.yaml` installs cert-manager; `gitops/cert-manager-config/cluster-issuer.yaml` says
+3. `deploy/argocd/apps/cert-manager.yaml` installs cert-manager; `deploy/argocd/platform/cluster-issuer.yaml` says
    "use Let's Encrypt, prove ownership over HTTP through Traefik".
-4. `k8s/components/https-domain/` (enabled in `k8s/overlays/oracle`) puts the host name, the TLS section and an
+4. `deploy/kubernetes/production/ingress.yaml` (enabled in `deploy/kubernetes/production`) puts the host name, the TLS section and an
    http→https redirect on the Ingress. cert-manager sees the annotation, gets the certificate and renews it every ~60 days.
-5. Once: `bash deploy/k3s/bao.sh kv patch secret/bookkaro/app PUBLIC_URL=https://bookkaro-talha.duckdns.org`
+5. Once: `bash deploy/server/bao.sh kv patch secret/bookkaro/app PUBLIC_URL=https://bookkaro-talha.duckdns.org`
    then `kubectl -n bookkaro rollout restart deploy/payment-service`.
 
 Check it: `kubectl -n bookkaro get certificate` (READY True) · stuck? `kubectl -n bookkaro describe challenge`.
-Another domain: change the name in `k8s/components/https-domain/` (3 places), commit, push, update DuckDNS.
+Another domain: change the name in `deploy/kubernetes/production/ingress.yaml` (3 places), commit, push, update DuckDNS.
 
 ### Starting from scratch
 
 ```bash
 /usr/local/bin/k3s-uninstall.sh     # removes the cluster AND its data (OpenBao too); ~/.bookkaro stays
-bash deploy/k3s/bootstrap.sh        # a fresh install
+bash deploy/server/install.sh        # a fresh install
 ```
 
 ---
@@ -266,7 +266,7 @@ bash deploy/k3s/bootstrap.sh        # a fresh install
 
 | Task | Command |
 |---|---|
-| What's deployed? | `kubectl get applications -n argocd` · Argo CD UI · `git log k8s/overlays/oracle` |
+| What's deployed? | `kubectl get applications -n argocd` · Argo CD UI · `git log deploy/kubernetes/production` |
 | Roll back a release | `git revert <the "deploy: oracle -> sha" commit> && git push` |
 | Logs of one service | `kubectl -n bookkaro logs deploy/booking-service -f` |
 | Why is a pod not starting? | `kubectl -n bookkaro describe pod <name>` (Events at the bottom) |

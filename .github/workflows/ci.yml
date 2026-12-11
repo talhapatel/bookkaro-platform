@@ -5,7 +5,7 @@
 #   k8s       render and validate the production overlay
 #   e2e       docker compose + smoke test
 #   images    build, scan and (on main) push multi-arch images to GHCR
-#   gitops    pin the new tags in k8s/overlays/oracle; Argo CD deploys from there
+#   gitops    pin the new tags in deploy/kubernetes/production; Argo CD deploys from there
 name: bookkaro-platform CI
 
 on:
@@ -118,11 +118,11 @@ jobs:
         run: |
           curl -sSL https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.7.1/kustomize_v5.7.1_linux_amd64.tar.gz | tar xz -C /usr/local/bin
           curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar xz -C /usr/local/bin
-      - name: Render and validate k8s/overlays/oracle + gitops
+      - name: Validate the Kubernetes and Argo CD files
         run: |
           # CRDs (ExternalSecret, Middleware) have no schema here and are skipped
-          kustomize build k8s/overlays/oracle | kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.33.0
-          echo "== gitops" && kubeconform -strict -summary -ignore-missing-schemas gitops
+          kustomize build deploy/kubernetes/production | kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.33.0
+          kubeconform -strict -summary -ignore-missing-schemas deploy/argocd
 
   e2e:
     name: End-to-end (all services)
@@ -230,7 +230,7 @@ jobs:
 
   # CI never talks to the cluster: it commits the new tags and Argo CD syncs. Roll back by reverting that commit.
   gitops:
-    name: GitOps - pin the new images in k8s/overlays/oracle
+    name: GitOps - pin the new images in deploy/kubernetes/production
     needs: [changes, images]
     if: ${{ !cancelled() && needs.images.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
@@ -247,7 +247,7 @@ jobs:
         with:
           ref: main
       - name: Point ONLY the rebuilt images at this commit (the others keep running their version)
-        working-directory: k8s/overlays/oracle
+        working-directory: deploy/kubernetes/production
         run: |
           # edit newTag in place; `kustomize edit` would drop the file's comments
           for name in $(echo "$IMAGES" | jq -r '.[]'); do
@@ -260,7 +260,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add k8s/overlays/oracle/kustomization.yaml
+          git add deploy/kubernetes/production/kustomization.yaml
           git diff --cached --quiet && { echo "Already pinned"; exit 0; }
           git commit -m "deploy: oracle -> ${GITHUB_SHA::7} ($(echo "$IMAGES" | jq -r 'join(", ")')) [skip ci]"
           for attempt in 1 2 3; do

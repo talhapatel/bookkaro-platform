@@ -1,5 +1,5 @@
-# OpenBao (Vault-compatible), standalone with a 1 Gi volume. Initialised once by deploy/k3s/openbao-init.sh;
-# gitops/platform/openbao-unsealer.yaml unseals it after restarts.
+# OpenBao (open-source Vault) stores the app's secrets. Set up once by deploy/server/setup-openbao.sh;
+# platform/openbao-unsealer.yaml unseals it after a restart.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

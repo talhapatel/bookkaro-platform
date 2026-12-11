@@ -1,0 +1,27 @@
+# Everything the app needs, the same in every environment. production/ adds the server-specific parts.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: bookkaro
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: bookkaro
+    includeSelectors: false
+
+resources:
+  - namespace.yaml
+  - config.yaml
+  - data/postgres.yaml
+  - data/redis.yaml
+  - data/kafka.yaml
+  - apps/identity-service.yaml
+  - apps/catalog-service.yaml
+  - apps/booking-service.yaml
+  - apps/payment-service.yaml
+  - apps/notification-service.yaml
+  - apps/assistant-service.yaml
+  - apps/gateway.yaml
+  - apps/frontend.yaml
+
+# Secrets are not here: production/secrets.yaml loads them from OpenBao.

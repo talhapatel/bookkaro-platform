@@ -61,7 +61,7 @@ secrets in OpenBao (Vault)**. `git push` deploys, `git revert` rolls back →
 step by step for beginners: `docs/bookkaro-deploy-handbook.html` (open in a browser)
 
 ```
-git push ─► CI: test, build images (amd64 + arm64) ─► GHCR ─► CI commits the new version to k8s/overlays/oracle
+git push ─► CI: test, build images (amd64 + arm64) ─► GHCR ─► CI commits the new version to deploy/kubernetes/production
                                                                   │
 Oracle VM (k3s):  Argo CD pulls git ─► rolls out ─► gateway ─► 6 services   ◄── secrets: OpenBao ─► External Secrets
 ```
@@ -115,11 +115,12 @@ bookkaro-platform/
 │   └── services/             identity · catalog · booking · payment · notification · assistant  (-service)
 │                             + gateway-service: the API gateway (Spring Cloud Gateway, routing table in application.yml)
 ├── frontend/                 React app: app/, features/<area>/, shared/ (api, components, hooks, hoc)
-├── k8s/                      Kubernetes (the server): base + overlays/oracle + components/https-domain
-├── infra/                    database-per-service bootstrap
-├── deploy/k3s/               the public server: bootstrap.sh (k3s + Argo CD), OpenBao setup, admin helpers
-├── gitops/                   Argo CD "app of apps": OpenBao, External Secrets, platform glue, the app
-├── scripts/                  smoke-test.sh (end-to-end test)
+├── deploy/                   everything about running it (see deploy/README.md)
+│   ├── kubernetes/           the app on Kubernetes: base/ + production/
+│   ├── argocd/               what Argo CD installs on the server
+│   ├── server/               one-time server setup and admin scripts
+│   └── docker/               local Postgres init script
+├── scripts/                  CI and test helpers (smoke-test.sh, demo-check.sh, ci-changes.sh)
 ├── .github/                  CI/CD pipeline (workflows/ci.yml)
 └── docs/                     ← start here to learn
 ```

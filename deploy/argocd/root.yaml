@@ -1,5 +1,5 @@
-# Argo CD app-of-apps. Applied once by deploy/k3s/bootstrap.sh; everything else is synced from gitops/apps/.
-# Sync waves: -3 external-secrets, openbao; -2 platform; 0 bookkaro.
+# The only thing applied by hand (install.sh does it). Argo CD then installs every app in apps/,
+# in this order (sync waves): cert-manager, external-secrets, openbao -> platform -> bookkaro.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -10,7 +10,7 @@ spec:
   source:
     repoURL: https://github.com/talhapatel/bookkaro-platform.git
     targetRevision: main
-    path: gitops/apps
+    path: deploy/argocd/apps
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd

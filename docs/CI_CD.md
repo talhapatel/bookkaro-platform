@@ -13,7 +13,7 @@ push / pull request
  ├─ backend (one job per CHANGED service)           mvn -pl services/<svc> -am verify
  │     unit + ArchUnit + Testcontainers integration tests (real Postgres in Docker)
  ├─ frontend (only if frontend/ changed)            npm ci · lint · test · build
- ├─ k8s                                              kustomize build k8s/overlays/oracle | kubeconform; gitops/ checked
+ ├─ k8s                                              kustomize build deploy/kubernetes/production | kubeconform; deploy/argocd/ checked
  └─ e2e  (only if a service or the gateway changed)  docker compose up (ALL services) + QUICK scripts/smoke-test.sh
         │
         ▼ all green
@@ -126,14 +126,14 @@ reading like the real flow, and needs no `when(...).thenReturn(...)` per test.
 
 ## 4. How the images reach the server (GitOps)
 
-Job `gitops` writes the new SHA into `k8s/overlays/oracle/kustomization.yaml` and commits it. Argo CD, running on the
+Job `gitops` writes the new SHA into `deploy/kubernetes/production/kustomization.yaml` and commits it. Argo CD, running on the
 server, pulls Git, sees the new tags and rolls them out. CI never logs in to the server; rollback is `git revert` of
 that commit. The 8 packages must be **public** on GitHub (profile → Packages → package → Settings → Change
 visibility) so the server can download them. Full guide: [PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md#4-gitops-with-argo-cd).
 
 The app's footer shows **Live version abc1234 · deployed … ago**: the commit the **frontend** image was built from
 and when its container started. Since only changed images are redeployed, a backend-only change does not move the
-footer: check `k8s/overlays/oracle/kustomization.yaml` (each image's `newTag`) or the "deploy: oracle -> …" commit.
+footer: check `deploy/kubernetes/production/kustomization.yaml` (each image's `newTag`) or the "deploy: oracle -> …" commit.
 
 ## 5. Protecting `main`
 
@@ -143,7 +143,7 @@ block force-pushes. Now nothing reaches `main` without passing everything.
 
 ## 6. The free public demo
 
-The demo server runs the published images on k3s, deployed by Argo CD from `k8s/overlays/oracle`. Updating it = push
+The demo server runs the published images on k3s, deployed by Argo CD from `deploy/kubernetes/production`. Updating it = push
 to `main`; CI pins the new images and Argo CD rolls them out. See [PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md).
 
 ## 7. Next steps (how real teams continue)

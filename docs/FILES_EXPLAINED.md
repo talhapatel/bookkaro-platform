@@ -10,8 +10,8 @@ break without it. Nothing in this project is there "just because".
 
 ```
 YOUR MAC                         GITHUB                                  THE SERVER (Oracle, free)
-docker-compose.yml  ──git push──► ci.yml: test, build images ─► GHCR      Argo CD reads gitops/ + k8s/
-runs everything                  writes new version into k8s/  ◄─ reads ─  runs the same images on k3s
+docker-compose.yml  ──git push──► ci.yml: test, build images ─► GHCR      Argo CD reads deploy/argocd/ + deploy/kubernetes/
+runs everything                  writes new version into deploy/kubernetes/  ◄─ reads ─  runs the same images on k3s
 (.env = your settings)                                                    (OpenBao = the passwords)
 ```
 
@@ -19,10 +19,10 @@ Two ways to run the same app:
 
 | | On your Mac | On the server |
 |---|---|---|
-| Runs on | **Docker Compose** (`docker-compose.yml`) | **Kubernetes / k3s** (`k8s/`) |
+| Runs on | **Docker Compose** (`docker-compose.yml`) | **Kubernetes / k3s** (`deploy/kubernetes/`) |
 | Images | built on your Mac | built by CI, downloaded from GHCR |
 | Settings and secrets | `.env` | ConfigMap + OpenBao |
-| Started by | `docker compose up -d --build` | Argo CD, from Git (`gitops/`) |
+| Started by | `docker compose up -d --build` | Argo CD, from Git (`deploy/argocd/`) |
 
 ## Part 1 - the ideas, from zero
 
@@ -122,13 +122,13 @@ A small Spring Cloud Gateway app that routes every request to the right service.
 | `gateway-service/…/EdgeJwtFilter.java` | Rejects a forged or expired login token with 401 before it reaches any service. Requests without a token pass; each service decides what is public. | Bad requests stop at the door; services still check the token themselves (zero trust). | 💻 🤖 🖥 everywhere | Every service would be hit by junk tokens first. |
 | `gateway-service/…/RequestIdFilter.java, RateLimitConfig.java` | Gives each request an X-Request-Id, and decides who 'one visitor' is for the rate limit (the real IP behind Traefik). | One id to search all services' logs; fair limits per visitor. | 💻 🤖 🖥 everywhere | No way to follow one request; one script could flood the API. |
 
-### infra/ and scripts/
+### deploy/docker/ and scripts/
 
 Small helpers.
 
 | File | What it is | Why we need it | Where | Without it |
 |---|---|---|---|---|
-| `infra/postgres/create-databases.sql` | Creates the six databases (identity_db, booking_db…) in the one Postgres on your Mac. | Database per service, without running six Postgres servers. | 💻 your Mac | Services can't connect: their database doesn't exist. |
+| `deploy/docker/create-databases.sql` | Creates the six databases (identity_db, booking_db…) in the one Postgres on your Mac. | Database per service, without running six Postgres servers. | 💻 your Mac | Services can't connect: their database doesn't exist. |
 | `scripts/ci-changes.sh` | Tells CI which of the 8 images a commit touched, by comparing each image's files with the version the server runs. | A frontend fix rebuilds and restarts only the frontend, not six Java services. | 🤖 GitHub CI | Every push restarts everything: slow deploys and a CPU storm on a small server. |
 | `scripts/demo-check.sh` | Pre-flight check before showing the live site: site, database, live version, HTTPS certificate, git status, and pods if ssh works. | No surprises on stage. | 💻 🤖 🖥 everywhere | You find out the site is down while presenting. |
 | `scripts/smoke-test.sh` | The end-to-end test. Quick by default (catalog data, login, one authenticated call); --full browses, books, pays, races 20 people for one seat, cancels, refunds, checks notifications and the AI. | Proves the services work TOGETHER. CI runs it on every push; you can run it too. | 🤖 GitHub CI | Each service could pass alone while the whole system is broken. |
@@ -139,56 +139,55 @@ GitHub Actions reads this file on every push.
 
 | File | What it is | Why we need it | Where | Without it |
 |---|---|---|---|---|
-| `.github/workflows/ci.yml` | The pipeline: test each service, test the website, check the Kubernetes files, run the whole system end to end, build and scan 8 images for Intel and ARM, publish them, then write the new version into k8s/overlays/oracle. | Nobody deploys by hand: a green push becomes the live site, a red one changes nothing. | 🤖 GitHub CI | No tests on push, no images, no automatic deploy. |
+| `.github/workflows/ci.yml` | The pipeline: test each service, test the website, check the Kubernetes files, run the whole system end to end, build and scan 8 images for Intel and ARM, publish them, then write the new version into deploy/kubernetes/production. | Nobody deploys by hand: a green push becomes the live site, a red one changes nothing. | 🤖 GitHub CI | No tests on push, no images, no automatic deploy. |
 | `.github/workflows/uptime.yml` | Every 30 minutes GitHub opens the live site from outside: gateway health, the website, the catalog API and the HTTPS certificate's expiry date. | If the server dies, its own monitoring dies with it. An outside check emails you when the site is down. | 🤖 GitHub CI | You learn the site is down when a friend tells you. |
 
-### k8s/ - how the app runs in Kubernetes (server)
+### deploy/kubernetes/ - how the app runs in Kubernetes (server)
 
-Kustomize: a base written once, plus an overlay for our server.
+Kustomize: a base written once, plus production/ for our server.
 
 | File | What it is | Why we need it | Where | Without it |
 |---|---|---|---|---|
-| `k8s/base/kustomization.yaml` | The list of all base files. | Kustomize builds them together and puts everything in the namespace bookkaro. | 🖥 the server | Nothing to deploy. |
-| `k8s/base/namespace.yaml` | Creates the namespace bookkaro: a named box for our app inside Kubernetes. | Keeps our app separate from the tools (argocd, openbao…). | 🖥 the server | Everything mixed in one space. |
-| `k8s/base/services-config.yaml` | A ConfigMap of shared, non-secret settings: database host, Kafka address, the other services' names. | Services find Postgres, Kafka and each other by name (service discovery). | 🖥 the server | Services can't find each other. |
-| `k8s/base/services/<name>-service.yaml` | For each service: a Service (its fixed name), a Deployment (run it, how much memory, health checks, rolling updates) and for booking/catalog an autoscaler. | Kubernetes knows how to run, check, scale and update each service with zero downtime. | 🖥 the server | The service doesn't run on the server. |
-| `k8s/base/data/postgres.yaml, kafka.yaml, redis.yaml` | The database, message line and cache. Postgres and Kafka are StatefulSets with their own disk. | The data stores the services need, with data that survives restarts. | 🖥 the server | Services have nowhere to store data or send events. |
-| `k8s/base/app/frontend.yaml, gateway.yaml` | The website and the front door. | What the browser actually talks to. | 🖥 the server | No website. |
-| `k8s/overlays/oracle/kustomization.yaml` | Our server's version of the app: which images (from GHCR, pinned to a commit id), plus the extras below. CI rewrites the 8 newTag: lines. | The one folder Argo CD deploys. Changing a tag here = deploying that version. | 🖥 the server | Argo CD has nothing to deploy. |
-| `k8s/overlays/oracle/secrets.yaml` | Two ExternalSecrets: "make Secret bookkaro-secrets from OpenBao bookkaro/app" and the same for the AI settings. | Passwords come from the safe, never from Git. | 🖥 the server | Pods can't start: no passwords. |
-| `k8s/overlays/oracle/ingress.yaml` | The door from the internet to the gateway (Traefik). | People can open the site. | 🖥 the server | The site is unreachable from the internet. |
-| `k8s/overlays/oracle/tunnel.yaml` | A Cloudflare tunnel: a free backup https link. | A working link even without a domain. | 🖥 the server | Only the domain works. |
-| `k8s/overlays/oracle/backup.yaml` | A nightly job that dumps all databases, keeping 7 days, and uploads each dump to Oracle Object Storage when BACKUP_UPLOAD_URL is set. | You can restore data after a mistake, even if the whole server is lost. | 🖥 the server | No backups. |
-| `k8s/components/https-domain/` | Adds bookkaro-talha.duckdns.org, the certificate request and the http→https redirect to the Ingress. | The padlock on the real domain. | 🖥 the server | No https on the domain. |
+| `deploy/kubernetes/base/kustomization.yaml` | The list of all base files. | Kustomize builds them together and puts everything in the namespace bookkaro. | 🖥 the server | Nothing to deploy. |
+| `deploy/kubernetes/base/namespace.yaml` | Creates the namespace bookkaro: a named box for our app inside Kubernetes. | Keeps our app separate from the tools (argocd, openbao…). | 🖥 the server | Everything mixed in one space. |
+| `deploy/kubernetes/base/config.yaml` | A ConfigMap of shared, non-secret settings: database host, Kafka address, the other services' names. | Services find Postgres, Kafka and each other by name (service discovery). | 🖥 the server | Services can't find each other. |
+| `deploy/kubernetes/base/apps/<name>-service.yaml` | For each service: a Service (its fixed name), a Deployment (run it, how much memory, health checks, rolling updates) and for booking/catalog an autoscaler. | Kubernetes knows how to run, check, scale and update each service with zero downtime. | 🖥 the server | The service doesn't run on the server. |
+| `deploy/kubernetes/base/data/postgres.yaml, kafka.yaml, redis.yaml` | The database, message line and cache. Postgres and Kafka are StatefulSets with their own disk. | The data stores the services need, with data that survives restarts. | 🖥 the server | Services have nowhere to store data or send events. |
+| `deploy/kubernetes/base/apps/frontend.yaml, gateway.yaml` | The website and the front door. | What the browser actually talks to. | 🖥 the server | No website. |
+| `deploy/kubernetes/production/kustomization.yaml` | Our server's version of the app: which images (from GHCR, pinned to a commit id), plus the extras below. CI rewrites the 8 newTag: lines. | The one folder Argo CD deploys. Changing a tag here = deploying that version. | 🖥 the server | Argo CD has nothing to deploy. |
+| `deploy/kubernetes/production/secrets.yaml` | Two ExternalSecrets: "make Secret bookkaro-secrets from OpenBao bookkaro/app" and the same for the AI settings. | Passwords come from the safe, never from Git. | 🖥 the server | Pods can't start: no passwords. |
+| `deploy/kubernetes/production/ingress.yaml` | The door from the internet to the gateway (Traefik), for bookkaro-talha.duckdns.org, with the certificate request and the http→https redirect. | People can open the site. | 🖥 the server | The site is unreachable from the internet. |
+| `deploy/kubernetes/production/tunnel.yaml` | A Cloudflare tunnel: a free backup https link. | A working link even without a domain. | 🖥 the server | Only the domain works. |
+| `deploy/kubernetes/production/backup.yaml` | A nightly job that dumps all databases, keeping 7 days, and uploads each dump to Oracle Object Storage when BACKUP_UPLOAD_URL is set. | You can restore data after a mistake, even if the whole server is lost. | 🖥 the server | No backups. |
 
-### gitops/ - what Argo CD installs, in which order
+### deploy/argocd/ - what Argo CD installs, in which order
 
 Argo CD reads this folder on the server and keeps the server equal to it.
 
 | File | What it is | Why we need it | Where | Without it |
 |---|---|---|---|---|
-| `gitops/root.yaml` | The first page of the rule book: "install everything in gitops/apps/". Applied once by bootstrap.sh. | After this, every change happens through Git. | 🖥 the server | Argo CD knows nothing to install. |
-| `gitops/apps/openbao.yaml` | Installs OpenBao (the password safe) from its Helm chart. | Somewhere safe for secrets on the server. | 🖥 the server | No passwords for the app. |
-| `gitops/apps/external-secrets.yaml` | Installs External Secrets Operator (the helper). | Copies secrets from OpenBao into Kubernetes. | 🖥 the server | Secrets stay locked in OpenBao. |
-| `gitops/apps/cert-manager.yaml` | Installs cert-manager and our Let's Encrypt settings. | Free https certificates that renew themselves. | 🖥 the server | No padlock. |
-| `gitops/apps/platform.yaml` | Installs gitops/platform/ (the glue below). | Connects ESO to OpenBao and keeps OpenBao unlocked. | 🖥 the server | ESO can't log in to OpenBao. |
-| `gitops/apps/bookkaro.yaml` | Installs the app from k8s/overlays/oracle, last. | The actual deployment of BookKaro. | 🖥 the server | The app is never installed. |
-| `gitops/platform/secret-store.yaml` | How ESO logs in to OpenBao: with its Kubernetes identity, read-only. | No password needed to reach the passwords. | 🖥 the server | ESO can't read secrets. |
-| `gitops/platform/openbao-unsealer.yaml` | A job every 2 minutes that unlocks (unseals) OpenBao after a restart. | The safe opens again by itself after a reboot. | 🖥 the server | After a restart, secrets can't be changed until someone unseals it. |
-| `gitops/cert-manager-config/cluster-issuer.yaml` | "Get certificates from Let's Encrypt, prove ownership over http." | Tells cert-manager where certificates come from. | 🖥 the server | cert-manager doesn't know whom to ask. |
+| `deploy/argocd/root.yaml` | The first page of the rule book: "install everything in deploy/argocd/apps/". Applied once by install.sh. | After this, every change happens through Git. | 🖥 the server | Argo CD knows nothing to install. |
+| `deploy/argocd/apps/openbao.yaml` | Installs OpenBao (the password safe) from its Helm chart. | Somewhere safe for secrets on the server. | 🖥 the server | No passwords for the app. |
+| `deploy/argocd/apps/external-secrets.yaml` | Installs External Secrets Operator (the helper). | Copies secrets from OpenBao into Kubernetes. | 🖥 the server | Secrets stay locked in OpenBao. |
+| `deploy/argocd/apps/cert-manager.yaml` | Installs cert-manager (the Let's Encrypt issuer is in platform/). | Free https certificates that renew themselves. | 🖥 the server | No padlock. |
+| `deploy/argocd/apps/platform.yaml` | Installs deploy/argocd/platform/ (the glue below). | Connects ESO to OpenBao and keeps OpenBao unlocked. | 🖥 the server | ESO can't log in to OpenBao. |
+| `deploy/argocd/apps/bookkaro.yaml` | Installs the app from deploy/kubernetes/production, last. | The actual deployment of BookKaro. | 🖥 the server | The app is never installed. |
+| `deploy/argocd/platform/secret-store.yaml` | How ESO logs in to OpenBao: with its Kubernetes identity, read-only. | No password needed to reach the passwords. | 🖥 the server | ESO can't read secrets. |
+| `deploy/argocd/platform/openbao-unsealer.yaml` | A job every 2 minutes that unlocks (unseals) OpenBao after a restart. | The safe opens again by itself after a reboot. | 🖥 the server | After a restart, secrets can't be changed until someone unseals it. |
+| `deploy/argocd/platform/cluster-issuer.yaml` | "Get certificates from Let's Encrypt, prove ownership over http." | Tells cert-manager where certificates come from. | 🖥 the server | cert-manager doesn't know whom to ask. |
 
-### deploy/k3s/ - run once on the server
+### deploy/server/ - run once on the server
 
 Shell scripts you run yourself on the server.
 
 | File | What it is | Why we need it | Where | Without it |
 |---|---|---|---|---|
-| `deploy/k3s/bootstrap.sh` | The one-time setup: firewall, k3s, Helm, Argo CD, hands over to Git, sets up OpenBao, prints your links. Safe to run again. | Turns an empty server into a running BookKaro with one command. | 🖥 the server | Hours of manual installing. |
-| `deploy/k3s/argocd-values.yaml` | Settings for Argo CD: small memory, no extra features, a health rule for app-of-apps. | Argo CD fits on our small server. | 🖥 the server | Argo CD uses more memory than needed. |
-| `deploy/k3s/openbao-init.sh` | First-time setup of the safe: creates its keys, unlocks it, adds the access rules and random passwords. | Called by bootstrap.sh. Saves the master key to ~/.bookkaro/openbao-init.json (back it up!). | 🖥 the server | The safe stays empty and locked. |
-| `deploy/k3s/bao.sh` | Run OpenBao commands as admin without typing the token: bao.sh kv get secret/bookkaro/app. | Read or change a password safely. | 🖥 the server | You would handle the root token by hand. |
-| `deploy/k3s/grafana-cloud.sh` | Connects the services to Grafana Cloud (free): asks for the token, checks it, stores it in OpenBao, restarts the services one by one. | Monitoring that lives outside the server keeps working when the server dies. | 🖥 the server | No traces or metrics on the live site. |
-| `deploy/k3s/dashboards.sh` | Opens Argo CD and OpenBao on the server's localhost for your SSH tunnel. | See the admin screens without putting them on the internet. | 🖥 the server | No easy way to see the dashboards. |
+| `deploy/server/install.sh` | The one-time setup: firewall, k3s, Helm, Argo CD, hands over to Git, sets up OpenBao, prints your links. Safe to run again. | Turns an empty server into a running BookKaro with one command. | 🖥 the server | Hours of manual installing. |
+| `deploy/server/argocd-values.yaml` | Settings for Argo CD: small memory, no extra features, a health rule for app-of-apps. | Argo CD fits on our small server. | 🖥 the server | Argo CD uses more memory than needed. |
+| `deploy/server/setup-openbao.sh` | First-time setup of the safe: creates its keys, unlocks it, adds the access rules and random passwords. | Called by install.sh. Saves the master key to ~/.bookkaro/openbao-init.json (back it up!). | 🖥 the server | The safe stays empty and locked. |
+| `deploy/server/bao.sh` | Run OpenBao commands as admin without typing the token: bao.sh kv get secret/bookkaro/app. | Read or change a password safely. | 🖥 the server | You would handle the root token by hand. |
+| `deploy/server/grafana-cloud.sh` | Connects the services to Grafana Cloud (free): asks for the token, checks it, stores it in OpenBao, restarts the services one by one. | Monitoring that lives outside the server keeps working when the server dies. | 🖥 the server | No traces or metrics on the live site. |
+| `deploy/server/dashboards.sh` | Opens Argo CD and OpenBao on the server's localhost for your SSH tunnel. | See the admin screens without putting them on the internet. | 🖥 the server | No easy way to see the dashboards. |
 
 ### docs/ - learning material
 
@@ -210,9 +209,9 @@ Created by the setup; keep them private.
 
 | File | What it is | Why we need it | Where | Without it |
 |---|---|---|---|---|
-| `~/bookkaro-platform/.env (server)` | Holds the Groq key only for the first setup; openbao-init.sh copies it into OpenBao. | Seed the safe once. | 🖥 the server | The setup asks for the key. |
+| `~/bookkaro-platform/.env (server)` | Holds the Groq key only for the first setup; setup-openbao.sh copies it into OpenBao. | Seed the safe once. | 🖥 the server | The setup asks for the key. |
 | `~/.bookkaro/openbao-init.json` | OpenBao's master (unseal) key and root token. | The only way to open the safe if everything else is lost. Copy it to your Mac and keep it private. | 🖥 the server | Lose it with the server and every password is gone. |
-| `~/.kube/config` | Lets kubectl talk to the cluster as admin. | Created by bootstrap.sh. | 🖥 the server | kubectl can't connect. |
+| `~/.kube/config` | Lets kubectl talk to the cluster as admin. | Created by install.sh. | 🖥 the server | kubectl can't connect. |
 
 ## What we removed, and why
 

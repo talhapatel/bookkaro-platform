@@ -39,7 +39,7 @@ flowchart LR
   DEV["💻 Your Mac<br/>code + docker compose"] -->|"git push"| GH["GitHub<br/>repository"]
   GH --> CI["GitHub Actions (CI)<br/>tests → build 8 images"]
   CI -->|"push images"| REG[("GHCR<br/>image warehouse")]
-  CI -->|"commit new version<br/>k8s/overlays/oracle"| GH
+  CI -->|"commit new version<br/>deploy/kubernetes/production"| GH
   subgraph VM["Oracle VM · k3s"]
     ARGO["Argo CD"] -->|"apply"| APP["BookKaro pods"]
     BAO["OpenBao<br/>(passwords)"] --> ESO["External Secrets"] -->|"Secret"| APP

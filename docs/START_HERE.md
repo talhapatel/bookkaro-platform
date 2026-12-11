@@ -103,7 +103,7 @@ starts fast.
 | 8 | `gateway/default.conf.template` | how one URL finds its service |
 | 9 | `backend/services/assistant-service` | Gen AI: tools, RAG, MCP, human-in-the-loop ([GEN_AI.md](GEN_AI.md)) |
 | 10 | `frontend/src` | React, explained for backend devs ([REACT_FOR_BACKEND_ENGINEERS.md](REACT_FOR_BACKEND_ENGINEERS.md)) |
-| 11 | `k8s/`, `gitops/`, `.github/workflows/ci.yml` | deployment and CI/CD ([KUBERNETES.md](KUBERNETES.md), [CI_CD.md](CI_CD.md), [PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md)) |
+| 11 | `deploy/kubernetes/`, `deploy/argocd/`, `.github/workflows/ci.yml` | deployment and CI/CD ([KUBERNETES.md](KUBERNETES.md), [CI_CD.md](CI_CD.md), [PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md)) |
 
 Every service has the same folders, so after #1 the others are quick ([CODE_STRUCTURE.md](CODE_STRUCTURE.md)).
 
@@ -162,7 +162,7 @@ Add a coupon `STUDENT25` (25% off, max Rs 120):
 1. **Weekend surcharge** — new `PricingRule` adding ₹20/ticket on Sat/Sun. Unit-test it. *(Open/Closed)*
 2. **Movie reviews - a 7th microservice** — copy `notification-service` as a template → `review-service` (port 8087,
    `review_db`). Only users with a CONFIRMED booking may review → subscribe to `booking-events`. Add it to the pom,
-   `docker-compose.yml`, the gateway table and `k8s/base`. *(new service + events)*
+   `docker-compose.yml`, the gateway table and `deploy/kubernetes/base`. *(new service + events)*
 3. **Max 2 active holds per user** — enforce in `BookingService.hold`. Where should the rule live and why?
 4. **Wishlist / "notify me"** — when `ShowScheduled` arrives for a movie a user wished for, notify them.
 5. **Redis seat-lock variant** — `SET seat:{showId}:{seatId} {bookingId} NX PX 480000` behind a `SeatLockPort`; compare with SQL.

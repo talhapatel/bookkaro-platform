@@ -1,0 +1,36 @@
+# Public entry point. Traefik (built into k3s) sends all traffic to the gateway.
+# cert-manager gets a Let's Encrypt certificate for the host. DuckDNS points the name at the server,
+# and ports 80/443 must be open in the Oracle security list.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bookkaro
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    traefik.ingress.kubernetes.io/router.middlewares: bookkaro-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [bookkaro-talha.duckdns.org]
+      secretName: bookkaro-tls
+  rules:
+    - host: bookkaro-talha.duckdns.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway
+                port:
+                  number: 80
+---
+# Redirect http to https. cert-manager's own challenge route is more specific, so it stays on http.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true

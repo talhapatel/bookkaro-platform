@@ -8,9 +8,6 @@ Six Spring Boot services that all look the same inside. Learn one, and you know 
 bookkaro-platform/
 ├── docker-compose.yml        runs everything on your computer: docker compose up -d --build (+ COMPOSE_PROFILES in .env: full, ollama)
 ├── .env.example              your local settings template (copy to .env)
-├── infra/postgres/           create-databases.sql: one database per service
-├── deploy/k3s/               public server: bootstrap.sh (k3s + Argo CD), OpenBao setup and helpers
-├── gitops/                   Argo CD apps: OpenBao, External Secrets, the app (k8s/overlays/oracle)
 ├── backend/                  Java 21 / Spring Boot 4 - a Maven multi-module build
 │   ├── pom.xml               parent: the module list + shared versions
 │   ├── Dockerfile            ONE Dockerfile for every service (--build-arg SERVICE=booking-service)
@@ -31,7 +28,11 @@ bookkaro-platform/
 │       ├── assistant-service/      :8086  Gen AI: chat agent, RAG, tools, MCP server
 │       └── gateway-service/        :8080  the API GATEWAY (Spring Cloud Gateway): routes, JWT check, rate limit
 ├── frontend/                 React 19 + Vite: app/ (routes, layout), features/<area>/, shared/ (api, components, hooks, hoc)
-├── k8s/                      Kubernetes for the server (Kustomize): base/ + overlays/oracle + components/https-domain
+├── deploy/                   running it (see deploy/README.md)
+│   ├── kubernetes/           the app on Kubernetes (Kustomize): base/ + production/
+│   ├── argocd/               what Argo CD installs on the server
+│   ├── server/               one-time server setup and admin scripts (install.sh, setup-openbao.sh, bao.sh)
+│   └── docker/               create-databases.sql: one database per service (local Postgres)
 ├── scripts/                  smoke-test.sh (end-to-end through the gateway)
 ├── .github/                  CI/CD pipeline (workflows/ci.yml)
 └── docs/                     ← you are here

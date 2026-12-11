@@ -13,14 +13,14 @@ Every box was checked against the real config:
 | Box | Where it lives | Correct? |
 |---|---|---|
 | DuckDNS → server IP | DuckDNS website | ✅ |
-| Ingress (Traefik) with HTTPS | `k8s/overlays/oracle/ingress.yaml` → Service `gateway`; certificate from `k8s/components/https-domain` | ✅ ingress **before** the gateway |
+| Ingress (Traefik) with HTTPS | `deploy/kubernetes/production/ingress.yaml` → Service `gateway`; certificate from `deploy/kubernetes/production/ingress.yaml` | ✅ ingress **before** the gateway |
 | API gateway (Spring Cloud Gateway) | `gateway-service/application.yml`: `/api/v1/auth` → identity, `/api/v1/bookings` → booking, ... `/` → frontend, `/internal/` blocked; JWT check + Redis rate limit | ✅ |
-| 6 services + frontend | `k8s/base/services`, `k8s/base/app` | ✅ |
-| Own database each, Kafka, Redis | `k8s/base/data` | ✅ |
+| 6 services + frontend | `deploy/kubernetes/base/apps`, `deploy/kubernetes/base/apps` | ✅ |
+| Own database each, Kafka, Redis | `deploy/kubernetes/base/data` | ✅ |
 | Services also **call each other** | `backend/contracts/*Client.java` → `/internal/...` endpoints (e.g. payment asks booking the price) | ✅ added to the picture ("ask = HTTP /internal") |
-| Nightly backup | `k8s/overlays/oracle/backup.yaml` | ✅ added to the picture |
-| Argo CD, OpenBao + External Secrets, cert-manager | `gitops/` | ✅ not in the request path |
-| Monitoring | Grafana Cloud, **outside** the VM (`deploy/k3s/grafana-cloud.sh`) | ✅ survives the server |
+| Nightly backup | `deploy/kubernetes/production/backup.yaml` | ✅ added to the picture |
+| Argo CD, OpenBao + External Secrets, cert-manager | `deploy/argocd/` | ✅ not in the request path |
+| Monitoring | Grafana Cloud, **outside** the VM (`deploy/server/grafana-cloud.sh`) | ✅ survives the server |
 
 So yes: **browser → DNS → ingress → API gateway → microservice → its own DB (+ Kafka, Redis)** is right.
 
@@ -107,7 +107,7 @@ Oracle Object Storage** when `BACKUP_UPLOAD_URL` is set. One-time setup (all Alw
 4. Put the URL into OpenBao on the server (same way as the other secrets):
    ```bash
    # on the server, inside the repo folder
-   bash deploy/k3s/bao.sh kv patch secret/bookkaro/app BACKUP_UPLOAD_URL='https://objectstorage...../o/'
+   bash deploy/server/bao.sh kv patch secret/bookkaro/app BACKUP_UPLOAD_URL='https://objectstorage...../o/'
    kubectl -n bookkaro annotate externalsecret bookkaro-secrets force-sync=$(date +%s) --overwrite
    ```
 5. Test without waiting for 02:17:
@@ -139,7 +139,7 @@ than this app sends).
 3. On the server, in the repo folder:
    ```bash
    git pull
-   bash deploy/k3s/grafana-cloud.sh https://otlp-gateway-prod-....grafana.net/otlp <instance-id>
+   bash deploy/server/grafana-cloud.sh https://otlp-gateway-prod-....grafana.net/otlp <instance-id>
    # paste the token when asked (hidden). It checks the key, stores everything in OpenBao and restarts the
    # services one at a time.
    ```

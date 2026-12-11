@@ -102,7 +102,7 @@ knows which of its endpoints are public.
 | **Kubernetes Gateway API** (HTTPRoute) | the official successor of Ingress | portable, typed routes, header/weight-based routing (canary) | needs a controller installed (Envoy Gateway, NGINX Gateway Fabric, Traefik, Istio...) |
 | Cloud gateway (AWS API Gateway, Azure APIM, Apigee) | managed | API keys, quotas, monetisation | paid, cloud-specific |
 
-**In Kubernetes** the same gateway image runs as `k8s/base/app/gateway.yaml`. On the server, Traefik (k3s's
+**In Kubernetes** the same gateway image runs as `deploy/kubernetes/base/apps/gateway.yaml`. On the server, Traefik (k3s's
 Ingress controller) is the door from the internet: it handles the domain and HTTPS and hands every request to our
 gateway, which does the routing. **Ingress first, gateway second:** the ingress belongs to the cluster (domains,
 certificates), the gateway belongs to the application (API routes, users, limits).
@@ -130,7 +130,7 @@ heartbeats, and `lb://booking-service` URLs.
 So the code just calls `http://booking-service:8083`, configured as `BOOKING_SERVICE_URL`:
 
 ```yaml
-# bookkaro-common.yml                                   # k8s/base/services-config.yaml
+# bookkaro-common.yml                                   # deploy/kubernetes/base/config.yaml
 bookkaro.services.booking-url: ${BOOKING_SERVICE_URL:http://localhost:8083}    BOOKING_SERVICE_URL: http://booking-service:8083
 ```
 
@@ -308,7 +308,7 @@ verified against the provider's build. See [CI_CD.md](CI_CD.md#2-the-tests-what-
 
 - One Dockerfile builds any service: `docker build --build-arg SERVICE=booking-service backend`.
 - Docker Compose: `docker compose up -d --build` (all services, Postgres, Kafka, Redis, gateway, frontend).
-- Kubernetes: one `Service` + `Deployment` per service (`k8s/base/services/`), an init container that creates the
+- Kubernetes: one `Service` + `Deployment` per service (`deploy/kubernetes/base/apps/`), an init container that creates the
   service's own database, probes, resource requests/limits, HPA for booking and catalog. See [KUBERNETES.md](KUBERNETES.md).
 - CI builds and tests each service in parallel, runs the end-to-end test, then publishes 8 images to GHCR.
   See [CI_CD.md](CI_CD.md).

@@ -148,7 +148,7 @@ hr{border:0;border-top:1px solid var(--line);margin:0}
     <div><b>3 · Kubernetes Secret</b><small>The helper copies the values into a Secret called <code>bookkaro-secrets</code>.</small></div>
     <div><b>4 · The app</b><small>Each service reads them as normal settings when it starts. No Vault code in the app.</small></div>
   </div>
-  <p class="meta" style="margin-top:12px">Change one: <code>bash deploy/k3s/bao.sh kv patch secret/bookkaro/assistant OPENAI_API_KEY=…</code> then <code>kubectl -n bookkaro rollout restart deploy</code>. On your laptop the same values come from a <code>.env</code> file instead.</p>
+  <p class="meta" style="margin-top:12px">Change one: <code>bash deploy/server/bao.sh kv patch secret/bookkaro/assistant OPENAI_API_KEY=…</code> then <code>kubectl -n bookkaro rollout restart deploy</code>. On your laptop the same values come from a <code>.env</code> file instead.</p>
 </div></section>
 
 <hr>
@@ -192,7 +192,7 @@ git push</pre></div>
     <div><h3>On the server</h3><pre>kubectl get applications -n argocd
 kubectl -n bookkaro get pods
 kubectl -n bookkaro logs deploy/booking-service
-bash deploy/k3s/dashboards.sh</pre></div>
+bash deploy/server/dashboards.sh</pre></div>
   </div>
 </div></section>
 
@@ -241,26 +241,26 @@ const S = [
  {z:'gh',t:'Write down the new version',short:'GitOps commit',time:'seconds',
   what:'A robot edits one file in Git to say "the server should now run version abc1234" and commits it.',
   like:'Head office updating the official menu: from today, serve batch abc1234.',
-  steps:['File: <code>k8s/overlays/oracle/kustomization.yaml</code> — its 8 <code>newTag:</code> lines change.','Commit message: <code>deploy: oracle -&gt; abc1234 [skip ci]</code>.','<code>[skip ci]</code> stops this tiny commit from starting the whole pipeline again.','CI never logs in to the server. It only writes to Git. Safer: GitHub holds no key to your server.'],
-  files:['k8s/overlays/oracle/kustomization.yaml'],cmd:'(automatic)',
+  steps:['File: <code>deploy/kubernetes/production/kustomization.yaml</code> — its 8 <code>newTag:</code> lines change.','Commit message: <code>deploy: oracle -&gt; abc1234 [skip ci]</code>.','<code>[skip ci]</code> stops this tiny commit from starting the whole pipeline again.','CI never logs in to the server. It only writes to Git. Safer: GitHub holds no key to your server.'],
+  files:['deploy/kubernetes/production/kustomization.yaml'],cmd:'(automatic)',
   fail:'This commit is also your undo button: <code>git revert</code> it and the old version comes back.'},
  {z:'srv',t:'The server checks Git',short:'Argo CD',time:'within 2 min',
   what:'Argo CD lives on the server. Every 2 minutes it reads Git and compares it with what is running. Different? It updates the server to match.',
   like:'A restaurant manager who checks the official menu every 2 minutes and fixes the kitchen to match it exactly.',
-  steps:['Reads <code>gitops/apps/</code>: the safe (OpenBao), the helper (External Secrets) and the app.','Installs them in order: safe and helper first, the app last ("sync waves").','If someone changes the server by hand, Argo CD puts it back. Git always wins.'],
-  files:['gitops/root.yaml','gitops/apps/*.yaml','deploy/k3s/argocd-values.yaml'],cmd:'kubectl get applications -n argocd',
+  steps:['Reads <code>deploy/argocd/apps/</code>: the safe (OpenBao), the helper (External Secrets) and the app.','Installs them in order: safe and helper first, the app last ("sync waves").','If someone changes the server by hand, Argo CD puts it back. Git always wins.'],
+  files:['deploy/argocd/root.yaml','deploy/argocd/apps/*.yaml','deploy/server/argocd-values.yaml'],cmd:'kubectl get applications -n argocd',
   fail:'"OutOfSync" or "Degraded"? Open the Argo CD screen (see the cheat sheet) to see which part is unhappy.'},
  {z:'srv',t:'Swap in the new version',short:'Rollout',time:'2–5 min',
   what:'Kubernetes (k3s) downloads the new images and replaces the running copies one by one, so the site never goes down.',
   like:'Replacing waiters one at a time: a new waiter starts, says "ready", and only then does the old one go home.',
   steps:['A new copy (a "pod") starts next to the old one.','Health checks ask it "are you started? are you ready?"','Only when it is ready does traffic go to it, and the old pod stops.','Passwords arrive from OpenBao as a Kubernetes Secret.','Services find each other by name (<code>booking-service</code>), never by address. That is service discovery.'],
-  files:['k8s/base/services/*.yaml','k8s/overlays/oracle/*'],cmd:'kubectl -n bookkaro get pods -w',
+  files:['deploy/kubernetes/base/apps/*.yaml','deploy/kubernetes/production/*'],cmd:'kubectl -n bookkaro get pods -w',
   fail:'If the new pod never gets ready, the old one keeps serving. A bad version cannot take the site down.'},
  {z:'srv',t:'Live on the internet',short:'Live',time:'now!',
   what:'People open the website and use your new code.',
   like:'The new dish is on the menu and customers are ordering it.',
   steps:['Front doors: Traefik on the server\'s address (http://&lt;server-ip&gt;) and a free Cloudflare tunnel for an https link.','Both send visitors to the gateway, which sends each request to the right service.','Grafana shows how fast and healthy everything is.','Every night the database is backed up automatically.'],
-  files:['k8s/overlays/oracle/ingress.yaml','k8s/overlays/oracle/tunnel.yaml','k8s/overlays/oracle/backup.yaml'],cmd:'open http://<server-ip>/',
+  files:['deploy/kubernetes/production/ingress.yaml','deploy/kubernetes/production/tunnel.yaml','deploy/kubernetes/production/backup.yaml'],cmd:'open http://<server-ip>/',
   fail:'Something wrong in the new version? Undo it with git revert (see “Play with it”).'}
 ];
 
@@ -357,7 +357,7 @@ const SC = [
  {t:'A bad release → undo it',d:'Tests passed, but users spot a problem.',run:[[9,'fail','Users report: the Pay button is in the wrong place'],[1,'info','git log --oneline → find "deploy: oracle -> a1b2c3d"'],[1,'ok','git revert a1b2c3d → a new commit puts back the old tag'],[2,'ok','git push'],[7,'ok','Argo CD: Git now says the OLD version → sync'],[8,'ok','Old images come back (still in the warehouse, nothing to rebuild)'],[9,'ok','Fixed in a few minutes. Then repair the bug calmly and ship again.']]},
  {t:'A service crashes at night',d:'Nobody is awake. Nothing is pushed.',run:[[8,'fail','payment-service runs out of memory and dies'],[8,'info','Health check fails → Kubernetes restarts it automatically'],[8,'info','While it restarts, the gateway sends no traffic to it (not ready)'],[9,'ok','Back in ~1 minute. You read what happened in Grafana next morning.']]},
  {t:'Someone edits the server by hand',d:'A quick "fix" typed straight on the server.',run:[[7,'fail','kubectl edit … changes a setting directly on the server'],[7,'info','Argo CD compares: the server no longer matches Git ("drift")'],[7,'ok','Self-heal: Argo CD puts the setting back as Git says'],[1,'info','Lesson: change Git, not the server. Commit → push → Argo CD applies it.']]},
- {t:'Change a password or API key',d:'Secrets never go through Git.',run:[[8,'info','bash deploy/k3s/bao.sh kv patch secret/bookkaro/assistant OPENAI_API_KEY=new-key'],[8,'ok','OpenBao (the safe) stores the new key, keeps the old version too'],[8,'ok','External Secrets copies it into the Kubernetes Secret (within 15 min, or force it)'],[8,'ok','kubectl -n bookkaro rollout restart deploy/assistant-service'],[9,'ok','The assistant uses the new key. No commit, no pipeline.']]}
+ {t:'Change a password or API key',d:'Secrets never go through Git.',run:[[8,'info','bash deploy/server/bao.sh kv patch secret/bookkaro/assistant OPENAI_API_KEY=new-key'],[8,'ok','OpenBao (the safe) stores the new key, keeps the old version too'],[8,'ok','External Secrets copies it into the Kubernetes Secret (within 15 min, or force it)'],[8,'ok','kubectl -n bookkaro rollout restart deploy/assistant-service'],[9,'ok','The assistant uses the new key. No commit, no pipeline.']]}
 ];
 const scen = document.getElementById('scen'), log = document.getElementById('log');
 scen.innerHTML = SC.map((s,i)=>`<button data-i="${i}" aria-pressed="false"><b>${s.t}</b><span>${s.d}</span></button>`).join('');
@@ -402,7 +402,7 @@ const SET = [
  ['Make the 8 images public','GitHub → your profile → Packages → each bookkaro-* → Package settings → Change visibility → Public.',''],
  ['Open ports 80 and 443 at Oracle','Oracle console → your VM → Subnet → Security List → Add Ingress Rule: source 0.0.0.0/0, TCP, ports 80,443.',''],
  ['Log in to the server and put your Groq key in .env','Use a NEW key from console.groq.com.','ssh opc@<server-ip>\ncd ~/bookkaro-platform && git pull\nnano .env    # GROQ_API_KEY=gsk_...'],
- ['Run the setup script','Installs Kubernetes (k3s) and Argo CD, sets up the safe (OpenBao), prints your links. About 10 minutes.','bash deploy/k3s/bootstrap.sh'],
+ ['Run the setup script','Installs Kubernetes (k3s) and Argo CD, sets up the safe (OpenBao), prints your links. About 10 minutes.','bash deploy/server/install.sh'],
  ['Check it','All apps Synced + Healthy, all pods Running. Then open the link it printed.','kubectl get applications -n argocd\nkubectl -n bookkaro get pods']
 ];
 const setup = document.getElementById('setup'), prog = document.getElementById('prog');

@@ -1,17 +1,13 @@
 #!/usr/bin/env bash
-# Decides which images CI builds and deploys for this commit. An image is rebuilt when its paths changed:
-#   <name>-service  backend/services/<name>-service + common, contracts, pom.xml, Dockerfile
-#   gateway         backend/services/gateway-service + backend build files
-#   frontend        frontend/
-#   ci.yml itself   everything
-# Baseline: on push, the commit each image is deployed from (its newTag in k8s/overlays/oracle), so changes from a
-# cancelled run are not lost; on pull requests, the PR base; on manual runs, everything is rebuilt.
-# Outputs (GITHUB_OUTPUT): images, services (JSON lists), frontend, e2e (true/false).
-# Local run: EVENT=push bash scripts/ci-changes.sh
+# Works out which images this commit needs to rebuild, so a frontend change doesn't redeploy six Java services.
+# An image is rebuilt when one of its folders changed since the version running in production
+# (its newTag in deploy/kubernetes/production). Pull requests compare with the PR base; manual runs rebuild all.
+# Writes images, services, frontend and e2e to $GITHUB_OUTPUT.
+# Try it locally: EVENT=push bash scripts/ci-changes.sh
 set -euo pipefail
 
 ALL=(identity-service catalog-service booking-service payment-service notification-service assistant-service frontend gateway)
-KUSTOMIZATION=k8s/overlays/oracle/kustomization.yaml
+KUSTOMIZATION=deploy/kubernetes/production/kustomization.yaml
 EVENT="${EVENT:-push}"
 OUT="${GITHUB_OUTPUT:-/dev/stdout}"
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
@@ -24,7 +20,8 @@ paths_for() {
   esac
 }
 
-deployed_tag() {   # the newTag under "- name: bookkaro-<image>"
+# newTag of bookkaro-<image> in the production kustomization
+deployed_tag() {
   awk -v n="bookkaro-$1" '$0 ~ ("name: " n "$") {f=1} f && /newTag:/ {print $2; exit}' "$KUSTOMIZATION"
 }
 
@@ -68,7 +65,7 @@ if [ "${#services[@]}" -gt 0 ]; then
 else
   since="${PR_BASE:-${BEFORE:-}}"
   if [ -z "$since" ] || ! git cat-file -e "${since}^{commit}" 2>/dev/null \
-     || ! git diff --quiet "$since" HEAD -- docker-compose.yml scripts infra .env.example; then
+     || ! git diff --quiet "$since" HEAD -- docker-compose.yml scripts deploy/docker .env.example; then
     e2e=true
   fi
 fi

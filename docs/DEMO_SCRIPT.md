@@ -20,7 +20,7 @@ Run `scripts/demo-check.sh` again, then open these tabs, in this order:
 3. **The slides.**
 4. **Terminal** in the repo folder, plus a second tab with `ssh bookkaro`.
 5. *(Optional)* **Argo CD**: in a third tab `ssh -L 8080:localhost:8080 bookkaro`, then on the server
-   `bash deploy/k3s/dashboards.sh`, then http://localhost:8080.
+   `bash deploy/server/dashboards.sh`, then http://localhost:8080.
 
 ## The 10 minutes
 

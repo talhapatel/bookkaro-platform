@@ -26,7 +26,7 @@ spec:
               command: ["sh", "-c"]
               args:
                 - |
-                  if [ -z "$UNSEAL_KEY" ]; then echo "no unseal key yet (run deploy/k3s/openbao-init.sh)"; exit 0; fi
+                  if [ -z "$UNSEAL_KEY" ]; then echo "no unseal key yet (run deploy/server/setup-openbao.sh)"; exit 0; fi
                   status=$(curl -fsS "$BAO_ADDR/v1/sys/seal-status") || { echo "OpenBao not reachable"; exit 0; }
                   case "$status" in
                     *'"initialized":false'*) echo "not initialised yet"; exit 0 ;;

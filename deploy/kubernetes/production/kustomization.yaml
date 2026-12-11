@@ -1,21 +1,22 @@
-# Production overlay (Oracle Cloud, single-node k3s), deployed by Argo CD.
-#   images     GHCR, pinned to commit SHAs
-#   secrets    OpenBao -> External Secrets (secrets.yaml)
-#   ingress    Traefik (ingress.yaml), Cloudflare tunnel as a fallback (tunnel.yaml)
-#   backups    nightly pg_dump (backup.yaml)
+# Production: the Oracle Cloud server (single-node k3s). Argo CD deploys this folder.
+#   images         which image version runs (CI updates the newTag lines)
+#   secrets.yaml   passwords and keys, loaded from OpenBao
+#   ingress.yaml   HTTPS for bookkaro-talha.duckdns.org
+#   tunnel.yaml    backup URL through a Cloudflare tunnel
+#   backup.yaml    nightly database backup
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 namespace: bookkaro
 
 resources:
-  - ../../base
+  - ../base
   - secrets.yaml
   - ingress.yaml
   - tunnel.yaml
   - backup.yaml
 
-# newTag values are updated by the CI gitops job.
+# newTag is the commit the image was built from. Set by CI; don't edit by hand.
 images:
   - name: bookkaro-identity-service
     newName: ghcr.io/talhapatel/bookkaro-identity-service
@@ -43,7 +44,7 @@ images:
     newTag: 72b42a8
 
 patches:
-  # AI settings from OpenBao; listed after assistant-config, so they take precedence.
+  # AI settings from OpenBao, added after assistant-config so they win
   - target: { kind: Deployment, name: assistant-service }
     patch: |-
       - op: add
@@ -51,7 +52,3 @@ patches:
         value:
           secretRef:
             name: assistant-settings
-
-# TLS for bookkaro-talha.duckdns.org via cert-manager
-components:
-  - ../../components/https-domain

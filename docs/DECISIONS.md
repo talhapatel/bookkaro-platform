@@ -74,7 +74,7 @@ separates a senior answer from a junior one.
 - **Why:** a service can change its schema, or move to another database technology, without asking anyone.
 - **Trade-off:** no joins or transactions across services. Booking keeps its own copy of show data built from
   catalog's events (`show_info`, `show_seat` - a projection) and the booking/payment flow is a saga (ADR-006).
-- **Where:** `infra/postgres/create-databases.sql`, the init containers in `k8s/base/services/*.yaml`,
+- **Where:** `deploy/docker/create-databases.sql`, the init containers in `deploy/kubernetes/base/apps/*.yaml`,
   `*/src/main/resources/db/migration/`, [ARCHITECTURE.md](ARCHITECTURE.md#3-data-one-database-per-service).
 
 ## <a id="adr-004"></a>ADR-004 Services talk through `/internal` HTTP (ask) and Kafka events (tell)
@@ -217,7 +217,7 @@ separates a senior answer from a junior one.
 - **Decision:** one Dockerfile builds any service (`--build-arg SERVICE=...`); one Docker Compose file starts the
   whole system with one command (`docker compose up -d --build`, no wrapper script, so students learn the real tool); Kustomize manifests (one Deployment + Service per service) for Kubernetes; GitHub
   Actions tests each service in parallel, runs an end-to-end test, and on `main` publishes 8 images to GHCR.
-- **Where:** `docker-compose.yml`, `k8s/`, `.github/workflows/ci.yml`, [CI_CD.md](CI_CD.md),
+- **Where:** `docker-compose.yml`, `deploy/kubernetes/`, `.github/workflows/ci.yml`, [CI_CD.md](CI_CD.md),
   [KUBERNETES.md](KUBERNETES.md).
 
 ## <a id="adr-021"></a>ADR-021 Observability built in from day one
@@ -237,7 +237,7 @@ separates a senior answer from a junior one.
   (`BOOKING_SERVICE_URL`).
 - **Why:** zero extra infrastructure (no Eureka cluster to keep alive), no discovery code, language-neutral, faster
   health awareness. Eureka/Consul make sense on VMs without an orchestrator.
-- **Where:** `bookkaro-common.yml` (`bookkaro.services.*`), `k8s/base/services-config.yaml`,
+- **Where:** `bookkaro-common.yml` (`bookkaro.services.*`), `deploy/kubernetes/base/config.yaml`,
   [MICROSERVICES.md](MICROSERVICES.md#3-service-discovery-why-no-eureka).
 
 ## <a id="adr-023"></a>ADR-023 API gateway: Spring Cloud Gateway (was nginx), Traefik in front on the server
@@ -251,7 +251,7 @@ separates a senior answer from a junior one.
   Cost: one more JVM (~300 MB).
 - **Why Traefik and not ingress-nginx?** The community ingress-nginx controller was retired in March 2026; Traefik
   ships with k3s and is maintained. Gateway API `HTTPRoute`s are the next step for bigger setups.
-- **Where:** `backend/services/gateway-service`, `k8s/base/app/gateway.yaml`, [MICROSERVICES.md](MICROSERVICES.md#2-api-gateway).
+- **Where:** `backend/services/gateway-service`, `deploy/kubernetes/base/apps/gateway.yaml`, [MICROSERVICES.md](MICROSERVICES.md#2-api-gateway).
 
 ## <a id="adr-024"></a>ADR-024 Service-to-service security: short-lived SERVICE tokens for `/internal/**`
 
@@ -285,16 +285,16 @@ separates a senior answer from a junior one.
   central store, no versions to roll back, no runtime rotation.
 - **Trade-off:** on one free VM the unseal key is stored in the cluster (auto-unseal CronJob); a company uses a
   cloud KMS. On your Mac, Docker Compose reads secrets from `.env` instead.
-- **Where:** `k8s/overlays/oracle/secrets.yaml`, `gitops/platform/`, `deploy/k3s/openbao-init.sh`,
+- **Where:** `deploy/kubernetes/production/secrets.yaml`, `deploy/argocd/platform/`, `deploy/server/setup-openbao.sh`,
   [PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md#3-secrets-and-arguments-from-openbao).
 
 ## <a id="adr-027"></a>ADR-027 GitOps: Argo CD deploys what git says; CI only builds and pins images
 
 - **Decision:** CI builds multi-arch images tagged with the commit SHA, then commits that SHA into
-  `k8s/overlays/oracle`. Argo CD on the cluster pulls git and applies it (app of apps, sync waves, self-heal, prune).
+  `deploy/kubernetes/production`. Argo CD on the cluster pulls git and applies it (app of apps, sync waves, self-heal, prune).
 - **Why:** CI holds no credentials to the server; git is the record of what runs; rollback is `git revert`; manual
   drift is undone. Immutable SHA tags instead of `:main` make every deployment reproducible.
 - **Alternatives:** CI running `kubectl apply` over SSH (simpler, but push-based and needs a key in GitHub); Flux
   (equivalent to Argo CD; Argo CD chosen for its UI, which helps when teaching).
 - **Gotcha handled:** Argo CD ignores `spec.replicas` so it does not fight the HorizontalPodAutoscaler.
-- **Where:** `.github/workflows/ci.yml` (job `gitops`), `gitops/`, [PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md#4-gitops-with-argo-cd).
+- **Where:** `.github/workflows/ci.yml` (job `gitops`), `deploy/argocd/`, [PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md#4-gitops-with-argo-cd).

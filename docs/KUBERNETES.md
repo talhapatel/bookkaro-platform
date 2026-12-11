@@ -46,13 +46,13 @@ Think of the cluster as a **cinema company** 🎬:
 
 ## 3. Docker Compose → Kubernetes, side by side
 
-| `docker-compose.yml` | `k8s/` | Why it's different |
+| `docker-compose.yml` | `deploy/kubernetes/` | Why it's different |
 |---|---|---|
 | `services.booking-service` (and the 5 others) | `base/services/booking-service.yaml` → **Deployment** + **Service** | Deployment manages copies; Service gives them one stable address |
 | `services.gateway` | `base/app/gateway.yaml` (a ClusterIP Service) | the single entry point of the app |
 | `services.postgres` + `volumes.pgdata` | `base/data/postgres.yaml` → **StatefulSet** + volume claim | databases need a stable identity and their own disk |
 | `environment:` (the `x-spring-service` anchor) | `base/services-config.yaml` → **ConfigMap** | config is separate from the image and can change without rebuilding |
-| `.env` with passwords | **Secret** `bookkaro-secrets`, written by External Secrets from OpenBao (`overlays/oracle/secrets.yaml`) | secrets are a separate, access-controlled object, never in git |
+| `.env` with passwords | **Secret** `bookkaro-secrets`, written by External Secrets from OpenBao (`production/secrets.yaml`) | secrets are a separate, access-controlled object, never in git |
 | `depends_on` + the `db-init` job | **initContainer** `create-database` + **probes** | K8s doesn't order startup; pods wait/retry until ready |
 | `healthcheck:` | **startup / liveness / readiness probes** | three different questions, three different reactions (below) |
 | `ports: "3000:80"` on the gateway | **Ingress** (Traefik) for `bookkaro-talha.duckdns.org` + a Cloudflare tunnel | the door from the internet, with HTTPS |
@@ -155,7 +155,7 @@ Run these on the server and watch with `kubectl -n bookkaro get pods -w` in a se
 
 | Status you see | Meaning | Usual fix |
 |---|---|---|
-| `ImagePullBackOff` | the node can't download the image | make the GHCR packages public; check the tag in `overlays/oracle` exists |
+| `ImagePullBackOff` | the node can't download the image | make the GHCR packages public; check the tag in `deploy/kubernetes/production` exists |
 | `CrashLoopBackOff` | the container starts and dies again and again | `kubectl logs <pod> --previous` shows the crash |
 | `Pending` | no node has enough CPU/memory for the requests | `kubectl top nodes`; lower `requests`, or stop something |
 | `Running` but `0/1 READY` | readiness probe failing | `kubectl describe pod` → *Events*; often still starting or DB unreachable |
@@ -164,15 +164,14 @@ Run these on the server and watch with `kubectl -n bookkaro get pods -w` in a se
 ## 11. Kustomize: a base and an overlay
 
 ```
-k8s/
-├── base/                       the whole platform, written once: services/ (6), app/ (gateway, frontend), data/
-├── overlays/oracle/            our server: GHCR images pinned to a commit, secrets from OpenBao, Ingress, tunnel, backups
-└── components/https-domain/    an optional piece: domain name, certificate and http→https redirect
+deploy/kubernetes/
+├── base/          the whole platform, written once: apps/ (6 services, gateway, frontend), data/ (postgres, kafka, redis)
+└── production/    our server: GHCR images pinned to a commit, secrets from OpenBao, HTTPS ingress, tunnel, backups
 ```
 
 An overlay says *only what's different* for one environment. A second environment (say `staging`) would be one more
 overlay with other image tags and smaller resources. Preview what will be applied with
-`kubectl kustomize k8s/overlays/oracle` (or `kustomize build`). CI renders it and validates every object against the
+`kubectl kustomize deploy/kubernetes/production` (or `kustomize build`). CI renders it and validates every object against the
 Kubernetes API schema (kubeconform), so a typo fails the build instead of the deployment.
 
 ## 12. Our free server vs a big company's cluster
