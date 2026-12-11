@@ -382,7 +382,7 @@ scen.querySelectorAll('button').forEach(b => b.onclick = async () => {
 const H = [
  ['Browser','You open the site and press Book. The browser sends: POST /api/v1/bookings with your login token (a JWT) attached.'],
  ['Front door','Cloudflare (https link) or Traefik (server address) receives it. HTTPS is unlocked here; inside the server everything talks plain HTTP.'],
- ['Gateway','Our nginx gateway reads the address: /api/v1/bookings → booking-service. It also limits each visitor to 20 requests a second.'],
+ ['Gateway','Our Spring Cloud Gateway checks the login token and reads the address: /api/v1/bookings → booking-service. It also limits each visitor to 20 requests a second.'],
  ['Service discovery','The gateway asks Kubernetes\' phone book (DNS) "where is booking-service?" and gets the address of a READY copy.'],
  ['booking-service','Checks your token, holds the seats in its own database (booking_db), and posts a message "BookingConfirmed" on Kafka.'],
  ['Kafka','A message line between services. Payment and notification services listen. Nobody has to wait for anybody.'],
@@ -424,7 +424,7 @@ const G = [
  ['Rollout','Replacing old pods with new ones one by one, without downtime.'],['Health check (probe)','Kubernetes asking a pod "started? ready? still alive?"'],
  ['OpenBao','A free Vault: a safe for passwords and keys.'],['External Secrets','The helper that copies secrets from OpenBao into Kubernetes.'],
  ['Ingress / Traefik','The front door from the internet into the cluster.'],['Cloudflare tunnel','A free https link to the server without opening ports.'],
- ['Gateway','Our nginx router: sends each address to the right service.'],['Kafka','A message line between services, so they don\'t wait for each other.'],
+ ['Gateway','Our Spring Cloud Gateway: checks tokens and sends each address to the right service.'],['Kafka','A message line between services, so they don\'t wait for each other.'],
  ['Groq','A free, fast cloud AI used by the assistant.'],['Rollback','Going back to the previous version (git revert).']
 ];
 const gloss = document.getElementById('gloss'), gq = document.getElementById('gq');

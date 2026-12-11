@@ -6,7 +6,7 @@
 | # | Building block | BookKaro uses |
 |---|---|---|
 | 1 | [Repository layout](#1-repository-layout-one-repo-many-services) | monorepo, `common` + `contracts` libraries, one folder per service |
-| 2 | [API gateway](#2-api-gateway) | the same nginx gateway in Docker Compose and Kubernetes, behind Traefik on the server |
+| 2 | [API gateway](#2-api-gateway) | Spring Cloud Gateway: routing, JWT check at the edge, Redis rate limit; behind Traefik on the server |
 | 3 | [Service discovery](#3-service-discovery-why-no-eureka) | DNS names from Docker / Kubernetes - **no Eureka** |
 | 4 | [Synchronous calls](#4-synchronous-calls-between-services) | `RestClient` + ready-made clients from `contracts` |
 | 5 | [Resilience](#5-resilience-timeouts-and-circuit-breakers) | timeouts + Resilience4j circuit breaker per target service |
@@ -57,45 +57,60 @@ backend/
 **Problem.** The browser would need to know six host names and ports, deal with CORS, and every service would be
 exposed to the internet.
 
-**What we did.** One entry point, `gateway/` (nginx). It owns the **routing table**:
+**What we did.** One entry point: **Spring Cloud Gateway**, a small Spring Boot app in
+`backend/services/gateway-service`. Its **routing table** is plain YAML (`application.yml`):
 
-```nginx
-location /api/v1/bookings       { proxy_pass $booking; }   # http://booking-service:8083
-location /api/v1/seat-maps/     { proxy_pass $booking; }
-location /api/v1/payments       { proxy_pass $payment; }
-location /internal/             { return 404; }             # service-to-service API is never public
-location /                      { proxy_pass $frontend; }   # the React app
+```yaml
+- id: booking
+  uri: http://booking-service:8083                    # a DNS name = service discovery, no Eureka
+  predicates: [ "Path=/api/v1/bookings/**,/api/v1/seat-maps/**,/api/v1/offers/**" ]
+- id: no-such-api                                     # /internal/** is never public -> 404
+  uri: forward:/gateway/not-found
+  predicates: [ "Path=/api/**,/internal/**" ]
+- id: frontend                                        # everything else: the React app
+  uri: http://frontend:80
+  predicates: [ "Path=/**" ]
 ```
 
-Plus the cross-cutting edge concerns: per-IP rate limit (`limit_req`), request size limit, timeouts (longer for the
-AI), an `X-Request-Id` for tracing, and one origin for the browser (no CORS at all).
+Plus the cross-cutting edge concerns, each a small Java class or a built-in filter:
+
+| Concern | How | Where |
+|---|---|---|
+| request id | `X-Request-Id` added if missing, returned to the caller, logged by every service | `RequestIdFilter` |
+| JWT check at the edge | a forged/expired token gets 401 before it reaches any service | `EdgeJwtFilter` |
+| rate limit | 20 req/s per visitor, bursts of 40, **counted in Redis** (shared by all gateway copies) | `RequestRateLimiter` + `RateLimitConfig` |
+| size limit, timeouts | 2 MB body; 30 s default, 200 s for the AI, none for the live notification stream | `application.yml` |
+| one origin | the browser only talks to the gateway: no CORS at all | - |
 
 Every URL prefix has **exactly one owner**. That is why we renamed two URLs during the split:
 `/shows/{id}/seat-map` → `/seat-maps/{id}` (seat maps belong to booking, shows to catalog) and
 `/admin/...` → `/admin/catalog/...` (admin areas are owned per service).
 
-**Where JWT is checked.** Not in the gateway - every service verifies the token itself (it is cheap: no database
-call). Defence in depth: a request that sneaks past the gateway (another pod in the cluster) is still checked.
-Many companies ALSO validate at the gateway to reject bad tokens early; that is an easy add-on.
+**Where JWT is checked: twice, on purpose.** The gateway checks **authentication** (is this a real, unexpired
+token signed by us?) and rejects bad ones early. Each service still verifies the token and decides
+**authorization** ("may user 7 cancel booking 42?" needs the booking's data). A request that sneaks past the gateway
+(another pod in the cluster) is still checked: zero trust. Requests without a token pass the gateway; each service
+knows which of its endpoints are public.
 
 **Options compared**
 
 | Option | What it is | Good for | Why not (here) |
 |---|---|---|---|
-| **nginx** (our choice) | reverse proxy + a config file | simple, tiny (20 MB), fast, same in Docker and K8s | routing rules in nginx syntax, not Java |
-| **Spring Cloud Gateway** | a Spring Boot app that routes | Java filters, JWT relay, rate limit with Redis, Spring-native | one more JVM (≈300 MB RAM), more code to learn; good if you need custom Java logic at the edge |
+| **Spring Cloud Gateway** (our choice since Dec 2026) | a Spring Boot app that routes | Java filters, JWT check, rate limit with Redis, Spring-native, what Spring shops use | one more JVM (≈300 MB RAM, slower start than nginx) |
+| **nginx** (what we used before) | reverse proxy + a config file | tiny (20 MB), starts in milliseconds | rules in nginx syntax, no Java logic, rate limit counted per copy |
 | **Kubernetes Ingress** + ingress-nginx | K8s object `Ingress` + a controller | was the K8s standard for years | the community **ingress-nginx controller was retired in March 2026** (no more security fixes) |
 | **Kubernetes Gateway API** (HTTPRoute) | the official successor of Ingress | portable, typed routes, header/weight-based routing (canary) | needs a controller installed (Envoy Gateway, NGINX Gateway Fabric, Traefik, Istio...) |
 | Cloud gateway (AWS API Gateway, Azure APIM, Apigee) | managed | API keys, quotas, monetisation | paid, cloud-specific |
 
-**In Kubernetes** we run the same nginx gateway image (`k8s/base/app/gateway.yaml`). On the server, Traefik (k3s's
-Ingress controller, still maintained) is the door from the internet: it handles the domain and HTTPS and hands every
-request to our gateway, which does the routing. A bigger setup could move the routing table into Gateway API
-`HTTPRoute`s and drop the nginx gateway.
+**In Kubernetes** the same gateway image runs as `k8s/base/app/gateway.yaml`. On the server, Traefik (k3s's
+Ingress controller) is the door from the internet: it handles the domain and HTTPS and hands every request to our
+gateway, which does the routing. **Ingress first, gateway second:** the ingress belongs to the cluster (domains,
+certificates), the gateway belongs to the application (API routes, users, limits).
 
-> Interview line: *"The gateway is the single entry point: routing by path to the owning service, TLS, rate limiting,
-> request ids. Auth is verified in each service too. On Kubernetes, Gateway API is the successor of Ingress since
-> ingress-nginx was retired; Spring Cloud Gateway when I need Java logic at the edge."*
+> Interview line: *"The ingress terminates TLS and brings traffic into the cluster. Behind it, Spring Cloud Gateway
+> handles the cross-cutting concerns: routing by path to the owning service, JWT validation, per-client rate limiting
+> backed by Redis, request ids. The services still authorize each action themselves. Service discovery is
+> Kubernetes DNS, so no Eureka."*
 
 ## 3. Service discovery: why no Eureka?
 

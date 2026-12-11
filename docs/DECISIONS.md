@@ -28,7 +28,7 @@ separates a senior answer from a junior one.
 | [020](#adr-020) | Delivery: Docker Compose locally, Kubernetes manifests, images published by CI |
 | [021](#adr-021) | Observability built in from day one |
 | [022](#adr-022) | Service discovery by Kubernetes / Docker DNS, not Eureka |
-| [023](#adr-023) | API gateway: the same nginx in Compose and Kubernetes, Traefik in front on the server |
+| [023](#adr-023) | API gateway: Spring Cloud Gateway (was nginx), Traefik in front on the server |
 | [024](#adr-024) | Service-to-service security: short-lived SERVICE tokens for `/internal/**` |
 | [025](#adr-025) | Testing services in isolation with fakes + one end-to-end smoke test |
 | [026](#adr-026) | Secrets in OpenBao, delivered by External Secrets Operator |
@@ -240,16 +240,18 @@ separates a senior answer from a junior one.
 - **Where:** `bookkaro-common.yml` (`bookkaro.services.*`), `k8s/base/services-config.yaml`,
   [MICROSERVICES.md](MICROSERVICES.md#3-service-discovery-why-no-eureka).
 
-## <a id="adr-023"></a>ADR-023 API gateway: the same nginx in Compose and Kubernetes, Traefik in front on the server
+## <a id="adr-023"></a>ADR-023 API gateway: Spring Cloud Gateway (was nginx), Traefik in front on the server
 
 - **Problem:** one entry point for the browser, routing by URL to the owning service, rate limiting, no CORS.
-- **Decision:** a small nginx image (`gateway/`) with the routing table, used in Docker Compose AND Kubernetes.
-  On the server, k3s's Traefik Ingress sits in front for the domain and HTTPS.
+- **Decision (Dec 2026):** Spring Cloud Gateway (`backend/services/gateway-service`), the same image in Docker Compose
+  AND Kubernetes. It adds a JWT check at the edge and a Redis-backed rate limit. On the server, k3s's Traefik
+  Ingress sits in front for the domain and HTTPS.
+- **Before:** a small nginx image with the same routing table. It was tinier and faster to start; we switched to
+  learn what Spring shops run in production and to get Java filters and a rate limit shared by all gateway copies.
+  Cost: one more JVM (~300 MB).
 - **Why Traefik and not ingress-nginx?** The community ingress-nginx controller was retired in March 2026; Traefik
   ships with k3s and is maintained. Gateway API `HTTPRoute`s are the next step for bigger setups.
-  **Why not Spring Cloud Gateway?** It is a fine choice when you need Java logic at the edge, but costs one
-  more JVM and more code than this project needs.
-- **Where:** `gateway/default.conf.template`, `k8s/base/app/gateway.yaml`, [MICROSERVICES.md](MICROSERVICES.md#2-api-gateway).
+- **Where:** `backend/services/gateway-service`, `k8s/base/app/gateway.yaml`, [MICROSERVICES.md](MICROSERVICES.md#2-api-gateway).
 
 ## <a id="adr-024"></a>ADR-024 Service-to-service security: short-lived SERVICE tokens for `/internal/**`
 

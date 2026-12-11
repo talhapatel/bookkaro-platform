@@ -1,7 +1,7 @@
 # =====================================================================================
 # BookKaro - MICROSERVICES on your laptop.
 #
-#   browser ──► gateway (nginx, :3000) ──► frontend (React)
+#   browser ──► gateway (Spring Cloud Gateway, :3000) ──► frontend (React)
 #                         │
 #                         └─► /api/v1/<area> ──► identity · catalog · booking · payment · notification · assistant
 #                                                   │ each service: its OWN database (one Postgres server)
@@ -193,14 +193,20 @@ services:
     image: bookkaro-frontend:local
     restart: unless-stopped
 
-  gateway:                                 # API gateway: the only container your browser talks to
-    build: ./gateway
+  gateway:                                 # API gateway (Spring Cloud Gateway): the only container your browser talks to
+    build: { context: ./backend, args: { SERVICE: gateway-service } }
     image: bookkaro-gateway:local
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${UI_PORT:-3000}:80"
+      - "127.0.0.1:${UI_PORT:-3000}:8080"
+    environment:
+      <<: *spring-env                      # JWT_SECRET (to check tokens), REDIS_HOST (rate limit), tracing
+    mem_limit: 512m
     depends_on:
-      - frontend
+      frontend:
+        condition: service_started
+      redis:
+        condition: service_healthy
 
   # ---------------------------------------------------------------- see inside
   observability:                           # Grafana + Prometheus + Tempo + Loki + OpenTelemetry collector, one container

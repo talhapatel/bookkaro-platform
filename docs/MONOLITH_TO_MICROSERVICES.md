@@ -26,7 +26,7 @@ In this repository we did all steps in one commit (it is a learning project with
 would ship them one by one, each step safe to deploy on its own. The *Strangler Fig* pattern: put a routing layer in front, move one capability at a time behind it, until the old
 system is gone. The gateway is that routing layer - the browser never noticed the change.
 
-1. **Gateway first.** Put nginx in front of the monolith, route `/api/**` to it. From now on, moving a URL prefix to
+1. **Gateway first.** Put a gateway in front of the monolith, route `/api/**` to it. From now on, moving a URL prefix to
    a new service is one line in `gateway/default.conf.template`.
 2. **notification** (easiest - it only consumes events). New Spring Boot app, copy its package, its own database,
    `EVENTS_TRANSPORT=kafka` with its own consumer group. Delete it from the monolith. Nobody called it, so nothing

@@ -8,7 +8,6 @@ Six Spring Boot services that all look the same inside. Learn one, and you know 
 bookkaro-platform/
 ├── docker-compose.yml        runs everything on your computer: docker compose up -d --build (+ --profile ollama)
 ├── .env.example              your local settings template (copy to .env)
-├── gateway/                  API gateway: nginx routing table (default.conf.template) + Dockerfile
 ├── infra/postgres/           create-databases.sql: one database per service
 ├── deploy/k3s/               public server: bootstrap.sh (k3s + Argo CD), OpenBao setup and helpers
 ├── gitops/                   Argo CD apps: OpenBao, External Secrets, the app (k8s/overlays/oracle)
@@ -29,7 +28,8 @@ bookkaro-platform/
 │       ├── booking-service/        :8083  seat inventory, holds, pricing, bookings, refunds  ← the heart
 │       ├── payment-service/        :8084  payments, gateways (sandbox, Razorpay, Stripe), webhooks
 │       ├── notification-service/   :8085  email / SMS / in-app messages (reacts to events only)
-│       └── assistant-service/      :8086  Gen AI: chat agent, RAG, tools, MCP server
+│       ├── assistant-service/      :8086  Gen AI: chat agent, RAG, tools, MCP server
+│       └── gateway-service/        :8080  the API GATEWAY (Spring Cloud Gateway): routes, JWT check, rate limit
 ├── frontend/                 React 19 + Vite: app/ (routes, layout), features/<area>/, shared/ (api, components, hooks, hoc)
 ├── k8s/                      Kubernetes for the server (Kustomize): base/ + overlays/oracle + components/https-domain
 ├── scripts/                  smoke-test.sh (end-to-end through the gateway)

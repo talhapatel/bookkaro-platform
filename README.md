@@ -4,7 +4,7 @@ A **BookMyShow-style movie ticketing platform** and a **one-stop learning projec
 Java microservices, Kafka, React, Gen AI, Docker, Kubernetes and CI/CD - every decision explained, interview-ready.
 
 - **Backend:** Java 21 · Spring Boot 4 · **6 microservices** · Spring Data JPA · Spring Security (JWT) · Flyway · PostgreSQL (database per service) · **Kafka** · Redis · Resilience4j
-- **Gateway & platform:** nginx API gateway · Docker Compose · Kubernetes (k3s, Kustomize) · Traefik ingress + cert-manager · Argo CD · OpenBao · GitHub Actions → GHCR
+- **Gateway & platform:** Spring Cloud Gateway (JWT check, Redis rate limit) · Docker Compose · Kubernetes (k3s, Kustomize) · Traefik ingress + cert-manager · Argo CD · OpenBao · GitHub Actions → GHCR
 - **Gen AI:** Spring AI 2 · free Groq / Gemini APIs or local Ollama · RAG with pgvector · tool calling · chat memory · structured output · MCP server
 - **Frontend:** React 19 · Vite · React Router · TanStack Query · Tailwind CSS
 
@@ -17,7 +17,7 @@ Java microservices, Kafka, React, Gen AI, Docker, Kubernetes and CI/CD - every d
 ![BookKaro high-level architecture: browser → DNS → ingress → API gateway → microservices → databases and Kafka](docs/images/hld.svg)
 
 **One request, step by step:** **1** browser → DuckDNS turns the name into the server's IP → **2** Ingress (Traefik) handles
-HTTPS → **3** API gateway (nginx) reads the URL and picks the service → **4** that microservice does the work → **5** it
+HTTPS → **3** API gateway (Spring Cloud Gateway) checks the token, reads the URL and picks the service → **4** that microservice does the work → **5** it
 reads/writes its **own** database and tells others through Kafka. Full walkthrough: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#0-high-level-design-hld---the-whole-system-in-one-picture).
 How a big company would run the same design (CDN, 3 zones, replicas, autoscaling, DR): [docs/PRODUCTION_EXPLAINED.md](docs/PRODUCTION_EXPLAINED.md).
 
@@ -102,11 +102,11 @@ Bonus: `scripts/smoke-test.sh --full` fires 20 parallel requests at one seat —
 bookkaro-platform/
 ├── docker-compose.yml        runs everything on your computer (+ optional Ollama AI with --profile ollama)
 ├── .env.example              your local settings template (copy to .env)
-├── gateway/                  API gateway: the URL → service routing table (nginx)
 ├── backend/                  Maven multi-module
 │   ├── common/               shared technical library (security, errors, outbox + Kafka, ServiceClient, metrics)
 │   ├── contracts/            events + HTTP clients = what services say to each other
 │   └── services/             identity · catalog · booking · payment · notification · assistant  (-service)
+│                             + gateway-service: the API gateway (Spring Cloud Gateway, routing table in application.yml)
 ├── frontend/                 React app: app/, features/<area>/, shared/ (api, components, hooks, hoc)
 ├── k8s/                      Kubernetes (the server): base + overlays/oracle + components/https-domain
 ├── infra/                    database-per-service bootstrap

@@ -82,20 +82,19 @@ Four details worth knowing:
 
 ## 4. Gateway: don't buffer, don't time out
 
-nginx normally **buffers** a backend's response and closes a backend connection that sends nothing for 60 s. Both
-break a stream, so `/api/v1/notifications/stream` has its own location in `gateway/default.conf.template`:
+Proxies often **buffer** a backend's response or close a connection that sends nothing for a while. Both break a
+stream, so `/api/v1/notifications/stream` has its own route in the gateway (`gateway-service/application.yml`):
 
-```nginx
-location = /api/v1/notifications/stream {
-  proxy_pass $notification;
-  proxy_http_version 1.1;
-  proxy_buffering off;      # send each event immediately
-  proxy_cache off;
-  proxy_read_timeout 1h;    # the stream is allowed to be quiet between events
-}
+```yaml
+- id: notification-stream            # listed BEFORE the general /api/v1/notifications/** route
+  uri: http://notification-service:8085
+  predicates: [ "Path=/api/v1/notifications/stream" ]
+  metadata:
+    response-timeout: -1             # no timeout: the stream may be quiet between events
 ```
 
-The service also sends `X-Accel-Buffering: no`, which tells any nginx in front not to buffer. On the server, Traefik
+Spring Cloud Gateway runs on Netty and writes each event out as it arrives, so no buffering setting is needed. The
+service also sends `X-Accel-Buffering: no`, which tells any nginx in front not to buffer. On the server, Traefik
 (the Ingress) streams responses as they come and has no response timeout by default, so nothing more is needed.
 
 ## 5. Frontend: why `fetch` and not `EventSource`?

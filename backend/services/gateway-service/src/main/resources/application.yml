@@ -1,0 +1,148 @@
+# =====================================================================================
+# BookKaro API GATEWAY (Spring Cloud Gateway). The ONE door into the system: the browser only talks to this.
+#
+#   /                      -> frontend (the React app)
+#   /api/v1/<area>/...     -> the service that OWNS that area (routing table below; first match wins)
+#   /internal/...          -> never routed: service-to-service endpoints are not public (404)
+#   /swagger/<service>/... -> that service's Swagger UI
+#
+# On top of routing (Java classes in this module): request id, JWT check at the edge, rate limit per visitor
+# (Redis), 2 MB body limit, timeouts. Each service STILL checks the token and its own rules (defence in depth).
+#
+# Service discovery = DNS. "http://booking-service:8083" is resolved by Docker Compose's DNS on your laptop and by
+# Kubernetes DNS on the server (where the Service also load-balances over all booking pods). No Eureka needed.
+# =====================================================================================
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: gateway-service
+  main:
+    web-application-type: reactive        # Spring Cloud Gateway runs on WebFlux/Netty, not on Tomcat
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
+  cloud:
+    compatibility-verifier:
+      enabled: false                      # Spring Cloud 2025.1 is the train for Boot 4.0 and 4.1; skip the strict check
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 3000         # ms: a service that does not answer the phone in 3 s is down
+            response-timeout: 30s         # default; slow routes (AI, live notifications) set their own below
+          default-filters:                # applied to EVERY route
+            - name: RequestRateLimiter    # 20 requests/s per visitor, bursts of 40 -> beyond that HTTP 429
+              args:
+                key-resolver: "#{@clientIpKeyResolver}"
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+            - name: RequestSize
+              args:
+                maxSize: 2MB
+          routes:
+            # ---------------- routing table: URL prefix -> owning service ----------------
+            - id: identity
+              uri: ${IDENTITY_SERVICE_URL:http://identity-service:8081}
+              predicates: [ "Path=/api/v1/auth/**,/api/v1/users/**" ]
+            - id: catalog
+              uri: ${CATALOG_SERVICE_URL:http://catalog-service:8082}
+              predicates: [ "Path=/api/v1/cities/**,/api/v1/movies/**,/api/v1/venues/**,/api/v1/shows/**,/api/v1/admin/catalog/**" ]
+            - id: booking
+              uri: ${BOOKING_SERVICE_URL:http://booking-service:8083}
+              predicates: [ "Path=/api/v1/bookings/**,/api/v1/seat-maps/**,/api/v1/offers/**,/api/v1/admin/bookings/**" ]
+            - id: payment
+              uri: ${PAYMENT_SERVICE_URL:http://payment-service:8084}
+              predicates: [ "Path=/api/v1/payments/**,/api/v1/webhooks/**" ]
+            # Server-Sent Events: one response that stays open for hours. No timeout (the service sends a
+            # heartbeat every 25 s); Netty streams each event out immediately.
+            - id: notification-stream
+              uri: ${NOTIFICATION_SERVICE_URL:http://notification-service:8085}
+              predicates: [ "Path=/api/v1/notifications/stream" ]
+              metadata:
+                response-timeout: -1
+            - id: notification
+              uri: ${NOTIFICATION_SERVICE_URL:http://notification-service:8085}
+              predicates: [ "Path=/api/v1/notifications/**" ]
+            - id: assistant
+              uri: ${ASSISTANT_SERVICE_URL:http://assistant-service:8086}
+              predicates: [ "Path=/api/v1/assistant/**,/api/v1/mcp/**" ]
+              metadata:
+                response-timeout: 200000  # ms: an AI answer can take a while
+            - id: assistant-admin
+              uri: ${ASSISTANT_SERVICE_URL:http://assistant-service:8086}
+              predicates: [ "Path=/api/v1/admin/ai/**" ]
+              metadata:
+                response-timeout: 600000  # ms: model downloads
+            # ---------------- Swagger UI of each service: /swagger/booking/swagger-ui.html ----------------
+            # StripPrefix=2 removes "/swagger/booking"; the gateway adds X-Forwarded-Prefix so the page's links work.
+            - id: swagger-identity
+              uri: ${IDENTITY_SERVICE_URL:http://identity-service:8081}
+              predicates: [ "Path=/swagger/identity/**" ]
+              filters: [ "StripPrefix=2" ]
+            - id: swagger-catalog
+              uri: ${CATALOG_SERVICE_URL:http://catalog-service:8082}
+              predicates: [ "Path=/swagger/catalog/**" ]
+              filters: [ "StripPrefix=2" ]
+            - id: swagger-booking
+              uri: ${BOOKING_SERVICE_URL:http://booking-service:8083}
+              predicates: [ "Path=/swagger/booking/**" ]
+              filters: [ "StripPrefix=2" ]
+            - id: swagger-payment
+              uri: ${PAYMENT_SERVICE_URL:http://payment-service:8084}
+              predicates: [ "Path=/swagger/payment/**" ]
+              filters: [ "StripPrefix=2" ]
+            - id: swagger-notification
+              uri: ${NOTIFICATION_SERVICE_URL:http://notification-service:8085}
+              predicates: [ "Path=/swagger/notification/**" ]
+              filters: [ "StripPrefix=2" ]
+            - id: swagger-assistant
+              uri: ${ASSISTANT_SERVICE_URL:http://assistant-service:8086}
+              predicates: [ "Path=/swagger/assistant/**" ]
+              filters: [ "StripPrefix=2" ]
+            # ---------------- everything else ----------------
+            # Any other /api path, and the private /internal endpoints: 404 in our error format (GatewayController)
+            - id: no-such-api
+              uri: forward:/gateway/not-found
+              predicates: [ "Path=/api/**,/internal/**" ]
+            # the React app
+            - id: frontend
+              uri: ${FRONTEND_URL:http://frontend:80}
+              predicates: [ "Path=/**" ]
+
+bookkaro:
+  security:
+    jwt:
+      secret: ${JWT_SECRET:change-me-in-production-this-is-a-local-dev-secret-0123456789}   # same secret as the services
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health                   # only health is public; no metrics/env endpoints on the front door
+  endpoint:
+    health:
+      probes:
+        enabled: true                     # /actuator/health/liveness and /readiness for Kubernetes
+  health:
+    redis:
+      enabled: false                      # Redis down must not mark the gateway unhealthy (the limiter just lets requests through)
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING:1.0}   # the trace of a request STARTS here and continues in every service
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTEL_EXPORT:false}
+        url: ${OTEL_METRICS_ENDPOINT:http://localhost:4318/v1/metrics}
+        step: 15s
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [gateway-service] [%X{traceId:-}] %logger{30} - %msg%n"
+  level:
+    org.springframework.cloud.gateway: INFO

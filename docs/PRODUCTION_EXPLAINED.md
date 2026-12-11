@@ -14,7 +14,7 @@ Every box was checked against the real config:
 |---|---|---|
 | DuckDNS → server IP | DuckDNS website | ✅ |
 | Ingress (Traefik) with HTTPS | `k8s/overlays/oracle/ingress.yaml` → Service `gateway`; certificate from `k8s/components/https-domain` | ✅ ingress **before** the gateway |
-| API gateway (nginx) | `gateway/default.conf.template`: `/api/v1/auth` → identity, `/api/v1/bookings` → booking, ... `/` → frontend, `/internal/` blocked | ✅ |
+| API gateway (Spring Cloud Gateway) | `gateway-service/application.yml`: `/api/v1/auth` → identity, `/api/v1/bookings` → booking, ... `/` → frontend, `/internal/` blocked; JWT check + Redis rate limit | ✅ |
 | 6 services + frontend | `k8s/base/services`, `k8s/base/app` | ✅ |
 | Own database each, Kafka, Redis | `k8s/base/data` | ✅ |
 | Services also **call each other** | `backend/contracts/*Client.java` → `/internal/...` endpoints (e.g. payment asks booking the price) | ✅ added to the picture ("ask = HTTP /internal") |
@@ -60,7 +60,7 @@ features and fix reliability.
 | Servers | 1 VM | dozens to thousands, 3 zones | one machine dying = site down |
 | DNS | DuckDNS, 1 IP | geo DNS + health checks | send users to a working region |
 | Static files | served by our frontend pod | CDN | fast everywhere, no load on servers |
-| Attacks | nginx rate limit | WAF + DDoS shield + bot rules | stop abuse before it costs money |
+| Attacks | gateway rate limit (Redis) + JWT check at the edge | WAF + DDoS shield + bot rules | stop abuse before it costs money |
 | Entry | Traefik ingress | cloud load balancer + ingress | survive a zone failure |
 | Service copies | 1 each (gateway 2) | 3–50 each, autoscaled | no single point of failure, handle peaks |
 | Deploy | Argo CD, rolling update, **only changed services** | Argo CD/Spinnaker + **canary** + auto-rollback | bad version hits few users |

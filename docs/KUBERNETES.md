@@ -63,7 +63,7 @@ Think of the cluster as a **cinema company** 🎬:
 ```mermaid
 flowchart LR
     U[Your browser<br/>bookkaro-talha.duckdns.org] --> IN[Ingress: Traefik<br/>HTTPS] --> GS[Service: gateway]
-    GS --> G1[gateway pods<br/>nginx]
+    GS --> G1[gateway pod<br/>Spring Cloud Gateway]
     G1 -- / --> FE[Service: frontend]
     G1 -- /api/v1/bookings --> BS[Service: booking-service:8083]
     G1 -- /api/v1/payments --> PS[Service: payment-service:8084]
@@ -78,7 +78,7 @@ flowchart LR
 payment-service calls `http://booking-service:8083`. `booking-service` is not a machine name — it's the **Service
 name**, and Kubernetes' built-in DNS turns it into a ready pod's address, even after pods are replaced or scaled.
 That is **service discovery** without Eureka (see [MICROSERVICES.md](MICROSERVICES.md#3-service-discovery-why-no-eureka)).
-The gateway uses the full name (`booking-service.bookkaro.svc.cluster.local`) because nginx does its own DNS lookups.
+The gateway (Spring Cloud Gateway) uses the same short names: `uri: http://booking-service:8083`.
 
 ## 5. The three probes (most asked in interviews)
 

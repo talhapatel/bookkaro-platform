@@ -7,7 +7,7 @@
 
 > "BookKaro is a BookMyShow-style ticketing platform I use to practise full-stack engineering. The backend is six
 > Spring Boot 4 microservices - identity, catalog, booking, payment, notification and an AI assistant - each with its
-> own Postgres database, behind an nginx API gateway, running on Docker Compose or Kubernetes.
+> own Postgres database, behind a Spring Cloud Gateway, running on Docker Compose or Kubernetes.
 >
 > The hardest part is booking: thousands of people clicking the same seat. I solved double booking with one atomic
 > conditional UPDATE, and seats are *held* for 8 minutes while the customer pays.
@@ -58,8 +58,9 @@ Eureka is client-side discovery; on K8s it duplicates the platform. Eureka/Consu
 
 **Q: What does your API gateway do?**
 Single entry point; routes `/api/v1/<area>` to the owning service; rate limiting, request id, timeouts, one origin
-(no CORS); `/internal/**` never exposed. The same nginx in Docker Compose and Kubernetes, behind Traefik (Ingress +
-HTTPS) on the server; Gateway API HTTPRoutes for a bigger setup; Spring Cloud Gateway if Java logic is needed at the edge.
+(no CORS); `/internal/**` never exposed; JWT checked at the edge; rate limit per visitor counted in Redis.
+Spring Cloud Gateway, the same image in Docker Compose and Kubernetes, behind Traefik (Ingress + HTTPS) on the
+server. Service discovery is DNS (Docker / Kubernetes), so no Eureka.
 
 **Q: How is security handled across services?**
 identity issues a JWT; every service verifies it locally (stateless, no call to identity). Authorization in each

@@ -168,9 +168,10 @@ jobs:
       matrix:
         name: ${{ fromJSON(needs.changes.outputs.images) }}   # only the images whose files changed
     env:
-      # one Dockerfile in backend/ builds all six services (build arg SERVICE); frontend and gateway have their own
-      CONTEXT: ${{ endsWith(matrix.name, '-service') && 'backend' || matrix.name }}
-      SERVICE: ${{ endsWith(matrix.name, '-service') && matrix.name || '' }}
+      # one Dockerfile in backend/ builds the six services AND the gateway (build arg SERVICE); frontend has its own.
+      # The image is still called "gateway" (not gateway-service), so the server pulls the same package as before.
+      CONTEXT: ${{ (endsWith(matrix.name, '-service') || matrix.name == 'gateway') && 'backend' || matrix.name }}
+      SERVICE: ${{ matrix.name == 'gateway' && 'gateway-service' || endsWith(matrix.name, '-service') && matrix.name || '' }}
       # ghcr.io names must be lowercase
       IMAGE: ghcr.io/${{ github.repository_owner }}/bookkaro-${{ matrix.name }}
       PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}

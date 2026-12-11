@@ -168,7 +168,7 @@ Add a coupon `STUDENT25` (25% off, max Rs 120):
 6. **Testcontainers** — integration test that starts Postgres, runs Flyway, and fires 50 concurrent holds.
 7. **Assistant tool** — `topRatedMovies(city)`; then a RAG eval that checks the final answer text.
 8. **Contract test** — Pact between payment-service (consumer) and booking-service (provider) for `/internal/v1/bookings/{id}/payable`.
-9. **Spring Cloud Gateway** — replace the nginx gateway and compare (RAM, start time, code).
+9. **Gateway filter** — add a filter to `gateway-service` that rejects requests without a `User-Agent`, with a unit test like `GatewayFiltersTest`.
 10. **Dead-letter topic** — `DefaultErrorHandler` with backoff + `DeadLetterPublishingRecoverer` in `common`, with a test.
 
 ## 10. Interview ready
@@ -182,7 +182,7 @@ Add a coupon `STUDENT25` (25% off, max Rs 120):
 | Word | Meaning here |
 |---|---|
 | **Service** | one Spring Boot app with one business capability and its own database (e.g. booking-service) |
-| **API gateway** | the single front door (nginx) that routes `/api/v1/<area>` to the owning service |
+| **API gateway** | the single front door (Spring Cloud Gateway) that routes `/api/v1/<area>` to the owning service, checks tokens and limits request rates |
 | **Service discovery** | finding another service by name (`http://booking-service:8083`) - DNS from Docker/Kubernetes |
 | **Event** | a fact in the past ("PaymentSucceeded") published to Kafka for anyone interested |
 | **Topic / partition / consumer group** | Kafka's named log / its parallel slices / a set of instances sharing the work - [KAFKA.md](KAFKA.md) |

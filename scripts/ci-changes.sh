@@ -4,7 +4,7 @@
 # An image is rebuilt only when ITS files changed:
 #   <x>-service   backend/services/<x>-service + the shared backend code (common, contracts, pom.xml, Dockerfile)
 #   frontend      frontend/
-#   gateway       gateway/
+#   gateway       backend/services/gateway-service (Spring Cloud Gateway) + the backend build files
 #   (a change to .github/workflows/ci.yml rebuilds everything, to be safe)
 #
 # "Changed since when?"
@@ -26,7 +26,7 @@ SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 paths_for() {
   case "$1" in
     frontend) echo "frontend .github/workflows/ci.yml" ;;
-    gateway)  echo "gateway .github/workflows/ci.yml" ;;
+    gateway)  echo "backend/services/gateway-service backend/pom.xml backend/Dockerfile backend/.mvn backend/mvnw .github/workflows/ci.yml" ;;
     *)        echo "backend/services/$1 backend/common backend/contracts backend/pom.xml backend/Dockerfile backend/.mvn backend/mvnw .github/workflows/ci.yml" ;;
   esac
 }
@@ -63,6 +63,7 @@ frontend=false
 for image in "${changed[@]+"${changed[@]}"}"; do
   case "$image" in
     *-service) services+=("$image") ;;
+    gateway)   services+=("gateway-service") ;;   # the gateway is a Java module too: run its tests
     frontend)  frontend=true ;;
   esac
 done
@@ -70,7 +71,7 @@ done
 # The end-to-end test runs when a backend service or the gateway changed (a frontend-only change is covered by the
 # frontend job's own tests), or when only the compose file or test scripts changed.
 e2e=false
-if [ "${#services[@]}" -gt 0 ] || printf '%s\n' "${changed[@]+"${changed[@]}"}" | grep -qx gateway; then
+if [ "${#services[@]}" -gt 0 ]; then
   e2e=true
 else
   since="${PR_BASE:-${BEFORE:-}}"

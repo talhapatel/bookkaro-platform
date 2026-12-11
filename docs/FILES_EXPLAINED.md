@@ -34,7 +34,7 @@ Two ways to run the same app:
 | **Database (Postgres)** | Where data is kept safely: users, shows, bookings. Each service has its own database, so services can't break each other's data. | Each counter keeps its own notebook. |
 | **Kafka** | A message line between services. A service posts "BookingConfirmed"; whoever cares (payment, notification) reads it when ready. Nobody waits for anybody. | A notice board: post a note, others read it later. |
 | **Redis** | Very fast short-term memory, used as a cache so popular pages (movie lists) don't hit the database every time. | A sticky note with the answer you get asked most. |
-| **Gateway (nginx)** | The single front door of the app. It reads the address (/api/v1/bookings) and sends the request to the right service. | A receptionist who directs every visitor to the right room. |
+| **Gateway (Spring Cloud Gateway)** | The single front door of the app. It checks the login token, reads the address (/api/v1/bookings) and sends the request to the right service. | A receptionist who directs every visitor to the right room. |
 | **Docker image** | A sealed package with a program and everything it needs (Java, libraries, settings). Built from a recipe file called a Dockerfile. | A frozen ready-meal: same taste in any kitchen. |
 | **Container** | A running image. It is isolated: it cannot see your files or other containers unless we allow it. | The ready-meal heated and served. |
 | **Dockerfile** | The recipe that builds an image: start from Java, copy the code, compile, say how to start it. | The recipe card. |
@@ -112,14 +112,15 @@ What people see in the browser. Built into plain HTML/JS files and served by ngi
 | `frontend/version.sh` | Runs when the website container starts and writes /version.json (commit, deploy time). | The footer shows "Live version abc1234 · deployed 2 minutes ago", so you can see your change is live. | 🖥 the server | No way to tell from the site which version runs. |
 | `frontend/.dockerignore` | Files Docker must not copy (node_modules, dist). | Faster, cleaner builds. | 💻 🤖 🖥 everywhere | Slow builds. |
 
-### gateway/ - the front door
+### backend/services/gateway-service - the front door
 
-One small nginx that routes every request to the right service.
+A small Spring Cloud Gateway app that routes every request to the right service. Built with the same backend/Dockerfile as the services.
 
 | File | What it is | Why we need it | Where | Without it |
 |---|---|---|---|---|
-| `gateway/default.conf.template` | The routing table: /api/v1/bookings → booking-service, /api/v1/payments → payment-service… Also rate limits and the live-notifications stream. | The browser talks to ONE address; services can move or scale without the browser knowing. | 💻 🤖 🖥 everywhere | The browser would need six addresses and CORS rules. |
-| `gateway/Dockerfile` | Packs nginx with the routing table into an image. | The same gateway runs on your Mac and the server. | 💻 🤖 🖥 everywhere | No front door. |
+| `gateway-service/src/main/resources/application.yml` | The routing table: /api/v1/bookings → booking-service, /api/v1/payments → payment-service… plus timeouts, the 2 MB limit and the rate limit (20 requests/second per visitor, counted in Redis). | The browser talks to ONE address; services can move or scale without the browser knowing. | 💻 🤖 🖥 everywhere | The browser would need six addresses and CORS rules. |
+| `gateway-service/…/EdgeJwtFilter.java` | Rejects a forged or expired login token with 401 before it reaches any service. Requests without a token pass; each service decides what is public. | Bad requests stop at the door; services still check the token themselves (zero trust). | 💻 🤖 🖥 everywhere | Every service would be hit by junk tokens first. |
+| `gateway-service/…/RequestIdFilter.java, RateLimitConfig.java` | Gives each request an X-Request-Id, and decides who 'one visitor' is for the rate limit (the real IP behind Traefik). | One id to search all services' logs; fair limits per visitor. | 💻 🤖 🖥 everywhere | No way to follow one request; one script could flood the API. |
 
 ### infra/ and scripts/
 

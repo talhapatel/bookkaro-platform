@@ -39,7 +39,7 @@ Everything below is in the repo: `k8s/overlays/oracle/`, `gitops/`, `deploy/k3s/
  │                                                                     │ writes Kubernetes Secrets    │
  │  bookkaro ns:                                                       ▼                              │
  │   Internet ─► Traefik (Ingress, :80/:443) ─┐       bookkaro-secrets, assistant-settings            │
- │   Cloudflare ─► cloudflared (HTTPS tunnel) ─┴─► gateway (nginx) ─► identity · catalog · booking ·   │
+ │   Cloudflare ─► cloudflared (HTTPS tunnel) ─┴─► gateway (SCG) ─► identity · catalog · booking ·   │
  │                                                                   payment · notification · assistant│
  │                                                    Postgres · Kafka · Redis · Grafana LGTM · backups│
  └────────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -70,8 +70,8 @@ What that gives you, with no extra software:
    3 pods, callers don't change anything.
 
 So the services are configured with plain names (`BOOKING_SERVICE_URL: http://booking-service:8083` in
-`k8s/base/services-config.yaml`), the nginx gateway uses the full names (`SERVICE_DOMAIN=.bookkaro.svc.cluster.local`)
-and re-resolves them every 10 s.
+`k8s/base/services-config.yaml`), and so does the gateway's routing table (Spring Cloud Gateway,
+`backend/services/gateway-service/src/main/resources/application.yml`).
 
 See it on the server:
 

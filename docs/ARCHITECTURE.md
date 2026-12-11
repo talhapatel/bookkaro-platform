@@ -15,7 +15,7 @@
 | 1 | **Browser** | The React app sends `POST https://bookkaro-talha.duckdns.org/api/v1/bookings` | You post a letter |
 | - | **DNS (DuckDNS)** | Turns the name `bookkaro-talha.duckdns.org` into the server's IP address | The address book |
 | 2 | **Ingress (Traefik)** | The **front door of the server**. Ends HTTPS (padlock, certificate from cert-manager), checks the domain, passes the request inside the cluster | Building reception |
-| 3 | **API gateway (nginx)** | The **receptionist for the app**. Reads the path `/api/v1/bookings` and sends it to booking-service; adds rate limits and a request id | Reception sends you to the right office |
+| 3 | **API gateway (Spring Cloud Gateway)** | The **receptionist for the app**. Rejects forged/expired tokens, reads the path `/api/v1/bookings` and sends it to booking-service; rate limit per visitor (Redis) and a request id | Reception sends you to the right office |
 | 4 | **Microservice** (booking-service) | Business logic: checks the JWT, holds the seat. Finds other services by name (`http://catalog-service`) through Kubernetes DNS | The office that does the work |
 | 5 | **Data** | Writes to its **own** database `booking_db`, then publishes a `booking-events` message on Kafka. Payment and notification react to it later. Redis is the fast cache | The office's own filing cabinet + a notice board |
 
@@ -64,7 +64,7 @@ check sit **outside** the server on purpose: they must keep working when it dies
                          └───────────────┬──────────────────────────────────────────────┘
                                          │  http://localhost:3000   (one origin, no CORS)
                          ┌───────────────▼──────────────┐
-                         │  API GATEWAY (nginx)          │  routes by URL prefix, rate limit, request id
+                         │  API GATEWAY (Spring Cloud)   │  routes by URL prefix, JWT check, rate limit, request id
                          └──┬────┬────┬────┬────┬────┬──┘
           /auth /users      │    │    │    │    │    │   /assistant /mcp /admin/ai
                   ┌─────────▼┐ ┌─▼────────┐ ┌▼─────────┐ ┌▼─────────┐ ┌▼────────────┐ ┌▼───────────┐

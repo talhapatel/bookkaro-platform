@@ -1,7 +1,9 @@
-# The API GATEWAY (nginx + gateway/default.conf.template): the single entry point of the app.
+# The API GATEWAY (Spring Cloud Gateway, backend/services/gateway-service): the single entry point of the app.
 #   /api/v1/<area>/... -> the owning service     /  -> frontend
+# It also checks JWTs at the edge, rate-limits per visitor (counters in Redis) and adds a request id.
 # Only reachable inside the cluster (ClusterIP). The internet reaches it through Traefik (overlays/oracle/ingress.yaml)
-# or the Cloudflare tunnel (overlays/oracle/tunnel.yaml).
+# or the Cloudflare tunnel (overlays/oracle/tunnel.yaml). The Service keeps port 80, so those two did not change
+# when nginx was replaced; the Java app itself listens on 8080.
 apiVersion: v1
 kind: Service
 metadata:
@@ -15,7 +17,7 @@ spec:
   ports:
     - name: http
       port: 80
-      targetPort: 80
+      targetPort: http
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -24,7 +26,15 @@ metadata:
   labels:
     app.kubernetes.io/name: gateway
 spec:
-  replicas: 2                 # tiny and stateless: two copies so the front door never closes during an update
+  # One copy on our 2-CPU server: a JVM costs ~300 MB. In real production: 2+ copies in different zones, and the
+  # Redis-backed rate limit would still count each visitor once across all of them.
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0        # the new gateway must be READY before the old one stops: no closed front door
+      maxSurge: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: gateway
@@ -33,22 +43,35 @@ spec:
       labels:
         app.kubernetes.io/name: gateway
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
       containers:
         - name: gateway
           image: bookkaro-gateway:local
           imagePullPolicy: IfNotPresent
-          env:
-            # nginx's own DNS lookups do not use Kubernetes' short-name search list -> use full names
-            - name: SERVICE_DOMAIN
-              value: .bookkaro.svc.cluster.local
+          envFrom:
+            - configMapRef:
+                name: services-config      # REDIS_HOST, the services' addresses, tracing settings
+            - secretRef:
+                name: bookkaro-secrets     # JWT_SECRET: the same key the services use
           ports:
-            - containerPort: 80
+            - name: http
+              containerPort: 8080
+          startupProbe:            # up to 10 min: on a 2-CPU server a deploy can start several JVMs at once
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 120
           readinessProbe:
-            httpGet: { path: /gateway/health, port: 80 }
+            httpGet: { path: /actuator/health/readiness, port: http }
             periodSeconds: 5
           livenessProbe:
-            httpGet: { path: /gateway/health, port: 80 }
+            httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 15
+          lifecycle:
+            preStop:               # let Traefik stop sending traffic before shutdown starts
+              sleep:
+                seconds: 5
           resources:
-            requests: { cpu: 50m, memory: 32Mi }
-            limits: { memory: 128Mi }
+            requests: { cpu: 50m, memory: 256Mi }
+            limits: { memory: 512Mi }
