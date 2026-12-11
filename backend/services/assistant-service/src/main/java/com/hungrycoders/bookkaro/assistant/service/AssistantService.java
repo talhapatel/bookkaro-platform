@@ -56,7 +56,7 @@ import java.util.stream.Collectors;
  *   <li>retrieve relevant policy sections (RAG)</li>
  *   <li>build the system prompt from rules, booking steps and retrieved text</li>
  *   <li>generate, calling tools for live data or to hold seats</li>
- *   <li>timeout and circuit breaker per model, with a rule-based fallback</li>
+ *   <li>timeout and circuit breaker per model; if no model answers, a clear "AI unavailable" reply</li>
  * </ol>
  */
 @Service
@@ -182,7 +182,7 @@ public class AssistantService {
         if (chat == null || "guided".equals(mode)) {
             return guided(user, conversation, memoryKey, city, question, findings, chat == null ? null : model, "");
         }
-        // Chosen model, then one smaller model on timeout, then rules (auto mode only).
+        // Chosen model, then one smaller model on failure. No rule-based answer: if the AI fails, say so.
         List<RetrievedChunk> context = relevant(knowledgeBase.search(question, 3));
         List<String> sources = context.stream().map(r -> r.chunk().citation()).distinct().toList();
         String fallbackModel = models.smallerModelThan(model).orElse(null);
@@ -205,14 +205,12 @@ public class AssistantService {
                 tooSlow = tooSlow == null ? attempt : tooSlow;
             }
         }
-        String slow = "The AI did not answer within " + props.timeout().toSeconds() + " s"
-                + (fallbackModel == null ? "" : " (not even " + fallbackModel + ")") + ". Tip: pick a smaller model above.";
-        if ("agent".equals(mode)) {
-            return new AssistantReply(conversation, slow, "ai", List.of(), List.of(), List.of(), List.of());
-        }
-        return guided(user, conversation, memoryKey, city, question, new ToolFindings(), null,
-                "(" + slow + " Meanwhile I answered with quick rules.)\n\n");
+        return new AssistantReply(conversation, AI_UNAVAILABLE, "ai", List.of(), List.of(), List.of(),
+                List.of("error:ai-unavailable"));
     }
+
+    static final String AI_UNAVAILABLE = "Sorry, the AI assistant isn't responding right now. "
+            + "Please try again in a minute, or pick a movie and your seats from the home page.";
 
     private static List<String> withModel(List<String> tools, String model) {
         List<String> all = new java.util.ArrayList<>(tools);
@@ -249,8 +247,8 @@ public class AssistantService {
     }
 
     /**
-     * auto   - LLM with tools, smaller model on timeout, rules as last resort
-     * agent  - LLM only (chosen model, then the smaller one)
+     * auto   - LLM with tools, then a smaller model if it fails
+     * agent  - same as auto
      * guided - rules first, LLM only for messages the rules cannot classify
      */
     String chooseMode(String requested, String model) {

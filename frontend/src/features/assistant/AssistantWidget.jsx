@@ -111,7 +111,7 @@ export function AssistantWidget() {
               <div className="flex flex-wrap items-center gap-3">
                 <ModelPicker value={model} onChange={setModel} />
                 <label className="mt-1 flex items-center gap-2 text-[11px] text-slate-300"
-                       title="Auto: the AI answers first; if it needs more than a minute a smaller model tries, then quick rules. Agent: AI only. Guided: quick rules first (fastest on a laptop).">
+                       title="Auto and Agent: the AI answers (a smaller model retries if it fails). Guided: quick rules first, fastest on a laptop.">
                   Mode
                   <select className="rounded bg-white/10 px-1 py-0.5 text-[11px] text-white" value={mode} onChange={(e) => setMode(e.target.value)}>
                     <option value="auto" className="text-ink">auto (AI first{status?.fallbackModel ? `, then ${status.fallbackModel}` : ''})</option>
