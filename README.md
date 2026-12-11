@@ -99,7 +99,6 @@ Oracle VM (k3s):  Argo CD pulls git ─► rolls out ─► gateway ─► 6 ser
    shows a card → **Confirm & pay**. The AI prepares, *you* confirm (**human in the loop**).
 8. As **admin**: schedule a show (overlap → 409), cancel a show → every booking is refunded automatically.
 
-Bonus: `scripts/smoke-test.sh --full` fires 20 parallel requests at one seat — exactly **one** wins.
 
 ---
 
@@ -120,7 +119,6 @@ bookkaro-platform/
 │   ├── argocd/               what Argo CD installs on the server
 │   ├── server/               one-time server setup and admin scripts
 │   └── docker/               local Postgres init script
-├── scripts/                  CI and test helpers (smoke-test.sh, ci-changes.sh)
 ├── .github/                  CI/CD pipeline (workflows/ci.yml)
 └── docs/                     ← start here to learn
 ```
@@ -170,7 +168,7 @@ cd frontend && npm install && VITE_DIRECT=true npm run dev     # http://localhos
 
 Tests: `cd backend && ./mvnw test` (unit + architecture) · `./mvnw verify` (+ Testcontainers integration tests,
 needs Docker) · `./mvnw -pl services/booking-service -am verify` (one service) · `cd frontend && npm test` ·
-`scripts/smoke-test.sh` (end-to-end, against the running system). CI runs all of them ([docs/CI_CD.md](docs/CI_CD.md)).
+CI runs all of them ([docs/CI_CD.md](docs/CI_CD.md)).
 
 ---
 

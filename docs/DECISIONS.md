@@ -108,7 +108,7 @@ separates a senior answer from a junior one.
 - **Why:** each step is a local transaction; failures are handled by explicit undo steps.
 - **Trade-off:** harder to see the whole flow in one place - so it is drawn in [ARCHITECTURE.md](ARCHITECTURE.md) and
   tested from each side (`BookingFlowIT`, `ShowCancellationIT` in booking; `PaymentFlowIT` in payment) and end to end
-  by `scripts/smoke-test.sh --full` (CI runs the quick version).
+  by `SeatConcurrencyIT`.
 - **Where:** `BookingService.confirmPaid`, `booking/event/PaymentEventsListener`, `payment/event/RefundListener`.
 
 ## <a id="adr-007"></a>ADR-007 No double booking: one atomic conditional UPDATE
@@ -119,7 +119,7 @@ separates a senior answer from a junior one.
 - **Why:** the database does the locking for one statement; no Java `synchronized` (useless with 2+ instances), no
   long-held locks, no Redis lock to manage.
 - **Trade-off:** the loser gets an error and must pick again - which is exactly what BookMyShow does.
-- **Where:** `booking/repository/ShowSeatRepository.claim`, `SeatConcurrencyIT`, `scripts/smoke-test.sh`.
+- **Where:** `booking/repository/ShowSeatRepository.claim`, `SeatConcurrencyIT`.
 
 ## <a id="adr-008"></a>ADR-008 Seat holds with a timer + a cluster-safe scheduler
 
@@ -267,7 +267,7 @@ separates a senior answer from a junior one.
 
 - **Decision:** each service's `*IT` tests start only that service with a real Postgres. Other services are replaced:
   their events are injected with `receive(...)`, our events are checked in the outbox, HTTP neighbours are `@Primary`
-  fakes. One CI job starts everything with Docker Compose and runs a quick `scripts/smoke-test.sh`.
+  fakes. Locally, `docker compose up` runs everything together.
 - **Why:** fast, independent pipelines per service plus proof that the whole system works together.
 - **Next step:** consumer-driven contract tests (Pact / Spring Cloud Contract).
 - **Where:** `*/src/test/java/.../it/`, `.github/workflows/ci.yml` (job `e2e`).

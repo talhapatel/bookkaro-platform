@@ -143,7 +143,7 @@ What we changed, and the production idea behind each:
 | Server 2 OCPUs / 12 GB / 100 GB disk | **capacity planning**: reserve headroom for deploys, not just for steady state |
 | CPU *requests* lowered to what the services really need at rest | requests are a **reservation** for the scheduler; limits/bursts are separate |
 | Startup probe 3 → 10 minutes | probes must match the **worst** case (cold start under load), or they cause the outage |
-| CI deploys only changed images (`scripts/ci-changes.sh`) | **small blast radius**: one change → one service restarts |
+| CI deploys only the changed part (backend or frontend) | **small blast radius**: one change → one service restarts |
 | CI smoke test made quick; full story by hand | fast feedback on every push, deep checks when you choose |
 | Monitoring in Grafana Cloud, uptime check in GitHub | **observe from outside** what you want to keep alive |
 

@@ -1,4 +1,5 @@
+# All BookKaro objects live in the "bookkaro" namespace.
 apiVersion: v1
-kind: Namespace
+kind: Namespace   # a separate area for all BookKaro objects
 metadata:
   name: bookkaro

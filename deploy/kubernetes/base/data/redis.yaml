@@ -1,6 +1,6 @@
 # Redis holds only cache entries and rate-limit counters, so no persistent volume.
 apiVersion: v1
-kind: Service
+kind: Service   # a fixed name and port that other pods use to reach this app
 metadata:
   name: redis
   labels:
@@ -14,13 +14,13 @@ spec:
       targetPort: 6379
 ---
 apiVersion: apps/v1
-kind: Deployment
+kind: Deployment   # runs the app's pods; on updates replaces them one by one
 metadata:
   name: redis
   labels:
     app.kubernetes.io/name: redis
 spec:
-  replicas: 1
+  replicas: 1   # how many copies to run
   selector:
     matchLabels:
       app.kubernetes.io/name: redis
@@ -34,7 +34,7 @@ spec:
           image: redis:7-alpine
           ports:
             - containerPort: 6379
-          readinessProbe:
+          readinessProbe:   # may it receive traffic yet?
             exec:
               command: ["redis-cli", "ping"]
             periodSeconds: 5

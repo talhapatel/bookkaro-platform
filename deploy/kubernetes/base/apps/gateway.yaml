@@ -1,7 +1,7 @@
 # API gateway (backend/services/gateway-service), reached through the Traefik ingress.
 # The Service listens on port 80, the container on 8080.
 apiVersion: v1
-kind: Service
+kind: Service   # a fixed name and port that other pods use to reach this app
 metadata:
   name: gateway
   labels:
@@ -16,20 +16,20 @@ spec:
       targetPort: http
 ---
 apiVersion: apps/v1
-kind: Deployment
+kind: Deployment   # runs the app's pods; on updates replaces them one by one
 metadata:
   name: gateway
   labels:
     app.kubernetes.io/name: gateway
 spec:
   # One replica on the single node; the Redis-backed rate limit works unchanged with more.
-  replicas: 1
+  replicas: 1   # how many copies to run
   revisionHistoryLimit: 3
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+      maxUnavailable: 0   # keep the old pod until the new one is ready = no downtime
+      maxSurge: 1   # start one extra pod during an update
   selector:
     matchLabels:
       app.kubernetes.io/name: gateway
@@ -38,18 +38,18 @@ spec:
       labels:
         app.kubernetes.io/name: gateway
     spec:
-      enableServiceLinks: false
+      enableServiceLinks: false   # don't add REDIS_PORT=tcp://... variables; they clash with our settings
       securityContext:
-        runAsNonRoot: true
+        runAsNonRoot: true   # never run as root
         runAsUser: 10001
       containers:
         - name: gateway
-          image: bookkaro-gateway:local
+          image: bookkaro-gateway:local   # production/ swaps this for the real image and version
           imagePullPolicy: IfNotPresent
-          envFrom:
-            - configMapRef:
+          envFrom:   # environment variables from a ConfigMap and a Secret
+            - configMapRef:   # normal settings
                 name: services-config
-            - secretRef:
+            - secretRef:   # passwords (copied from OpenBao)
                 name: bookkaro-secrets     # JWT_SECRET
           ports:
             - name: http
@@ -58,10 +58,10 @@ spec:
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 5
             failureThreshold: 120
-          readinessProbe:
+          readinessProbe:   # may it receive traffic yet?
             httpGet: { path: /actuator/health/readiness, port: http }
             periodSeconds: 5
-          livenessProbe:
+          livenessProbe:   # is it stuck? restart it after 3 failures
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 15
           lifecycle:

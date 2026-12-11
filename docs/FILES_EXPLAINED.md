@@ -121,15 +121,13 @@ A small Spring Cloud Gateway app that routes every request to the right service.
 | `gateway-service/…/EdgeJwtFilter.java` | Rejects a forged or expired login token with 401 before it reaches any service. Requests without a token pass; each service decides what is public. | Bad requests stop at the door; services still check the token themselves (zero trust). | 💻 🤖 🖥 everywhere | Every service would be hit by junk tokens first. |
 | `gateway-service/…/RequestIdFilter.java, RateLimitConfig.java` | Gives each request an X-Request-Id, and decides who 'one visitor' is for the rate limit (the real IP behind Traefik). | One id to search all services' logs; fair limits per visitor. | 💻 🤖 🖥 everywhere | No way to follow one request; one script could flood the API. |
 
-### deploy/docker/ and scripts/
+### deploy/docker/
 
 Small helpers.
 
 | File | What it is | Why we need it | Where | Without it |
 |---|---|---|---|---|
 | `deploy/docker/create-databases.sql` | Creates the six databases (identity_db, booking_db…) in the one Postgres on your Mac. | Database per service, without running six Postgres servers. | 💻 your Mac | Services can't connect: their database doesn't exist. |
-| `scripts/ci-changes.sh` | Tells CI which of the 8 images a commit touched, by comparing each image's files with the version the server runs. | A frontend fix rebuilds and restarts only the frontend, not six Java services. | 🤖 GitHub CI | Every push restarts everything: slow deploys and a CPU storm on a small server. |
-| `scripts/smoke-test.sh` | The end-to-end test. Quick by default (catalog data, login, one authenticated call); --full browses, books, pays, races 20 people for one seat, cancels, refunds, checks notifications and the AI. | Proves the services work TOGETHER. CI runs it on every push; you can run it too. | 🤖 GitHub CI | Each service could pass alone while the whole system is broken. |
 
 ### .github/workflows/ci.yml - the robots
 

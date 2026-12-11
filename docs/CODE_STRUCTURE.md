@@ -33,7 +33,6 @@ bookkaro-platform/
 │   ├── argocd/               what Argo CD installs on the server
 │   ├── server/               one-time server setup and admin scripts (install.sh, setup-openbao.sh, bao.sh)
 │   └── docker/               create-databases.sql: one database per service (local Postgres)
-├── scripts/                  smoke-test.sh (end-to-end through the gateway)
 ├── .github/                  CI/CD pipeline (workflows/ci.yml)
 └── docs/                     ← you are here
 ```

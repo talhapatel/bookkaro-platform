@@ -1,6 +1,6 @@
 # Single PostgreSQL instance (with pgvector) as a StatefulSet with a persistent volume.
 apiVersion: v1
-kind: Service
+kind: Service   # a fixed name and port that other pods use to reach this app
 metadata:
   name: postgres
   labels:
@@ -14,14 +14,14 @@ spec:
       targetPort: 5432
 ---
 apiVersion: apps/v1
-kind: StatefulSet
+kind: StatefulSet   # like a Deployment, but each pod keeps a fixed name and its own disk
 metadata:
   name: postgres
   labels:
     app.kubernetes.io/name: postgres
 spec:
   serviceName: postgres
-  replicas: 1
+  replicas: 1   # how many copies to run
   selector:
     matchLabels:
       app.kubernetes.io/name: postgres
@@ -47,7 +47,7 @@ spec:
                   key: DB_PASSWORD
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
-          readinessProbe:
+          readinessProbe:   # may it receive traffic yet?
             exec:
               command: ["pg_isready", "-U", "bookkaro", "-d", "postgres"]
             periodSeconds: 5
@@ -57,11 +57,11 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data
-  volumeClaimTemplates:
+  volumeClaimTemplates:   # its own disk, kept across restarts
     - metadata:
         name: data
       spec:
         accessModes: ["ReadWriteOnce"]
         resources:
-          requests:
+          requests:   # reserved for this pod when Kubernetes places it
             storage: 2Gi

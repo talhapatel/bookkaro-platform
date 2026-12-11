@@ -1,6 +1,6 @@
 # notification-service: messages, driven by Kafka events.
 apiVersion: v1
-kind: Service
+kind: Service   # a fixed name and port that other pods use to reach this app
 metadata:
   name: notification-service
   labels:
@@ -14,19 +14,19 @@ spec:
       targetPort: http
 ---
 apiVersion: apps/v1
-kind: Deployment
+kind: Deployment   # runs the app's pods; on updates replaces them one by one
 metadata:
   name: notification-service
   labels:
     app.kubernetes.io/name: notification-service
 spec:
-  replicas: 1
+  replicas: 1   # how many copies to run
   revisionHistoryLimit: 3
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+      maxUnavailable: 0   # keep the old pod until the new one is ready = no downtime
+      maxSurge: 1   # start one extra pod during an update
   selector:
     matchLabels:
       app.kubernetes.io/name: notification-service
@@ -35,12 +35,12 @@ spec:
       labels:
         app.kubernetes.io/name: notification-service
     spec:
-      enableServiceLinks: false
+      enableServiceLinks: false   # don't add REDIS_PORT=tcp://... variables; they clash with our settings
       terminationGracePeriodSeconds: 40
       securityContext:
-        runAsNonRoot: true
+        runAsNonRoot: true   # never run as root
         runAsUser: 10001
-      initContainers:
+      initContainers:   # run once before the app starts
         - name: create-database
           image: pgvector/pgvector:pg17
           command: ["sh", "-c"]
@@ -56,25 +56,25 @@ spec:
             runAsUser: 999
       containers:
         - name: notification-service
-          image: bookkaro-notification-service:local
+          image: bookkaro-notification-service:local   # production/ swaps this for the real image and version
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8085
-          envFrom:
-            - configMapRef:
+          envFrom:   # environment variables from a ConfigMap and a Secret
+            - configMapRef:   # normal settings
                 name: services-config
-            - secretRef:
+            - secretRef:   # passwords (copied from OpenBao)
                 name: bookkaro-secrets
           startupProbe:            # up to 10 min; cold starts are slow when several JVMs start together
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 5
             failureThreshold: 120
-          livenessProbe:
+          livenessProbe:   # is it stuck? restart it after 3 failures
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 10
             failureThreshold: 3
-          readinessProbe:
+          readinessProbe:   # may it receive traffic yet?
             httpGet: { path: /actuator/health/readiness, port: http }
             periodSeconds: 5
             failureThreshold: 3
@@ -83,12 +83,12 @@ spec:
               sleep:
                 seconds: 5
           resources:
-            requests:
+            requests:   # reserved for this pod when Kubernetes places it
               cpu: 50m             # sized for the 2-CPU node; no CPU limit, so the JVM can burst
               memory: 384Mi
-            limits:
+            limits:   # the most it may use; more memory than this and the pod is killed (OOMKilled)
               memory: 768Mi
           securityContext:
-            allowPrivilegeEscalation: false
+            allowPrivilegeEscalation: false   # can't gain extra rights
             capabilities:
               drop: ["ALL"]

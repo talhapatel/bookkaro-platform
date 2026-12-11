@@ -7,43 +7,36 @@
 ## 1. The pipeline
 
 ```
-push / pull request
- changes                                             scripts/ci-changes.sh: WHICH of the 8 images did this commit touch?
- │                                                   (everything below runs only for those)
- ├─ backend (one job per CHANGED service)           mvn -pl services/<svc> -am verify
- │     unit + ArchUnit + Testcontainers integration tests (real Postgres in Docker)
- ├─ frontend (only if frontend/ changed)            npm ci · lint · test · build
- ├─ k8s                                              kustomize build deploy/kubernetes/production | kubeconform; deploy/argocd/ checked
- └─ e2e  (only if a service or the gateway changed)  docker compose up (ALL services) + QUICK scripts/smoke-test.sh
-        │
-        ▼ all green
- images (one job per CHANGED image)                 docker build · Trivy vulnerability scan
-        │ only on main
+push to main
+ 1. changes          did backend/ or frontend/ change?            (dorny/paths-filter)
+ 2. backend          ./mvnw verify: unit, ArchUnit and Testcontainers integration tests for all services
+ 3. frontend         npm ci, lint, test, build
+ 4. k8s              kustomize build deploy/kubernetes/production | kubeconform
+        │ all green (pull requests stop here)
         ▼
- publish to GitHub Container Registry                amd64 + arm64: ghcr.io/<owner>/bookkaro-<name>:<short sha> and :main
+ 5. images           backend: the tested jars go into 7 images; frontend: 1 image
+                     built for amd64 + arm64, pushed to ghcr.io/<owner>/bookkaro-<name>:<commit sha> and :main
         │
         ▼
- gitops                                              writes <short sha> for the CHANGED images only, commits "[skip ci]"
+ 6. deploy           writes the commit sha into deploy/kubernetes/production/kustomization.yaml, commits "[skip ci]"
         │
-        ▼  (on the server, not in CI)
+        ▼ (on the server, not in CI)
  Argo CD sees the commit within 2 minutes and rolls the new images out
 ```
 
-| Job | Why it exists | Key details |
-|---|---|---|
-| **changes** | a one-line frontend fix must not rebuild and **restart** six Java services | compares each image's files with the commit it was **last deployed from** (its `newTag`), so a pipeline cancelled by a newer push loses nothing. Shared backend code (`common`, `contracts`, `pom.xml`, `Dockerfile`) or `ci.yml` itself rebuilds all services; "Run workflow" by hand rebuilds everything |
-| **backend** (one per changed service) | each service is tested on its own, in parallel - like separate teams' pipelines | `-am` also builds `common` + `contracts`; `fail-fast: false` so one red service does not hide the others; test reports uploaded on failure |
-| **frontend** | broken UI never reaches main | ESLint (incl. React hooks rules), Vitest, production build |
-| **k8s** | YAML mistakes are caught before a deploy | renders the server overlay, validates each object against the Kubernetes 1.33 schema |
-| **e2e** | proves the services work **together** (gateway routes, data, login, tokens) | the same `docker compose up` students run, then a **quick** smoke test (~1 min). The full story (hold, pay, race, refund, AI) is `scripts/smoke-test.sh --full`, run by hand. Prints logs on failure |
-| **images** (one per changed image) | the deployable artifact = a Docker image per component | one Dockerfile with `SERVICE` build arg for all services; layer cache in GitHub (`type=gha`); Trivy scan |
-| **publish** (steps in images) | CD: `main` always has fresh images | built for Intel/AMD **and** ARM (the Oracle server); `GITHUB_TOKEN` (`packages: write`) - no secret to create |
-| **gitops** | tells the server which version to run, without logging in to it | edits only the changed images' `newTag:` lines, commits `deploy: oracle -> <sha> (booking-service, frontend) [skip ci]` |
+| Job | Why it exists |
+|---|---|
+| **changes** | A frontend change shouldn't rebuild and restart the Java services, and the other way round |
+| **backend** | Broken Java code never ships. One job for all services, so dependencies download once (and are cached) |
+| **frontend** | Broken UI never ships |
+| **k8s** | A YAML typo fails here, not on the server |
+| **images** | The deployable thing is a Docker image. The jar inside is the one the tests just passed (built once) |
+| **deploy** | Tells the server which version to run without logging in to it. Rollback = `git revert` this commit |
 
-Other settings worth knowing:
-- `concurrency` cancels an older run when you push again to the same branch.
-- `paths-ignore: docs/**, **.md` - changing documentation does not rebuild everything.
-- `permissions: contents: read` by default (least privilege); only the images job may write packages.
+Other settings:
+- `concurrency` cancels an older run when you push again.
+- `paths-ignore: docs/**, **.md`: changing documentation doesn't build or deploy.
+- "Run workflow" (manual) builds and deploys everything.
 
 ## 2. The tests: what each kind proves
 
@@ -51,7 +44,6 @@ Other settings worth knowing:
 
 ```
             ▲  few, slow, most realistic
-            │   e2e: scripts/smoke-test.sh ..... ALL services in Docker, through the gateway (--full adds a 20-way seat race)
             │   *IT (Testcontainers) .......... ONE service + real Postgres, neighbours replaced by fakes / events
             │   ArchitectureTest (ArchUnit) ... layers inside each service
             │   *Test (JUnit) ................. pure business logic, milliseconds each
@@ -64,7 +56,6 @@ Other settings worth knowing:
 | Architecture | `./mvnw test` | nothing | `ArchitectureTest` in every service |
 | Integration | `./mvnw verify` (Failsafe, `*IT`) | Docker | `BookingFlowIT`, `SeatConcurrencyIT`, `PaymentFlowIT`, `HostedPaymentIT`, `CatalogIT`, `IdentityIT`, `NotificationIT`, `AssistantBookingIT`, `McpServerIT` |
 | Frontend | `npm test` (Vitest) | nothing | `seatSelection.test.js`, `format.test.js`, `withErrorBoundary.test.jsx` |
-| End-to-end | `scripts/smoke-test.sh` (quick in CI) / `--full` by hand | running system (`docker compose up -d --build`) | browse → hold → declined card → UPI → CONFIRMED → race → cancel → refund → notifications → AI |
 
 One service only: `./mvnw -pl services/payment-service -am verify`.
 
@@ -120,25 +111,25 @@ reading like the real flow, and needs no `when(...).thenReturn(...)` per test.
 
 ## 3. Tags: why `:<sha>` AND `:main`
 
-- `:1a2b3c4` (commit SHA) - **immutable**: exactly this code forever. The server always runs a SHA, so every
+- `:<commit sha>` - **immutable**: exactly this code forever. The server always runs a SHA, so every
   deployment is reproducible and a rollback is "run the previous SHA".
 - `:main` - **moving**: always the newest green build. Handy to try an image by hand.
 
 ## 4. How the images reach the server (GitOps)
 
-Job `gitops` writes the new SHA into `deploy/kubernetes/production/kustomization.yaml` and commits it. Argo CD, running on the
+Job `deploy` writes the new SHA into `deploy/kubernetes/production/kustomization.yaml` and commits it. Argo CD, running on the
 server, pulls Git, sees the new tags and rolls them out. CI never logs in to the server; rollback is `git revert` of
 that commit. The 8 packages must be **public** on GitHub (profile → Packages → package → Settings → Change
 visibility) so the server can download them. Full guide: [PRODUCTION_DEPLOY.md](PRODUCTION_DEPLOY.md#4-gitops-with-argo-cd).
 
 The app's footer shows **Live version abc1234 · deployed … ago**: the commit the **frontend** image was built from
 and when its container started. Since only changed images are redeployed, a backend-only change does not move the
-footer: check `deploy/kubernetes/production/kustomization.yaml` (each image's `newTag`) or the "deploy: oracle -> …" commit.
+footer: check `deploy/kubernetes/production/kustomization.yaml` (each image's `newTag`) or the "deploy: …" commit.
 
 ## 5. Protecting `main`
 
 GitHub → Settings → Branches → add a rule for `main`: require a pull request, require the status checks
-(`Backend booking-service`, ..., `Frontend (React)`, `Kubernetes manifests`, `End-to-end (all services)`) and
+(`Backend tests`, `Frontend tests`, `Check Kubernetes files`) and
 block force-pushes. Now nothing reaches `main` without passing everything.
 
 ## 6. The free public demo
@@ -158,8 +149,7 @@ to `main`; CI pins the new images and Argo CD rolls them out. See [PRODUCTION_DE
 
 ## 8. Interview answer
 
-*"Each service has its own CI job: unit, architecture and Testcontainers integration tests. An end-to-end job
-starts the whole system with Docker Compose and runs a smoke test through the gateway. Green main builds one
-multi-arch image per service, scans it with Trivy, pushes it to GHCR tagged with the commit SHA, and commits that SHA
-to the deployment overlay. Argo CD on the cluster pulls it, so CI has no server credentials and rollback is a git
-revert. Next: staging/prod overlays and canary releases."*
+*"Every push runs one pipeline: it checks what changed, tests the backend (unit, architecture and Testcontainers
+integration tests) and the frontend, and validates the Kubernetes files. On main it puts the tested jars into
+multi-arch images, pushes them to GHCR tagged with the commit SHA, and commits that SHA to the deployment folder.
+Argo CD on the server pulls it, so CI has no server credentials and rollback is a git revert."*

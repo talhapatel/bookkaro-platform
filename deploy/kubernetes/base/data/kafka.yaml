@@ -1,6 +1,6 @@
 # Single-node Kafka (KRaft).
 apiVersion: v1
-kind: Service
+kind: Service   # a fixed name and port that other pods use to reach this app
 metadata:
   name: kafka
   labels:
@@ -14,14 +14,14 @@ spec:
       targetPort: 9092
 ---
 apiVersion: apps/v1
-kind: StatefulSet
+kind: StatefulSet   # like a Deployment, but each pod keeps a fixed name and its own disk
 metadata:
   name: kafka
   labels:
     app.kubernetes.io/name: kafka
 spec:
   serviceName: kafka
-  replicas: 1
+  replicas: 1   # how many copies to run
   selector:
     matchLabels:
       app.kubernetes.io/name: kafka
@@ -50,7 +50,7 @@ spec:
             - { name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR, value: "1" }
             - { name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR, value: "1" }
             - { name: KAFKA_LOG_DIRS, value: "/var/lib/kafka/data" }
-          readinessProbe:
+          readinessProbe:   # may it receive traffic yet?
             tcpSocket:
               port: 9092
             initialDelaySeconds: 10
@@ -61,11 +61,11 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/kafka/data
-  volumeClaimTemplates:
+  volumeClaimTemplates:   # its own disk, kept across restarts
     - metadata:
         name: data
       spec:
         accessModes: ["ReadWriteOnce"]
         resources:
-          requests:
+          requests:   # reserved for this pod when Kubernetes places it
             storage: 2Gi

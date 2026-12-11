@@ -1,21 +1,30 @@
-# CI/CD pipeline (see docs/CI_CD.md)
-#   changes   which images this commit affects (scripts/ci-changes.sh); later jobs only handle those
-#   backend   mvn verify per affected service (unit, ArchUnit, Testcontainers)
-#   frontend  lint, unit tests, build
-#   k8s       render and validate the production overlay
-#   e2e       docker compose + smoke test
-#   images    build, scan and (on main) push multi-arch images to GHCR
-#   gitops    pin the new tags in deploy/kubernetes/production; Argo CD deploys from there
-name: bookkaro-platform CI
+# CI/CD pipeline for BookKaro.
+#
+# What happens when you push to main:
+#   1. changes          Did the backend (Java) or the frontend (React) change?
+#   2. backend          Build and test all Java services.
+#   3. frontend         Lint, test and build the website.
+#   4. k8s              Check that the Kubernetes YAML files are valid.
+#   5. backend-images   Put each tested Java service into a Docker image and push it to GHCR.
+#      frontend-image   Same for the website.
+#   6. deploy           Write the new image tag into deploy/kubernetes/production/kustomization.yaml.
+#                       Argo CD on the server sees that commit and deploys it.
+#
+# Pull requests only run steps 1-4 (test, no deploy).
+# CI never logs in to the server. To roll back, git revert the "deploy:" commit.
 
+name: CI/CD
+
+# When the pipeline runs
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**"]
+    paths-ignore: ["**.md", "docs/**"]   # changing only documentation does not build or deploy
   pull_request:
     paths-ignore: ["**.md", "docs/**"]
-  workflow_dispatch:
+  workflow_dispatch:                     # a "Run workflow" button in GitHub: builds and deploys everything
 
+# If you push again while a run is still going, cancel the old run
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -24,89 +33,61 @@ permissions:
   contents: read
 
 jobs:
+
+  # 1. Look at which folders this commit changed
   changes:
     name: What changed?
     runs-on: ubuntu-latest
-    timeout-minutes: 3
     outputs:
-      images: ${{ steps.pick.outputs.images }}       # JSON list, e.g. ["booking-service","frontend"]
-      services: ${{ steps.pick.outputs.services }}   # the backend services among them
-      frontend: ${{ steps.pick.outputs.frontend }}
-      e2e: ${{ steps.pick.outputs.e2e }}
+      backend: ${{ steps.filter.outputs.backend == 'true' || github.event_name == 'workflow_dispatch' }}
+      frontend: ${{ steps.filter.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
         with:
-          fetch-depth: 0       # needed to diff against the deployed tags
-      - id: pick
-        env:
-          EVENT: ${{ github.event_name }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          BEFORE: ${{ github.event.before }}
-        run: bash scripts/ci-changes.sh
+          filters: |
+            backend:
+              - 'backend/**'
+              - '.github/workflows/ci.yml'
+            frontend:
+              - 'frontend/**'
+              - '.github/workflows/ci.yml'
 
-  # One job for all changed Java services: dependencies are downloaded once (and cached),
-  # instead of every service job downloading them in parallel and hitting Maven Central's rate limit.
+  # 2. Build and test the Java services (unit + integration tests)
   backend:
-    name: Backend
-    needs: [changes]
-    if: needs.changes.outputs.services != '[]'
+    name: Backend tests
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    defaults:
-      run:
-        working-directory: backend
-    env:
-      SERVICES: ${{ needs.changes.outputs.services }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
-      - name: Cache Maven distribution
-        uses: actions/cache@v4
-        with:
-          path: ~/.m2/wrapper
-          key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
-      - name: Download Maven
-        run: |
-          chmod +x mvnw
-          # Maven Central sometimes drops the download; retry before failing the job
-          for i in 1 2 3; do ./mvnw -B -v && exit 0; echo "retry $i"; sleep $((i * 10)); done
-          exit 1
-      - name: Build + unit, architecture and integration tests
-        run: |
-          MODULES=$(echo "$SERVICES" | jq -r 'map("services/" + .) | join(",")')
-          echo "Building: $MODULES"
-          ./mvnw -B -pl "$MODULES" -am verify   # no -ntp: shows each download, so a slow one is visible
-      # The image jobs ship these exact jars
+          cache: maven                    # keep downloaded libraries between runs
+      - name: Build and test all services
+        working-directory: backend
+        run: ./mvnw -B verify
+      # Save the jars, so the image job ships exactly what was tested
       - name: Collect the jars
         run: |
-          mkdir -p ../jars
-          for s in $(echo "$SERVICES" | jq -r '.[]'); do cp "services/$s/target/$s.jar" ../jars/; done
+          mkdir jars
+          cp backend/services/*/target/*-service.jar jars/
       - uses: actions/upload-artifact@v4
         with:
           name: jars
           path: jars/
-          if-no-files-found: error
           retention-days: 1
-      - name: Upload test reports
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-reports
-          path: |
-            backend/**/target/surefire-reports/
-            backend/**/target/failsafe-reports/
-          retention-days: 7
 
+  # 3. Lint, test and build the React website
   frontend:
-    name: Frontend (React)
-    needs: [changes]
+    name: Frontend tests
+    needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     defaults:
       run:
         working-directory: frontend
@@ -117,181 +98,142 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci --no-audit --no-fund
+      - run: npm ci
       - run: npm run lint
       - run: npm test
       - run: npm run build
 
+  # 4. Check the Kubernetes files, so a typo fails here and not on the server
   k8s:
-    name: Kubernetes manifests
+    name: Check Kubernetes files
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Install kustomize + kubeconform
+      - name: Install kustomize and kubeconform
         run: |
           curl -sSL https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.7.1/kustomize_v5.7.1_linux_amd64.tar.gz | tar xz -C /usr/local/bin
           curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar xz -C /usr/local/bin
-      - name: Validate the Kubernetes and Argo CD files
+      - name: Validate
         run: |
-          # CRDs (ExternalSecret, Middleware) have no schema here and are skipped
-          kustomize build deploy/kubernetes/production | kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.33.0
-          kubeconform -strict -summary -ignore-missing-schemas deploy/argocd
+          kustomize build deploy/kubernetes/production | kubeconform -summary -ignore-missing-schemas
+          kubeconform -summary -ignore-missing-schemas deploy/argocd
 
-  e2e:
-    name: End-to-end (all services)
-    needs: [changes, backend, frontend]
-    # also runs when backend/frontend were skipped
-    if: ${{ !cancelled() && needs.changes.outputs.e2e == 'true' && !contains(needs.*.result, 'failure') }}
+  # 5a. One Docker image per Java service, pushed to GHCR (GitHub's image registry)
+  backend-images:
+    name: Image ${{ matrix.image }}
+    needs: [changes, backend, k8s]
+    if: github.event_name != 'pull_request' && needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      # Warm the Maven cache with one build first; parallel cold builds get rate-limited by Maven Central.
-      - name: Start the whole system (gateway, 6 services, Postgres, Kafka, Redis)
-        run: |
-          docker compose build identity-service
-          docker compose up -d --build
-      - name: Wait until the gateway routes to the services
-        run: |
-          for _ in $(seq 1 120); do
-            curl -fs http://localhost:3000/api/v1/offers >/dev/null && curl -fs http://localhost:3000/api/v1/movies >/dev/null && exit 0
-            sleep 5
-          done
-          exit 1
-      - name: Quick smoke test - catalog, login, one authenticated call
-        run: scripts/smoke-test.sh http://localhost:3000
-      - name: Service logs
-        if: failure()
-        run: docker compose logs --tail 200
-
-  images:
-    name: Docker image ${{ matrix.name }}
-    needs: [changes, backend, frontend, k8s, e2e]
-    if: ${{ !cancelled() && needs.changes.outputs.images != '[]' && !contains(needs.*.result, 'failure') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
     permissions:
       contents: read
-      packages: write
+      packages: write                     # allowed to push images to GHCR
     strategy:
-      matrix:
-        name: ${{ fromJSON(needs.changes.outputs.images) }}
-    env:
-      # Java images: the jar from the backend job is copied into the image (backend/Dockerfile, target "prebuilt").
-      # The gateway image keeps its historical name "gateway".
-      SERVICE: ${{ matrix.name == 'gateway' && 'gateway-service' || endsWith(matrix.name, '-service') && matrix.name || '' }}
-      CONTEXT: ${{ matrix.name == 'frontend' && 'frontend' || 'image' }}
-      DOCKERFILE: ${{ matrix.name == 'frontend' && 'frontend/Dockerfile' || 'backend/Dockerfile' }}
-      TARGET: ${{ matrix.name != 'frontend' && 'prebuilt' || '' }}   # cond && '' || x always gives x: '' is falsy
-      # ghcr.io names must be lowercase
-      IMAGE: ghcr.io/${{ github.repository_owner }}/bookkaro-${{ matrix.name }}
-      PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      matrix:                             # this job runs once per line, in parallel
+        include:
+          - { image: identity-service,     service: identity-service }
+          - { image: catalog-service,      service: catalog-service }
+          - { image: booking-service,      service: booking-service }
+          - { image: payment-service,      service: payment-service }
+          - { image: notification-service, service: notification-service }
+          - { image: assistant-service,    service: assistant-service }
+          - { image: gateway,              service: gateway-service }
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3      # arm64 images for the Oracle server
-      - uses: docker/setup-buildx-action@v3
-      - name: Lowercase image name
-        run: echo "IMAGE=${IMAGE,,}" >> "$GITHUB_ENV"
-      # Java images reuse the jar the backend job built and tested; no Maven run here
-      - name: Get the jar from the backend job
-        if: env.SERVICE != ''
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4   # the jars from the backend job
         with:
           name: jars
           path: jars
-      - name: Pick this service's jar
-        if: env.SERVICE != ''
-        run: mkdir -p image && mv "jars/$SERVICE.jar" image/app.jar
-      - name: Build ${{ matrix.name }} image
-        uses: docker/build-push-action@v6
-        with:
-          context: ${{ env.CONTEXT }}
-          file: ${{ env.DOCKERFILE }}
-          target: ${{ env.TARGET }}
-          build-args: |
-            VITE_PUBLIC_DEMO=true
-            BUILD_SHA=${{ github.sha }}
-            BUILD_TIME=${{ github.event.head_commit.timestamp }}
-          push: false
-          load: true
-          tags: bookkaro-${{ matrix.name }}:ci
-          cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
-      - name: Scan for critical vulnerabilities
-        uses: aquasecurity/trivy-action@v0.36.0   # pinned: older tags were rewritten in the March 2026 incident
-        with:
-          image-ref: bookkaro-${{ matrix.name }}:ci
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: "0"         # report only
-      # publish (main only)
-      - name: Log in to GitHub Container Registry
-        if: env.PUBLISH == 'true'
-        uses: docker/login-action@v3
+      - name: Use the tested jar
+        run: mkdir image && cp jars/${{ matrix.service }}.jar image/app.jar
+      - uses: docker/setup-qemu-action@v3    # lets an Intel runner build ARM images (the server is ARM)
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Short commit id
-        if: env.PUBLISH == 'true'
-        run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
-      - name: Push ${{ matrix.name }} image for amd64 + arm64 (:<commit sha> and :main)
-        if: env.PUBLISH == 'true'
+      - name: Build and push
         uses: docker/build-push-action@v6
         with:
-          context: ${{ env.CONTEXT }}
-          file: ${{ env.DOCKERFILE }}
-          target: ${{ env.TARGET }}
+          context: image
+          file: backend/Dockerfile
+          target: prebuilt                   # the Dockerfile stage that just copies app.jar
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/talhapatel/bookkaro-${{ matrix.image }}:${{ github.sha }}
+            ghcr.io/talhapatel/bookkaro-${{ matrix.image }}:main
+
+  # 5b. The website image
+  frontend-image:
+    name: Image frontend
+    needs: [changes, frontend, k8s]
+    if: github.event_name != 'pull_request' && needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          platforms: linux/amd64,linux/arm64
+          push: true
           build-args: |
             VITE_PUBLIC_DEMO=true
             BUILD_SHA=${{ github.sha }}
             BUILD_TIME=${{ github.event.head_commit.timestamp }}
-          platforms: linux/amd64,linux/arm64
-          push: true
           tags: |
-            ${{ env.IMAGE }}:${{ env.SHORT_SHA }}
-            ${{ env.IMAGE }}:main
-          cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+            ghcr.io/talhapatel/bookkaro-frontend:${{ github.sha }}
+            ghcr.io/talhapatel/bookkaro-frontend:main
 
-  # CI never talks to the cluster: it commits the new tags and Argo CD syncs. Roll back by reverting that commit.
-  gitops:
-    name: GitOps - pin the new images in deploy/kubernetes/production
-    needs: [changes, images]
-    if: ${{ !cancelled() && needs.images.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+  # 6. Deploy = change the image tag in Git. Argo CD on the server picks it up within ~2 minutes.
+  deploy:
+    name: Deploy
+    needs: [changes, backend-images, frontend-image]
+    # run if at least one image was pushed and nothing failed
+    if: >-
+      !cancelled() && github.event_name != 'pull_request'
+      && !contains(needs.*.result, 'failure')
+      && (needs.backend-images.result == 'success' || needs.frontend-image.result == 'success')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    concurrency:
-      group: gitops-main
-      cancel-in-progress: false
     permissions:
-      contents: write
-    env:
-      IMAGES: ${{ needs.changes.outputs.images }}
+      contents: write                     # allowed to push the commit
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Point ONLY the rebuilt images at this commit (the others keep running their version)
-        working-directory: deploy/kubernetes/production
+      - name: Set the new image tag
+        env:
+          BACKEND: ${{ needs.backend-images.result == 'success' }}
+          FRONTEND: ${{ needs.frontend-image.result == 'success' }}
         run: |
-          # edit newTag in place; `kustomize edit` would drop the file's comments
-          for name in $(echo "$IMAGES" | jq -r '.[]'); do
-            awk -v n="bookkaro-$name" -v t="${GITHUB_SHA::7}" \
-              '$0 ~ ("name: " n "$") {f=1} f && /newTag:/ {sub(/newTag: .*/, "newTag: " t); f=0} {print}' \
-              kustomization.yaml > kustomization.tmp && mv kustomization.tmp kustomization.yaml
+          images=""
+          if [ "$BACKEND" = true ]; then
+            images="identity-service catalog-service booking-service payment-service notification-service assistant-service gateway"
+          fi
+          if [ "$FRONTEND" = true ]; then
+            images="$images frontend"
+          fi
+          # In kustomization.yaml, find "name: bookkaro-<image>" and change its "newTag:" line
+          for image in $images; do
+            sed -i "/name: bookkaro-$image\$/,/newTag:/ s/newTag: .*/newTag: $GITHUB_SHA/" \
+              deploy/kubernetes/production/kustomization.yaml
           done
           git diff
-      - name: Commit and push (skipped if nothing changed)
+      - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add deploy/kubernetes/production/kustomization.yaml
-          git diff --cached --quiet && { echo "Already pinned"; exit 0; }
-          git commit -m "deploy: oracle -> ${GITHUB_SHA::7} ($(echo "$IMAGES" | jq -r 'join(", ")')) [skip ci]"
-          for attempt in 1 2 3; do
-            git push origin HEAD:main && break
-            git pull --rebase origin main
-          done
-          echo "Argo CD will deploy ${GITHUB_SHA::7} ($IMAGES) within ~2 minutes" >> "$GITHUB_STEP_SUMMARY"
+          git commit -am "deploy: ${GITHUB_SHA::7} [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main

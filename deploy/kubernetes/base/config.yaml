@@ -1,6 +1,6 @@
 # Non-secret configuration shared by the services (same variable names as docker-compose.yml).
 apiVersion: v1
-kind: ConfigMap
+kind: ConfigMap   # non-secret settings, given to pods as environment variables
 metadata:
   name: services-config
 data:
@@ -23,7 +23,7 @@ data:
 ---
 # assistant-service defaults; overridden by assistant-settings in production
 apiVersion: v1
-kind: ConfigMap
+kind: ConfigMap   # non-secret settings, given to pods as environment variables
 metadata:
   name: assistant-config
 data:

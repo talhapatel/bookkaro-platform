@@ -298,7 +298,7 @@ Compensation example: hold expired → `BookingConfirmationFailed` → payment-s
 | Unit | pricing, refunds, best seats, intent parser, JWT, topics, ServiceClient | `src/test/.../*Test.java` |
 | Architecture | layering inside each service (ArchUnit) | `<service>/ArchitectureTest.java` |
 | Service integration | ONE service + real Postgres (Testcontainers); **neighbours replaced by fakes**: events in with `receive(...)`, events out checked in the outbox, HTTP neighbours as `@Primary` fakes (`FakeBookingService`, `FakeServices`) | `src/test/.../it/*IT.java` |
-| End-to-end | the whole system in Docker Compose, `scripts/smoke-test.sh` through the gateway (holds, payments, a 20-way seat race, refunds) | CI job `e2e` |
+| End-to-end | the whole system in Docker Compose, tried through the website | by hand |
 
 Why fakes and not starting all services in each test? Fast, deterministic tests that a team can run alone.
 The step up is **consumer-driven contract tests** (Pact / Spring Cloud Contract): the consumer's expectations are

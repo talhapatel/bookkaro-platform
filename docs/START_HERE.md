@@ -115,7 +115,6 @@ cd backend
 ./mvnw verify                                      # + integration tests with a real Postgres (needs Docker)
 ./mvnw -pl services/booking-service -am verify     # just one service (and the libraries it uses)
 cd ../frontend && npm ci && npm test && npm run lint
-cd .. && scripts/smoke-test.sh                      # end-to-end against the running system (start it first)
 ```
 
 What each kind of test proves: [CI_CD.md §2](CI_CD.md#2-the-tests-what-each-kind-proves).
@@ -147,7 +146,7 @@ Add a coupon `STUDENT25` (25% off, max Rs 120):
 | 3 | `common/error`, `common/security`, `identity-service` | How is a JWT created, sent, verified by EVERY service? Service tokens? |
 | 4 | `catalog/entity` + `MovieSpecifications` + `CatalogBrowseService` | N+1 problem and JOIN FETCH; Specification pattern; cache-aside |
 | 5 | `booking/entity` (Booking, BookingStatus, ShowSeat) + `booking/rules` | Aggregate root, state machine, why no setters |
-| 6 | `ShowSeatRepository.claim`, run `scripts/smoke-test.sh` | 3 ways to prevent double booking and their trade-offs |
+| 6 | `ShowSeatRepository.claim`, run `SeatConcurrencyIT` | 3 ways to prevent double booking and their trade-offs |
 | 7 | Pricing package + `PricingEngineTest` | Strategy vs Chain of Responsibility; add a weekend surcharge rule |
 | 8 | `common/event/*`, outbox tables in Postgres | Dual-write problem, outbox, at-least-once, idempotent consumer |
 | 9 | `PaymentService`, `RefundListener` | Saga, compensation, why no remote call inside a transaction |
