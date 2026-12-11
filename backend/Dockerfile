@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # ONE Dockerfile for all six services. Which one is built is a build argument:
 #   docker build --build-arg SERVICE=booking-service -t bookkaro-booking-service backend
 # (docker-compose.yml and the CI pipeline pass it for you.)

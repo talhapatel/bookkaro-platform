@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # Build once on the build machine's CPU (the output is plain HTML/JS); only the nginx stage is per-architecture.
 FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
