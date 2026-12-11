@@ -6,7 +6,7 @@ Six Spring Boot services that all look the same inside. Learn one, and you know 
 
 ```
 bookkaro-platform/
-├── docker-compose.yml        runs everything on your computer: docker compose up -d --build (+ --profile ollama)
+├── docker-compose.yml        runs everything on your computer: docker compose up -d --build (+ COMPOSE_PROFILES in .env: full, ollama)
 ├── .env.example              your local settings template (copy to .env)
 ├── infra/postgres/           create-databases.sql: one database per service
 ├── deploy/k3s/               public server: bootstrap.sh (k3s + Argo CD), OpenBao setup and helpers

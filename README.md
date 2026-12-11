@@ -33,8 +33,15 @@ New to Docker or Kubernetes? **[docs/FILES_EXPLAINED.md](docs/FILES_EXPLAINED.md
 ```bash
 git clone https://github.com/talhapatel/bookkaro-platform.git && cd bookkaro-platform
 cp .env.example .env            # your settings; for the AI assistant add a free Groq key (see the file)
-docker compose up -d --build    # everything: gateway, 6 services, Postgres, Redis, Kafka, Grafana, Kafka UI
+docker compose up -d --build    # gateway, 6 services, Postgres, Redis, Kafka (+ Grafana, Kafka UI: full mode)
 ```
+
+**Faster ways** (both are switches in `.env`, explained in `.env.example`):
+- **Don't build at all:** set `IMAGE_PREFIX=ghcr.io/talhapatel/` and `IMAGE_TAG=main`, then
+  `docker compose pull && docker compose up -d` downloads the images CI already built (~2 min). Rebuild only what you
+  change: `docker compose up -d --build booking-service`.
+- **Lite mode:** comment out `COMPOSE_PROFILES=full` (and the two OTEL lines) to skip the AI assistant, Grafana and
+  Kafka UI: about 1.5 GB less memory.
 
 | What | URL |
 |---|---|
@@ -43,10 +50,10 @@ docker compose up -d --build    # everything: gateway, 6 services, Postgres, Red
 | Grafana (traces across services, metrics, logs) | http://localhost:3001 |
 | Kafka UI (watch the events) | http://localhost:8090 |
 
-First run 10-25 min (downloads + builds 6 services), afterwards 1-2 min. One Compose file runs it all.
+First build ~5-10 min (the Java code is compiled once for all services), afterwards 1-2 min. One Compose file runs it all.
 Status: `docker compose ps` · logs: `docker compose logs -f booking-service` · stop: `docker compose stop` ·
 fresh start: `docker compose down -v && docker compose up -d --build` · AI on your own computer instead of Groq:
-`docker compose --profile ollama up -d --build` (see `.env.example`). Fixes: [docs/START_HERE.md](docs/START_HERE.md#3-when-something-goes-wrong).
+`COMPOSE_PROFILES=full,ollama` in `.env` (see `.env.example`). Fixes: [docs/START_HERE.md](docs/START_HERE.md#3-when-something-goes-wrong).
 
 **Free public demo, run like production** on an Oracle Cloud Always Free VM: **k3s Kubernetes + GitOps (Argo CD) +
 secrets in OpenBao (Vault)**. `git push` deploys, `git revert` rolls back →
@@ -100,7 +107,7 @@ Bonus: `scripts/smoke-test.sh --full` fires 20 parallel requests at one seat —
 
 ```
 bookkaro-platform/
-├── docker-compose.yml        runs everything on your computer (+ optional Ollama AI with --profile ollama)
+├── docker-compose.yml        runs everything on your computer (+ full mode and optional Ollama AI: see .env.example)
 ├── .env.example              your local settings template (copy to .env)
 ├── backend/                  Maven multi-module
 │   ├── common/               shared technical library (security, errors, outbox + Kafka, ServiceClient, metrics)

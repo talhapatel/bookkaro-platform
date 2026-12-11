@@ -7,7 +7,12 @@
 #                                                   │ each service: its OWN database (one Postgres server)
 #                                                   └ events between services: Kafka   · cache: Redis
 #
-#   Start everything:   docker compose up -d --build        (first time 10-25 min, then 1-2 min)
+#   Start:              docker compose up -d --build        (builds the code; first time ~5-10 min, then 1-2 min)
+#   FAST start:         set IMAGE_PREFIX + IMAGE_TAG in .env (see .env.example), then
+#                       docker compose pull && docker compose up -d       (downloads the images CI built: ~2 min)
+#   Rebuild one:        docker compose up -d --build booking-service
+#   FULL or LITE:       COMPOSE_PROFILES=full in .env adds the AI assistant, Grafana and Kafka UI (~1.5 GB more).
+#                       Without it (lite): the core app only.
 #   See what runs:      docker compose ps
 #   Read the logs:      docker compose logs -f booking-service
 #   Stop / start:       docker compose stop   ·   docker compose start
@@ -15,11 +20,11 @@
 #
 # AI assistant: settings come from your .env file (copy .env.example to .env):
 #   Groq, free cloud AI (recommended):  AI_CHAT_PROVIDER=openai + GROQ_API_KEY=gsk_...
-#   Ollama on your computer:            AI_CHAT_PROVIDER=ollama + AI_PROVIDER_LABEL=ollama, then
-#                                       docker compose --profile ollama up -d --build
+#   Ollama on your computer:            AI_CHAT_PROVIDER=ollama + AI_PROVIDER_LABEL=ollama, and
+#                                       COMPOSE_PROFILES=full,ollama in .env
 #   Nothing set: the assistant still works in "basic mode" (rules instead of AI).
 #
-# THIS file has everything: the app, Grafana (traces/metrics/logs) and Kafka UI. Containers talk to each other on
+# THIS file has everything: the app and, in full mode, Grafana (traces/metrics/logs) and Kafka UI. Containers talk to each other on
 # Docker's network using SERVICE NAMES as host names (http://booking-service:8083) - that is service discovery.
 # Published on your laptop (127.0.0.1 only):
 #   3000 the app + API (gateway) · 3001 Grafana · 8090 Kafka UI
@@ -49,7 +54,8 @@ x-spring-service: &spring-service
     PAYMENT_SERVICE_URL: http://payment-service:8084
     # every service sends traces + metrics to Grafana's collector (one trace = one request across services)
     MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://observability:4318/v1/traces
-    OTEL_EXPORT: "true"
+    OTEL_EXPORT: ${OTEL_EXPORT:-false}       # true in .env (full mode, Grafana running)
+    TRACING_SAMPLING: ${TRACING_SAMPLING:-0.0}
     OTEL_METRICS_ENDPOINT: http://observability:4318/v1/metrics
   mem_limit: 512m                 # 6 JVMs on a laptop: each gets a small, fixed budget
   depends_on:
@@ -129,13 +135,13 @@ services:
   identity-service:
     <<: *spring-service
     build: { context: ./backend, args: { SERVICE: identity-service } }
-    image: bookkaro-identity-service:local
+    image: ${IMAGE_PREFIX:-}bookkaro-identity-service:${IMAGE_TAG:-local}
     ports: ["127.0.0.1:8081:8081"]
 
   catalog-service:
     <<: *spring-service
     build: { context: ./backend, args: { SERVICE: catalog-service } }
-    image: bookkaro-catalog-service:local
+    image: ${IMAGE_PREFIX:-}bookkaro-catalog-service:${IMAGE_TAG:-local}
     ports: ["127.0.0.1:8082:8082"]
     environment:
       <<: *spring-env
@@ -144,13 +150,13 @@ services:
   booking-service:
     <<: *spring-service
     build: { context: ./backend, args: { SERVICE: booking-service } }
-    image: bookkaro-booking-service:local
+    image: ${IMAGE_PREFIX:-}bookkaro-booking-service:${IMAGE_TAG:-local}
     ports: ["127.0.0.1:8083:8083"]
 
   payment-service:
     <<: *spring-service
     build: { context: ./backend, args: { SERVICE: payment-service } }
-    image: bookkaro-payment-service:local
+    image: ${IMAGE_PREFIX:-}bookkaro-payment-service:${IMAGE_TAG:-local}
     ports: ["127.0.0.1:8084:8084"]
     environment:
       <<: *spring-env
@@ -165,13 +171,14 @@ services:
   notification-service:
     <<: *spring-service
     build: { context: ./backend, args: { SERVICE: notification-service } }
-    image: bookkaro-notification-service:local
+    image: ${IMAGE_PREFIX:-}bookkaro-notification-service:${IMAGE_TAG:-local}
     ports: ["127.0.0.1:8085:8085"]
 
   assistant-service:
+    profiles: ["full"]                     # FULL mode only (COMPOSE_PROFILES=full in .env)
     <<: *spring-service
     build: { context: ./backend, args: { SERVICE: assistant-service } }
-    image: bookkaro-assistant-service:local
+    image: ${IMAGE_PREFIX:-}bookkaro-assistant-service:${IMAGE_TAG:-local}
     ports: ["127.0.0.1:8086:8086"]
     environment:
       <<: *spring-env
@@ -193,12 +200,12 @@ services:
   # ---------------------------------------------------------------- the front door
   frontend:
     build: ./frontend
-    image: bookkaro-frontend:local
+    image: ${IMAGE_PREFIX:-}bookkaro-frontend:${IMAGE_TAG:-local}
     restart: unless-stopped
 
   gateway:                                 # API gateway (Spring Cloud Gateway): the only container your browser talks to
     build: { context: ./backend, args: { SERVICE: gateway-service } }
-    image: bookkaro-gateway:local
+    image: ${IMAGE_PREFIX:-}bookkaro-gateway:${IMAGE_TAG:-local}
     restart: unless-stopped
     ports:
       - "127.0.0.1:${UI_PORT:-3000}:8080"
@@ -213,12 +220,14 @@ services:
 
   # ---------------------------------------------------------------- see inside
   observability:                           # Grafana + Prometheus + Tempo + Loki + OpenTelemetry collector, one container
+    profiles: ["full"]                     # FULL mode only
     image: grafana/otel-lgtm:latest
     restart: unless-stopped
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
 
   kafka-ui:
+    profiles: ["full"]                     # FULL mode only
     image: provectuslabs/kafka-ui:latest   # watch booking-events / payment-events live
     restart: unless-stopped
     mem_limit: 512m

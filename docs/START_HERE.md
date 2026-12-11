@@ -45,6 +45,7 @@ Wait until the services answer (about a minute after the command returns), then 
 | `docker compose ps` | list the containers and their state |
 | `docker compose logs -f booking-service` | follow one service's log (Ctrl+C to leave); without a name: all |
 | `docker compose up -d --build booking-service` | rebuild and restart one service after changing its code |
+| `docker compose pull && docker compose up -d` | with `IMAGE_PREFIX`/`IMAGE_TAG` in `.env`: use the images CI built, no build on your Mac (~2 min) |
 | `docker compose stop` / `docker compose start` | stop / start again, **keeping** the data |
 | `docker compose down -v` | remove everything **including the data** (fresh demo data next start) |
 
@@ -55,7 +56,7 @@ Wait until the services answer (about a minute after the command returns), then 
 | Where the model runs | Groq's cloud, free tier | in Docker on your computer |
 | Speed | ⚡ 1–3 s per answer | 10–60 s (Docker on a Mac has no GPU) |
 | Setup in `.env` | `AI_CHAT_PROVIDER=openai` and `GROQ_API_KEY=gsk_...` (free key: https://console.groq.com/keys) | `AI_CHAT_PROVIDER=ollama` and `AI_PROVIDER_LABEL=ollama` |
-| Start with | `docker compose up -d --build` | `docker compose --profile ollama up -d --build` |
+| Start with | `docker compose up -d --build` | `COMPOSE_PROFILES=full,ollama` in `.env`, then `docker compose up -d --build` |
 
 Nothing set? The assistant still works in **basic mode** (rules instead of AI). After changing `.env`, run the
 start command again. Groq speaks the OpenAI API, so Spring AI uses its OpenAI client with Groq's address - no code
