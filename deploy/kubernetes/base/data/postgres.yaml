@@ -33,6 +33,9 @@ spec:
       containers:
         - name: postgres
           image: pgvector/pgvector:pg17
+          # Up to 200 connections (default 100). Each service pod's pool uses at most 15
+          # (see bookkaro-common.yml), and a deploy briefly runs two copies of a service.
+          args: ["-c", "max_connections=200"]
           ports:
             - containerPort: 5432
           env:
@@ -53,7 +56,7 @@ spec:
             periodSeconds: 5
           resources:
             requests: { cpu: 100m, memory: 256Mi }
-            limits: { memory: 1Gi }
+            limits: { memory: 1536Mi }   # a little more room for extra connections
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data

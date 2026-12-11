@@ -50,6 +50,7 @@ services:
   postgres:
     restart: unless-stopped
     image: pgvector/pgvector:pg17          # Postgres 17
+    command: ["postgres", "-c", "max_connections=200"]   # same as the server; each service pool uses at most 15
     environment:
       POSTGRES_DB: postgres
       POSTGRES_USER: bookkaro

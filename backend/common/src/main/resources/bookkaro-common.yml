@@ -16,8 +16,11 @@ spring:
     url: ${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${bookkaro.database}}
     username: ${DB_USER:bookkaro}
     password: ${DB_PASSWORD:bookkaro}
-    hikari:
-      maximum-pool-size: ${DB_POOL_SIZE:10}
+    hikari:                                     # connection pool, one per service pod
+      maximum-pool-size: ${DB_POOL_SIZE:15}     # most connections it may open when busy
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}       # keep only 2 open when quiet (default = the max, wasteful)
+      idle-timeout: 5m                          # close extra connections after 5 idle minutes
+      # Postgres allows 200 (max_connections). Worst case: ~12 pods during a deploy x 15 = 180.
   jpa:
     open-in-view: false
     hibernate:
