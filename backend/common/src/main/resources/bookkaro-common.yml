@@ -19,7 +19,7 @@ spring:
     hikari:                                     # connection pool, one per service pod
       maximum-pool-size: ${DB_POOL_SIZE:15}     # most connections it may open when busy
       minimum-idle: ${DB_POOL_MIN_IDLE:2}       # keep only 2 open when quiet (default = the max, wasteful)
-      idle-timeout: 5m                          # close extra connections after 5 idle minutes
+      idle-timeout: 300000                      # close extra connections after 5 idle minutes (milliseconds)
       # Postgres allows 200 (max_connections). Worst case: ~12 pods during a deploy x 15 = 180.
   jpa:
     open-in-view: false
