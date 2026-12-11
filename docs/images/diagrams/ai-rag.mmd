@@ -1,16 +1,20 @@
 flowchart TB
   subgraph UP["When an admin uploads a document"]
     direction LR
-    U1["Markdown upload"] --> U2["policy_document<br/>original text<br/>(shown on admin page)"]
-    U1 --> U3["Split into '## ' sections"]
-    U3 --> U4["Embedding model<br/>text → numbers"]
-    U4 --> U5[("policy_chunk<br/>section text + vector")]
+    U1["Upload<br/>(admin page)"] --> U2["One DB transaction:<br/>policy_document (original text,<br/>status PENDING) + outbox row"]
+    U2 --> U3{{"Kafka<br/>assistant-events"}}
+    U3 --> U4["PolicyVectorIndex<br/>split into '## ' sections"]
+    U4 --> U5["Embedding model<br/>text → numbers"]
+    U5 --> U6[("policy_chunk<br/>section + vector")]
+    U5 -.->|"status EMBEDDED<br/>or FAILED + error"| U2
   end
   subgraph ASK["When a customer asks a policy question"]
     direction LR
     Q1["'money back if I cancel?'"] --> Q2["Model calls<br/>searchPolicies"]
-    Q2 --> Q3["Embedding model<br/>question → numbers"]
-    Q3 --> Q4["pgvector: nearest sections<br/>ORDER BY embedding <=> question"]
-    Q4 --> Q5["Model answers from them<br/>+ sources under the answer"]
+    Q2 --> Q3{"Every switched-on<br/>document embedded?"}
+    Q3 -->|yes| Q4["pgvector: nearest sections<br/>ORDER BY embedding <=> question"]
+    Q3 -->|no| Q5["Keyword search<br/>(TF-IDF)"]
+    Q4 --> Q6["Model answers + sources"]
+    Q5 --> Q6
   end
-  U5 -.-> Q4
+  U6 -.-> Q4

@@ -24,22 +24,31 @@ public interface PolicyChunkVectorRepository extends JpaRepository<PolicyChunkVe
     @Query("delete from PolicyChunkVector c where c.document not in :documents")
     void deleteByDocumentNotIn(@Param("documents") Collection<String> documents);
 
-    long countByModel(String model);
+    /** Vector rows per document, shown on the admin page. */
+    @Query("select c.document as document, count(c) as vectors from PolicyChunkVector c group by c.document")
+    List<VectorCount> countPerDocument();
 
     /**
-     * The sections closest in meaning to the question.
+     * The sections closest in meaning to the question, from switched-on documents only.
      * {@code <=>} is pgvector's cosine distance (0 = same meaning), so similarity = 1 - distance.
      */
     @Query(value = """
             select c.id, c.document, c.title, c.section, c.content,
                    1 - (c.embedding <=> cast(:question as vector)) as score
             from assistant.policy_chunk c
-            where c.model = :model
+            join assistant.policy_document d on d.name = c.document
+            where c.model = :model and d.enabled
             order by c.embedding <=> cast(:question as vector)
             limit :limit
             """, nativeQuery = true)
     List<NearestChunk> findNearest(@Param("question") String questionVector, @Param("model") String model,
                                    @Param("limit") int limit);
+
+    /** One row of {@link #countPerDocument}. */
+    interface VectorCount {
+        String getDocument();
+        long getVectors();
+    }
 
     /** One row of {@link #findNearest}. */
     interface NearestChunk {

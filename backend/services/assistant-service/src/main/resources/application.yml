@@ -55,6 +55,10 @@ server:
 
 bookkaro:
   database: assistant_db
+  events:
+    kafka:
+      publishes: assistant-events     # PolicyDocumentChanged (upload / delete / re-embed)
+      subscribe: assistant-events     # ...which the vector index listens to, to embed in the background
   ai:
     embedding-model: ${EMBEDDING_MODEL:gemini-embedding-001}   # Ollama: nomic-embed-text
     timeout: ${AI_TIMEOUT:PT60S}            # per model attempt

@@ -48,6 +48,7 @@ http.interceptors.response.use(
 export const get = (url, params) => http.get(url, { params }).then((r) => r.data)
 export const post = (url, body, headers) => http.post(url, body, { headers }).then((r) => r.data)
 export const put = (url, body) => http.put(url, body).then((r) => r.data)
+export const patch = (url, body) => http.patch(url, body).then((r) => r.data)
 export const del = (url) => http.delete(url).then((r) => r.data)
 
 /** New Idempotency-Key for a user action; retries of that action reuse it. */

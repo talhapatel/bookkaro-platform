@@ -3,13 +3,16 @@ package com.hungrycoders.bookkaro.assistant.controller;
 import com.hungrycoders.bookkaro.assistant.service.AiModelService;
 import com.hungrycoders.bookkaro.assistant.rag.PolicyDocument;
 import com.hungrycoders.bookkaro.assistant.rag.PolicyDocumentService;
+import com.hungrycoders.bookkaro.assistant.rag.PolicyKnowledgeBase;
 import com.hungrycoders.bookkaro.common.error.BookKaroException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -26,11 +29,19 @@ import java.util.List;
 class AiAdminController {
 
     private final PolicyDocumentService documents;
+    private final PolicyKnowledgeBase policies;
     private final AiModelService models;
 
-    AiAdminController(PolicyDocumentService documents, AiModelService models) {
+    AiAdminController(PolicyDocumentService documents, PolicyKnowledgeBase policies, AiModelService models) {
         this.documents = documents;
+        this.policies = policies;
         this.models = models;
+    }
+
+    /** How policies are searched right now: vector or keyword (and why). */
+    @GetMapping("/rag")
+    RagStatus rag() {
+        return new RagStatus(policies.strategy());
     }
 
     @GetMapping("/documents")
@@ -44,10 +55,26 @@ class AiAdminController {
         return documents.find(name).orElseThrow(() -> BookKaroException.notFound("Document", name));
     }
 
-    /** Create or replace an uploaded Markdown document. */
+    /** Create or replace an uploaded Markdown document. Embedding runs in the background (status PENDING). */
     @PutMapping("/documents/{name}")
     PolicyDocument.Summary save(@PathVariable String name, @Valid @RequestBody DocumentRequest request) {
-        return documents.save(name, request.title(), request.content()).summary();
+        documents.save(name, request.title(), request.content());
+        return summaryOf(name);
+    }
+
+    /** Switch a document on or off for the assistant. */
+    @PatchMapping("/documents/{name}")
+    PolicyDocument.Summary setEnabled(@PathVariable String name, @Valid @RequestBody EnabledRequest request) {
+        documents.setEnabled(name, request.enabled());
+        return summaryOf(name);
+    }
+
+    /** Embed the document again, e.g. after it FAILED. Runs in the background (status PENDING). */
+    @PostMapping("/documents/{name}/embed")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    PolicyDocument.Summary reembed(@PathVariable String name) {
+        documents.reembed(name);
+        return summaryOf(name);
     }
 
     @DeleteMapping("/documents/{name}")
@@ -66,6 +93,17 @@ class AiAdminController {
     @ResponseStatus(HttpStatus.ACCEPTED)
     void download(@Valid @RequestBody DownloadRequest request) {
         models.download(request.model());
+    }
+
+    private PolicyDocument.Summary summaryOf(String name) {
+        return documents.find(name).map(PolicyDocument::summary)
+                .orElseThrow(() -> BookKaroException.notFound("Document", name));
+    }
+
+    record RagStatus(String searchMode) {
+    }
+
+    record EnabledRequest(@NotNull Boolean enabled) {
     }
 
     record DocumentRequest(@Size(max = 120) String title, @NotBlank @Size(max = 100_000) String content) {

@@ -1,4 +1,4 @@
-import { del, get, post, put } from '../../shared/api/http'
+import { del, get, patch, post, put } from '../../shared/api/http'
 
 /**
  * Every admin API call in one place (all under /api/v1/admin/**, ROLE_ADMIN).
@@ -28,6 +28,9 @@ export const adminApi = {
   document: (name) => get(`/admin/ai/documents/${name}`),
   saveDocument: (name, body) => put(`/admin/ai/documents/${name}`, body),
   deleteDocument: (name) => del(`/admin/ai/documents/${name}`),
+  setDocumentEnabled: (name, enabled) => patch(`/admin/ai/documents/${name}`, { enabled }),
+  reembedDocument: (name) => post(`/admin/ai/documents/${name}/embed`),
+  ragStatus: () => get('/admin/ai/rag'),
   models: () => get('/admin/ai/models'),
   downloadModel: (model) => post('/admin/ai/models/download', { model }),
 }
@@ -42,5 +45,6 @@ export const adminKeys = {
   shows: (date) => ['admin-shows', date],
   documents: ['admin-documents'],
   document: (name) => ['admin-document', name],
+  rag: ['admin-rag'],
   models: ['admin-models'],
 }

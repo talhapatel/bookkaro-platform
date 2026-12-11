@@ -36,12 +36,14 @@ public class PolicyKnowledgeBase {
                 log.warn("Vector search failed, using keyword search: {}", e.toString());
             }
         }
-        return new KeywordKnowledgeBase(documents.allChunks()).search(question, topK);
+        return new KeywordKnowledgeBase(documents.enabledChunks()).search(question, topK);
     }
 
-    /** How policies are searched right now, shown in the chat status. */
+    /** How policies are searched right now, shown in the chat status and on the admin page. */
     public String strategy() {
-        return vectors.isReady() ? "vector (" + vectors.modelName() + ")" : "keyword-tfidf";
+        if (vectors.isReady()) return "vector (" + vectors.modelName() + ")";
+        if (vectors.hasModel()) return "keyword-tfidf (some documents are not embedded yet)";
+        return "keyword-tfidf (no embedding model)";
     }
 
     /** The 1 or 2 sections that best answer the question (used by the chat's searchPolicies tool). */

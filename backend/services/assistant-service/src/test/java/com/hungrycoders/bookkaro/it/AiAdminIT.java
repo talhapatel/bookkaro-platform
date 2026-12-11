@@ -1,37 +1,77 @@
 package com.hungrycoders.bookkaro.it;
 
-import org.junit.jupiter.api.Test;
-
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Admin console, AI part: RAG documents and the model list. */
+import java.time.Duration;
+import java.util.List;
+
+import com.hungrycoders.bookkaro.assistant.rag.PolicyKnowledgeBase;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
+
+/** Admin > AI & RAG without an embedding model: documents are stored, switched on/off, found by keyword search. */
 class AiAdminIT extends IntegrationTest {
 
-    private static final String DOC = """
+    static final String DOC = """
             # Food and Beverages
 
             ## Popcorn combos
             The large popcorn combo costs Rs 450 and includes two soft drinks.
             """;
 
+    @Autowired
+    PolicyKnowledgeBase policies;
+
     @Test
-    void uploadedDocumentIsChunkedIndexedAndUsedByTheAssistant() throws Exception {
+    void builtInPoliciesAreCopiedIntoTheTableAtStartUp() throws Exception {
+        getAs(adminToken(), "/api/v1/admin/ai/documents")
+                .andExpect(jsonPath("$[?(@.name == 'cancellation-and-refunds')].source").value("BUILT_IN"))
+                .andExpect(jsonPath("$[?(@.name == 'cancellation-and-refunds')].enabled").value(true));
+        getAs(adminToken(), "/api/v1/admin/ai/rag").andExpect(jsonPath("$.searchMode").value("keyword-tfidf (no embedding model)"));
+    }
+
+    @Test
+    void uploadedDocumentIsStoredAndNoModelIsShown() throws Exception {
         String admin = adminToken();
         String name = "food-" + System.nanoTime() % 100000;
 
         putAs(admin, "/api/v1/admin/ai/documents/" + name, "{\"content\":" + quote(DOC) + "}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.source").value("UPLOADED"))
-                .andExpect(jsonPath("$.chunks").value(1));
+                .andExpect(jsonPath("$.sections").value(1));
 
+        // the outbox event arrives in the background: without an embedding model the status says so
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                getAs(admin, "/api/v1/admin/ai/documents/" + name).andExpect(jsonPath("$.embeddingStatus").value("NO_MODEL")));
         getAs(admin, "/api/v1/admin/ai/documents/" + name).andExpect(jsonPath("$.chunks[0].section").value("Popcorn combos"));
 
         mvc.perform(delete("/api/v1/admin/ai/documents/" + name).header("Authorization", "Bearer " + admin))
                 .andExpect(status().isNoContent());
         mvc.perform(delete("/api/v1/admin/ai/documents/tickets-and-entry").header("Authorization", "Bearer " + admin))
-                .andExpect(status().isConflict()); // built-in documents are read-only
+                .andExpect(status().isConflict()); // built-in documents cannot be deleted
+    }
+
+    @Test
+    void aSwitchedOffDocumentIsNotSearched() throws Exception {
+        String admin = adminToken();
+        String name = "snacks-" + System.nanoTime() % 100000;
+        putAs(admin, "/api/v1/admin/ai/documents/" + name, "{\"content\":" + quote(DOC) + "}").andExpect(status().isOk());
+        assertThat(sectionsFoundFor("popcorn combo price")).contains("Popcorn combos");
+
+        setEnabled(admin, name, false).andExpect(jsonPath("$.enabled").value(false));
+        assertThat(sectionsFoundFor("popcorn combo price")).doesNotContain("Popcorn combos");
+
+        setEnabled(admin, name, true);
+        assertThat(sectionsFoundFor("popcorn combo price")).contains("Popcorn combos");
+
+        mvc.perform(delete("/api/v1/admin/ai/documents/" + name).header("Authorization", "Bearer " + admin));
     }
 
     @Test
@@ -45,7 +85,17 @@ class AiAdminIT extends IntegrationTest {
                 .andExpect(jsonPath("$.models.length()").value(0));
     }
 
-    private static String quote(String text) {
+    private List<String> sectionsFoundFor(String question) {
+        return policies.search(question, 3).stream().map(found -> found.chunk().section()).toList();
+    }
+
+    private ResultActions setEnabled(String admin, String name, boolean on)
+            throws Exception {
+        return mvc.perform(patch("/api/v1/admin/ai/documents/" + name).header("Authorization", "Bearer " + admin)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":" + on + "}"));
+    }
+
+    static String quote(String text) {
         return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"";
     }
 }

@@ -6,8 +6,9 @@ import { adminApi, adminKeys } from '../api'
 
 /**
  * AI admin:
- *  - Documents: Markdown policy documents used by the assistant. Uploads are chunked on "## " headings and
- *    searched with keyword search (TF-IDF).
+ *  - Documents: the policy documents the assistant answers from (built-in + uploaded, all in one table).
+ *    Each "## " section is turned into a vector in the background; the table shows whether that worked,
+ *    and each document can be switched on or off.
  *  - Models: download local Ollama models for the chat model picker.
  */
 export function AiTab() {
@@ -23,23 +24,67 @@ export function AiTab() {
   )
 }
 
+/** Embedding status -> badge colour and text. */
+const EMBEDDING = {
+  EMBEDDED: { tone: 'green', label: 'embedded' },
+  PENDING: { tone: 'amber', label: 'embedding...' },
+  FAILED: { tone: 'red', label: 'failed' },
+  NO_MODEL: { tone: 'slate', label: 'keyword only' },
+}
+
+function EmbeddingBadge({ doc }) {
+  const status = EMBEDDING[doc.embeddingStatus] ?? EMBEDDING.PENDING
+  return <span title={doc.embeddingError ?? ''}><Badge tone={status.tone}>{status.label}</Badge></span>
+}
+
+/** Ask the server again every 2 s while a document is still being embedded. */
+const whileEmbedding = (query) => (query.state.data?.some?.((d) => d.embeddingStatus === 'PENDING') ? 2000 : false)
+
+function useToggleDocument() {
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ name, enabled }) => adminApi.setDocumentEnabled(name, enabled),
+    onSuccess: (d) => {
+      toast(`${d.title} is ${d.enabled ? 'on' : 'off'}`, 'success')
+      queryClient.invalidateQueries({ queryKey: adminKeys.documents })
+      queryClient.invalidateQueries({ queryKey: adminKeys.document(d.name) })
+      queryClient.invalidateQueries({ queryKey: adminKeys.rag })
+    },
+    onError: (e) => toast(e.message, 'error'),
+  })
+}
+
 function Documents({ selected, onSelect }) {
-  const { data: docs = [] } = useQuery({ queryKey: adminKeys.documents, queryFn: adminApi.documents })
+  const { data: docs = [] } = useQuery({ queryKey: adminKeys.documents, queryFn: adminApi.documents, refetchInterval: whileEmbedding })
+  const { data: rag } = useQuery({ queryKey: adminKeys.rag, queryFn: adminApi.ragStatus, refetchInterval: 10_000 })
+  const toggle = useToggleDocument()
   return (
     <div className="card p-5">
       <div className="flex items-center justify-between">
         <h2 className="font-bold text-ink">RAG documents ({docs.length})</h2>
         <button className="btn-outline py-1 text-xs" onClick={() => onSelect(null)}>+ Upload document</button>
       </div>
-      <p className="mt-1 text-xs text-slate-500">Built-in ones ship with the app; uploaded ones are stored in Postgres.</p>
+      <p className="mt-1 text-xs text-slate-500">
+        Search mode: <span className="font-semibold text-ink">{rag?.searchMode ?? '...'}</span>.
+        Vectors = sections stored with a vector in <code>policy_chunk</code>.
+      </p>
       <table className="mt-3 w-full text-left text-sm">
-        <thead className="text-xs uppercase text-slate-400"><tr><th className="py-2">Document</th><th>Source</th><th>Chunks</th></tr></thead>
+        <thead className="text-xs uppercase text-slate-400">
+          <tr><th className="py-2">Document</th><th>Source</th><th>Sections</th><th>Vectors</th><th>Embedding</th><th>On</th></tr>
+        </thead>
         <tbody className="divide-y divide-slate-100">
           {docs.map((d) => (
-            <tr key={d.name} className={`cursor-pointer hover:bg-slate-50 ${selected === d.name ? 'bg-brand-50' : ''}`} onClick={() => onSelect(d.name)}>
+            <tr key={d.name} className={`cursor-pointer hover:bg-slate-50 ${selected === d.name ? 'bg-brand-50' : ''} ${d.enabled ? '' : 'opacity-50'}`} onClick={() => onSelect(d.name)}>
               <td className="py-2"><p className="font-semibold text-ink">{d.title}</p><p className="font-mono text-[11px] text-slate-400">{d.name}</p></td>
               <td><Badge tone={d.source === 'UPLOADED' ? 'green' : 'slate'}>{d.source === 'UPLOADED' ? 'uploaded' : 'built-in'}</Badge></td>
-              <td>{d.chunks}</td>
+              <td>{d.sections}</td>
+              <td>{d.vectors}</td>
+              <td><EmbeddingBadge doc={d} /></td>
+              <td onClick={(e) => e.stopPropagation()}>
+                <input type="checkbox" className="h-4 w-4 cursor-pointer" checked={d.enabled} aria-label={`Use ${d.title}`}
+                  onChange={(e) => toggle.mutate({ name: d.name, enabled: e.target.checked })} />
+              </td>
             </tr>
           ))}
         </tbody>
@@ -51,7 +96,20 @@ function Documents({ selected, onSelect }) {
 function DocumentView({ name, onClose }) {
   const toast = useToast()
   const queryClient = useQueryClient()
-  const { data: doc } = useQuery({ queryKey: adminKeys.document(name), queryFn: () => adminApi.document(name) })
+  const { data: doc } = useQuery({
+    queryKey: adminKeys.document(name), queryFn: () => adminApi.document(name),
+    refetchInterval: (q) => (q.state.data?.embeddingStatus === 'PENDING' ? 2000 : false),
+  })
+  const toggle = useToggleDocument()
+  const reembed = useMutation({
+    mutationFn: () => adminApi.reembedDocument(name),
+    onSuccess: () => {
+      toast('Embedding again in the background...', 'success')
+      queryClient.invalidateQueries({ queryKey: adminKeys.documents })
+      queryClient.invalidateQueries({ queryKey: adminKeys.document(name) })
+    },
+    onError: (e) => toast(e.message, 'error'),
+  })
   const remove = useMutation({
     mutationFn: () => adminApi.deleteDocument(name),
     onSuccess: () => {
@@ -71,7 +129,19 @@ function DocumentView({ name, onClose }) {
           <button className="btn-ghost text-xs" onClick={onClose}>Close</button>
         </div>
       </div>
-      <p className="text-xs text-slate-500">How RAG sees it: {doc.chunks.length} chunks (one per "## " section). The best 1-2 are put into the prompt.</p>
+      <div className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 p-3 text-xs">
+        <label className="flex cursor-pointer items-center gap-2 font-semibold text-ink">
+          <input type="checkbox" className="h-4 w-4" checked={doc.enabled} onChange={(e) => toggle.mutate({ name, enabled: e.target.checked })} />
+          Used by the assistant
+        </label>
+        <EmbeddingBadge doc={doc} />
+        <span className="text-slate-500">{doc.vectors} of {doc.chunks.length} sections have a vector</span>
+        {doc.embeddedAt && <span className="text-slate-400">· embedded {new Date(doc.embeddedAt).toLocaleString()}</span>}
+        <button className="btn-outline ml-auto py-1 text-xs" disabled={reembed.isPending || doc.embeddingStatus === 'PENDING'} onClick={() => reembed.mutate()}>Re-embed</button>
+      </div>
+      {doc.embeddingStatus === 'FAILED' && <Alert>Embedding failed: {doc.embeddingError}. Search uses keywords until this is fixed or the document is switched off.</Alert>}
+      {doc.embeddingStatus === 'NO_MODEL' && <p className="text-xs text-slate-500">No embedding model is set up, so this document is found by keyword search.</p>}
+      <p className="text-xs text-slate-500">How RAG sees it: {doc.chunks.length} sections (one per "## " heading). The best 1-2 are put into the prompt. Below is the original text, split into sections.</p>
       {doc.chunks.map((c) => (
         <div key={c.id} className="rounded-lg border border-slate-200 p-3">
           <p className="text-xs font-bold text-brand-600">{c.section}</p>
@@ -97,7 +167,7 @@ function UploadDocument({ onSaved }) {
   const save = useMutation({
     mutationFn: () => adminApi.saveDocument(form.name, { title: form.title || null, content: form.content }),
     onSuccess: (d) => {
-      toast(`Indexed ${d.title}: ${d.chunks} chunks`, 'success')
+      toast(`Saved ${d.title}: ${d.sections} sections, embedding in the background...`, 'success')
       queryClient.invalidateQueries({ queryKey: adminKeys.documents })
       queryClient.invalidateQueries({ queryKey: adminKeys.document(d.name) })
       onSaved(d.name)
@@ -121,7 +191,7 @@ function UploadDocument({ onSaved }) {
       </div>
       <textarea className="input font-mono text-xs" rows={10} placeholder={SAMPLE} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} required />
       <div className="flex gap-2">
-        <button className="btn-primary flex-1" disabled={save.isPending}>Upload & index</button>
+        <button className="btn-primary flex-1" disabled={save.isPending}>Upload</button>
         <button type="button" className="btn-outline" onClick={() => setForm({ name: 'food-and-beverages', title: '', content: SAMPLE })}>Use sample</button>
       </div>
       <p className="text-xs text-slate-400">Then ask the chat: "How much is the popcorn combo?" - the answer cites this document.</p>

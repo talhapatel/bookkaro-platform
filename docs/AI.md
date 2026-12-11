@@ -99,10 +99,26 @@ similar meaning get similar vectors, so "money back" finds the "refund" section 
 
 | When | What happens | Code |
 |---|---|---|
-| App starts | every document whose text changed is split into `## ` sections, each section is embedded and saved | `PolicyVectorIndex.indexAllDocuments` |
-| Admin uploads | the **original text** is saved in `policy_document` (shown on the admin page); then its sections are embedded and saved in `policy_chunk` | `PolicyDocumentService.save` → event `PolicyDocumentChanged` → `PolicyVectorIndex` |
-| Admin deletes | the document and its vectors are removed | same event |
-| Customer asks | the question is embedded; Postgres returns the nearest sections | `PolicyChunkVectorRepository.findNearest` |
+| App starts | the built-in `.md` files are copied into `policy_document` (`source = BUILT_IN`); then every document whose text changed is embedded | `PolicyDocumentService.copyBuiltInDocuments`, `PolicyVectorIndex.indexAllDocuments` |
+| Admin uploads | the **original text** is saved in `policy_document` with status `PENDING`, **and** a `PolicyDocumentChanged` event in the outbox, in one transaction. The request returns at once. | `PolicyDocumentService.save` |
+| Event arrives from Kafka | the sections are embedded and saved in `policy_chunk`; the document's status becomes `EMBEDDED`, or `FAILED` with the error | `PolicyVectorIndex.onDocumentChanged` |
+| Admin switches a document off | both searches skip it; its vectors are kept | `PATCH /api/v1/admin/ai/documents/{name}` |
+| Admin clicks Re-embed | status `PENDING`, a new event, embedded again | `POST /api/v1/admin/ai/documents/{name}/embed` |
+| Admin deletes | the document is removed; the event removes its vectors | same event |
+| Customer asks | the question is embedded; Postgres returns the nearest sections of switched-on documents | `PolicyChunkVectorRepository.findNearest` |
+
+**Why the outbox and Kafka?** Embedding calls an outside API, which can be slow or down. Saving the event in the
+same transaction as the document means it can't get lost (even if the app crashes right after), and the upload
+doesn't wait for the API. The listener is safe to run twice: an unchanged document isn't embedded again.
+
+**Embedding status** (column `embedding_status` in `policy_document`, shown on the admin page):
+
+| Status | Meaning |
+|---|---|
+| `PENDING` | waiting for the event to be processed |
+| `EMBEDDED` | every section has a vector in `policy_chunk` |
+| `FAILED` | the embedding API failed; the error is in `embedding_error`. Fix the setting, then click **Re-embed** |
+| `NO_MODEL` | no embedding model is set up: keyword search only |
 
 The search is one SQL query. `<=>` is pgvector's *cosine distance* (0 = same meaning):
 
@@ -117,12 +133,14 @@ limit 3;
 
 - The embedding call happens **outside** the database transaction (never hold a transaction during a remote call).
 - A section is re-embedded only when its document's text or the embedding model changes (`content_hash`).
-- **Safety net:** with no embedding model set (`AI_EMBEDDING_PROVIDER=none`) or if it fails, search falls back to
-  **keyword search (TF-IDF)**. The chat status shows which one is in use (`ragStrategy`).
+- **Safety net:** vector search is used only when **every switched-on document is `EMBEDDED`**, so it never misses
+  a document. Otherwise (no model, one failed, one still pending) search uses **keyword search (TF-IDF)**.
+  The admin page shows the current search mode at the top of the documents table.
 
-Tests: `PolicyVectorSearchIT` (upload → vectors in Postgres → search finds it → delete removes them, with a small
-fake embedding model), `PolicyRetrievalTest` (keyword search), and `BookKaroToolsTest` (sources only appear when
-`searchPolicies` was used).
+Tests: `PolicyVectorSearchIT` (upload → event → vectors in Postgres → search finds it; switched off → skipped;
+a failing embedding → `FAILED` + keyword fallback; with a small fake embedding model), `AiAdminIT` (built-in copied
+into the table, on/off, no model), `PolicyRetrievalTest` (keyword search), and `BookKaroToolsTest` (sources only
+appear when `searchPolicies` was used).
 
 ## 7. Data saved with JPA
 
@@ -132,7 +150,7 @@ All in `assistant_db`, schema `assistant`:
 |---|---|---|
 | `ChatMessage` | `chat_message` | last 12 messages of each chat, so memory survives restarts |
 | `PendingAction` | `pending_action` | what the AI prepared, waiting for your confirm |
-| `UploadedDocument` | `policy_document` | documents uploaded by an admin: the **original text** |
+| `PolicyDocumentEntity` | `policy_document` | every policy document (built-in + uploaded): **original text**, on/off, embedding status |
 | `PolicyChunkVector` | `policy_chunk` | each policy section + its **vector**, for search |
 
 Repositories are normal Spring Data interfaces, e.g. `PendingActionRepository extends JpaRepository<PendingAction, UUID>`.

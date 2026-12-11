@@ -11,6 +11,7 @@ import java.util.List;
 
 import com.hungrycoders.bookkaro.assistant.entity.PolicyChunkVector;
 import com.hungrycoders.bookkaro.assistant.repository.PolicyChunkVectorRepository;
+import com.hungrycoders.bookkaro.contracts.assistant.PolicyDocumentChanged;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.embedding.EmbeddingModel;
@@ -18,6 +19,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -35,11 +37,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * When it indexes:
  * <ul>
  *   <li>at start-up: every document whose text (or the embedding model) changed since last time</li>
- *   <li>after an admin uploads or deletes a document ({@link PolicyDocumentChanged})</li>
+ *   <li>after an admin uploads, deletes or re-embeds a document: the {@link PolicyDocumentChanged} event
+ *       comes through the outbox and Kafka, so the upload request returns at once and the embedding runs in
+ *       the background (status PENDING until then)</li>
  * </ul>
- *
- * It is only used when an embedding model is configured ({@code spring.ai.model.embedding}) and indexing
- * worked. Otherwise {@link PolicyKnowledgeBase} uses keyword search, so the chat keeps working.
+ * Safe to receive an event twice: a document whose text did not change is not embedded again (content hash).
+ * Each document's result (EMBEDDED / FAILED + error / NO_MODEL) is saved on the document, so the admin page
+ * shows it. One failing document does not stop the others.
  */
 @Component
 public class PolicyVectorIndex {
@@ -52,7 +56,6 @@ public class PolicyVectorIndex {
     private final TransactionTemplate newTransaction;
     private final String model;
     private final Clock clock;
-    private volatile boolean ready;
 
     PolicyVectorIndex(ObjectProvider<EmbeddingModel> embeddingModel, PolicyChunkVectorRepository rows,
                       PolicyDocumentService documents, PlatformTransactionManager transactions,
@@ -66,9 +69,14 @@ public class PolicyVectorIndex {
         this.clock = clock;
     }
 
-    /** True when vector search can be used. */
+    /** True when an embedding model is configured. */
+    public boolean hasModel() {
+        return embeddings != null;
+    }
+
+    /** Vector search is used only when every switched-on document has its vectors; otherwise keyword search. */
     public boolean isReady() {
-        return ready;
+        return hasModel() && documents.allEnabledEmbedded();
     }
 
     public String modelName() {
@@ -77,65 +85,75 @@ public class PolicyVectorIndex {
 
     // --- indexing
 
+    /** Runs after the built-in documents were copied into the table ({@code @Order(2)}). */
     @EventListener(ApplicationReadyEvent.class)
+    @Order(2)
     public void indexAllDocuments() {
-        if (embeddings == null) {
-            log.info("No embedding model configured: policy search uses keywords");
+        List<PolicyDocument> all = documents.all();
+        if (!hasModel()) {
+            all.forEach(d -> documents.markNoModel(d.name()));
+            log.info("No embedding model configured: policies are found by keyword search");
             return;
         }
-        try {
-            List<PolicyDocument> all = documents.all();
-            int changed = 0;
-            for (PolicyDocument document : all) {
-                if (indexIfChanged(document)) changed++;
-            }
-            List<String> names = all.stream().map(PolicyDocument::name).toList();
-            newTransaction.executeWithoutResult(status -> rows.deleteByDocumentNotIn(names));
-            ready = true;
-            log.info("Policy vector index ready: {} documents, {} re-embedded with {}", all.size(), changed, model);
-        } catch (RuntimeException e) {
-            ready = false;
-            log.warn("Policy vector index not ready, using keyword search: {}", e.toString());
+        int embedded = 0;
+        for (PolicyDocument document : all) {
+            if (index(document, false)) embedded++;
         }
+        List<String> names = all.stream().map(PolicyDocument::name).toList();
+        newTransaction.executeWithoutResult(status -> rows.deleteByDocumentNotIn(names));
+        log.info("Policy vectors: {} documents, {} embedded now with {}, vector search {}", all.size(), embedded,
+                model, isReady() ? "ON" : "OFF (see the admin page)");
     }
 
-    /** Runs after the upload or delete is committed, so the document is really saved. */
-    @TransactionalEventListener
+    /**
+     * Runs when the event arrives from Kafka (after the delivering transaction commits, so the slow embedding call
+     * holds no database transaction open).
+     */
+    @TransactionalEventListener(fallbackExecution = true)
     void onDocumentChanged(PolicyDocumentChanged event) {
-        if (embeddings == null) return;
-        try {
-            documents.find(event.name()).ifPresentOrElse(
-                    this::indexIfChanged,
-                    () -> newTransaction.executeWithoutResult(status -> rows.deleteByDocument(event.name())));
-        } catch (RuntimeException e) {
-            ready = false;   // the index is now out of date: use keyword search until the next restart
-            log.warn("Could not index policy document '{}', using keyword search: {}", event.name(), e.toString());
-        }
+        documents.find(event.documentName()).ifPresentOrElse(
+                document -> {
+                    if (hasModel()) index(document, event.forceReembed());
+                    else documents.markNoModel(document.name());
+                },
+                () -> newTransaction.executeWithoutResult(status -> rows.deleteByDocument(event.documentName())));
     }
 
-    /** Embeds the document's sections and replaces its rows. Returns false when nothing changed. */
-    private boolean indexIfChanged(PolicyDocument document) {
+    /**
+     * Embeds the document's sections and replaces its rows, then saves the status on the document.
+     * Returns true when it embedded, false when nothing changed or it failed.
+     */
+    private boolean index(PolicyDocument document, boolean force) {
         String hash = sha256(model + "\n" + document.content());
-        if (rows.existsByDocumentAndContentHash(document.name(), hash)) return false;
-
-        // 1. Ask the embedding model for one vector per section (a remote call: outside any DB transaction)
-        List<PolicyChunk> chunks = document.chunks();
-        List<float[]> vectors = embeddings.embed(chunks.stream().map(PolicyChunk::indexText).toList());
-
-        // 2. Replace this document's rows in one transaction
-        Instant now = clock.instant();
-        List<PolicyChunkVector> newRows = new ArrayList<>();
-        for (int i = 0; i < chunks.size(); i++) {
-            PolicyChunk chunk = chunks.get(i);
-            newRows.add(new PolicyChunkVector(chunk.id(), document.name(), chunk.title(), chunk.section(),
-                    chunk.content(), hash, model, toVectorText(vectors.get(i)), now));
+        if (!force && rows.existsByDocumentAndContentHash(document.name(), hash)) {
+            documents.markEmbedded(document.name());   // already up to date
+            return false;
         }
-        newTransaction.executeWithoutResult(status -> {
-            rows.deleteByDocument(document.name());
-            rows.flush();   // delete before insert: the ids are the same
-            rows.saveAll(newRows);
-        });
-        return true;
+        try {
+            // 1. Ask the embedding model for one vector per section (a remote call: outside any DB transaction)
+            List<PolicyChunk> chunks = document.chunks();
+            List<float[]> vectors = embeddings.embed(chunks.stream().map(PolicyChunk::indexText).toList());
+
+            // 2. Replace this document's rows in one transaction
+            Instant now = clock.instant();
+            List<PolicyChunkVector> newRows = new ArrayList<>();
+            for (int i = 0; i < chunks.size(); i++) {
+                PolicyChunk chunk = chunks.get(i);
+                newRows.add(new PolicyChunkVector(chunk.id(), document.name(), chunk.title(), chunk.section(),
+                        chunk.content(), hash, model, toVectorText(vectors.get(i)), now));
+            }
+            newTransaction.executeWithoutResult(status -> {
+                rows.deleteByDocument(document.name());
+                rows.flush();   // delete before insert: the ids are the same
+                rows.saveAll(newRows);
+            });
+            documents.markEmbedded(document.name());
+            return true;
+        } catch (RuntimeException e) {
+            log.warn("Could not embed policy '{}': {}", document.name(), e.toString());
+            documents.markFailed(document.name(), e.getMessage() == null ? e.toString() : e.getMessage());
+            return false;
+        }
     }
 
     // --- searching

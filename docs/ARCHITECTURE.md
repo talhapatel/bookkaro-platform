@@ -63,8 +63,9 @@ Prefer **tell**. If booking is down, its events wait in Kafka and are processed 
 | `BookingConfirmed` | booking | notification: e-ticket |
 | `BookingCancelled` | booking | payment: refund; notification |
 | `BookingConfirmationFailed` | booking | payment: refund (the hold had expired) |
+| `PolicyDocumentChanged` | assistant | assistant itself: embeds the uploaded policy in the background |
 
-Topics: `identity-events`, `catalog-events`, `booking-events`, `payment-events` (3 partitions each).
+Topics: `identity-events`, `catalog-events`, `booking-events`, `payment-events`, `assistant-events` (3 partitions each).
 Message key = `booking-<id>`, so all events of one booking stay in order.
 
 ## 4. Booking a ticket (the saga)
