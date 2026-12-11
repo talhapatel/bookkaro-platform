@@ -92,7 +92,7 @@ Oracle VM (k3s):  Argo CD pulls git ─► rolls out ─► gateway ─► 6 ser
    shows a card → **Confirm & pay**. The AI prepares, *you* confirm (**human in the loop**).
 8. As **admin**: schedule a show (overlap → 409), cancel a show → every booking is refunded automatically.
 
-Bonus: `scripts/smoke-test.sh` fires 20 parallel requests at one seat — exactly **one** wins.
+Bonus: `scripts/smoke-test.sh --full` fires 20 parallel requests at one seat — exactly **one** wins.
 
 ---
 

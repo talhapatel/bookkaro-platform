@@ -108,7 +108,7 @@ separates a senior answer from a junior one.
 - **Why:** each step is a local transaction; failures are handled by explicit undo steps.
 - **Trade-off:** harder to see the whole flow in one place - so it is drawn in [ARCHITECTURE.md](ARCHITECTURE.md) and
   tested from each side (`BookingFlowIT`, `ShowCancellationIT` in booking; `PaymentFlowIT` in payment) and end to end
-  by `scripts/smoke-test.sh` in CI.
+  by `scripts/smoke-test.sh --full` (CI runs the quick version).
 - **Where:** `BookingService.confirmPaid`, `booking/event/PaymentEventsListener`, `payment/event/RefundListener`.
 
 ## <a id="adr-007"></a>ADR-007 No double booking: one atomic conditional UPDATE
@@ -265,7 +265,7 @@ separates a senior answer from a junior one.
 
 - **Decision:** each service's `*IT` tests start only that service with a real Postgres. Other services are replaced:
   their events are injected with `receive(...)`, our events are checked in the outbox, HTTP neighbours are `@Primary`
-  fakes. One CI job starts everything with Docker Compose and runs `scripts/smoke-test.sh`.
+  fakes. One CI job starts everything with Docker Compose and runs a quick `scripts/smoke-test.sh`.
 - **Why:** fast, independent pipelines per service plus proof that the whole system works together.
 - **Next step:** consumer-driven contract tests (Pact / Spring Cloud Contract).
 - **Where:** `*/src/test/java/.../it/`, `.github/workflows/ci.yml` (job `e2e`).

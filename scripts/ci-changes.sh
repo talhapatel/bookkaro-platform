@@ -67,9 +67,10 @@ for image in "${changed[@]+"${changed[@]}"}"; do
   esac
 done
 
-# The end-to-end test also runs when only the compose file or test scripts changed.
+# The end-to-end test runs when a backend service or the gateway changed (a frontend-only change is covered by the
+# frontend job's own tests), or when only the compose file or test scripts changed.
 e2e=false
-if [ "${#changed[@]}" -gt 0 ]; then
+if [ "${#services[@]}" -gt 0 ] || printf '%s\n' "${changed[@]+"${changed[@]}"}" | grep -qx gateway; then
   e2e=true
 else
   since="${PR_BASE:-${BEFORE:-}}"

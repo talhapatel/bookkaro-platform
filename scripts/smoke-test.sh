@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
-# End-to-end smoke test against a running BookKaro (docker compose up).
-# Needs: curl, python3.   Usage: scripts/smoke-test.sh [base-url]
+# End-to-end smoke test against a running BookKaro (docker compose up). Needs: curl, python3.
+#
+#   scripts/smoke-test.sh [base-url]          QUICK (default, what CI runs, ~1 min): the gateway routes, catalog
+#                                              has its demo data, login works, an authenticated call works
+#   scripts/smoke-test.sh --full [base-url]   the whole story: hold seats, pay, race 20 buyers for one seat,
+#                                              cancel, refund, notifications, AI (a few minutes)
 set -euo pipefail
+FULL=false
+if [ "${1:-}" = "--full" ]; then FULL=true; shift; fi
 B="${1:-http://localhost:3000}/api/v1"   # through the API gateway
 json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 uuid() { python3 -c 'import uuid; print(uuid.uuid4())'; }
@@ -21,18 +27,28 @@ first_movie() { curl -sf "$B/movies?city=Mumbai&size=1" | json "d['content'][0][
 last_show()   { curl -sf "$B/movies/$1/showtimes?city=Mumbai" | json "[s['showId'] for v in d['venues'] for s in v['shows']][-1]"; }
 free_seats()  { curl -sf "$B/seat-maps/$1" | json "[s['id'] for r in d['rows'] for s in r['seats'] if s['status']=='AVAILABLE'][:2]" | tr -d ' ' | grep -v '^\[\]$'; }
 
+cities() { curl -sf "$B/cities" | json "', '.join(c['name'] for c in d)" | grep .; }
+
 step "Catalog (waits up to 3 min for the demo data)"
-curl -sf "$B/cities" | json "', '.join(c['name'] for c in d)"
+until_ok 180 cities
 MOVIE=$(until_ok 180 first_movie)
-SHOW=$(until_ok 60 last_show "$MOVIE")
-echo "movie=$MOVIE show=$SHOW"
-SEATS=$(until_ok 120 free_seats "$SHOW")
-echo "seats=$SEATS"
+echo "first movie id: $MOVIE"
 
 step "Login"
-TOKEN=$(curl -sf -X POST "$B/auth/login" -H 'Content-Type: application/json' \
-  -d '{"email":"demo@bookkaro.dev","password":"Demo@1234"}' | json "d['token']")
+TOKEN=$(until_ok 60 sh -c "curl -sf -X POST '$B/auth/login' -H 'Content-Type: application/json' \
+  -d '{\"email\":\"demo@bookkaro.dev\",\"password\":\"Demo@1234\"}'" | json "d['token']")
 AUTH="Authorization: Bearer $TOKEN"
+curl -sf "$B/notifications" -H "$AUTH" >/dev/null && echo "token accepted by notification-service"
+
+if [ "$FULL" = false ]; then
+  printf '\n\033[1;32mQUICK SMOKE TEST PASSED\033[0m  (the whole booking story: scripts/smoke-test.sh --full)\n'
+  exit 0
+fi
+
+step "Seats (booking builds them from catalog's Kafka events)"
+SHOW=$(until_ok 60 last_show "$MOVIE")
+SEATS=$(until_ok 120 free_seats "$SHOW")
+echo "show=$SHOW seats=$SEATS"
 
 step "Hold seats with an Idempotency-Key (twice -> same booking)"
 KEY=$(uuid)

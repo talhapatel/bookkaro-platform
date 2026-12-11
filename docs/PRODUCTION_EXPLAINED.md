@@ -68,7 +68,7 @@ features and fix reliability.
 | Kafka / Redis | 1 broker / 1 node | 3+ brokers, Redis cluster | a broker can die safely |
 | Secrets | OpenBao + External Secrets | Vault / cloud KMS + rotation | same idea ✅ |
 | Observability | **Grafana Cloud** (free), outside the VM | separate monitoring stack + alerts + on-call | see problems even when the app is down |
-| Startup time | CDS archive in each image (~30-40% faster) | CDS/AOT cache or GraalVM native images | fast scale-up and fast recovery |
+| Startup time | plain `java -jar` (10-minute startup probe) | CDS/AOT cache or GraalVM native images | fast scale-up and fast recovery |
 | Uptime check | **GitHub Actions every 30 min** (new) | probes from many countries every minute | know before customers tell you |
 | Backups | nightly dump on the VM, **+ Object Storage** (new) | point-in-time recovery, other region, tested restores | backups on the same disk die with it |
 | Disaster recovery | rebuild from git + backup | second region, RPO/RTO targets | survive losing a whole region |
@@ -163,7 +163,7 @@ What we changed, and the production idea behind each:
 | CPU *requests* lowered to what the services really need at rest | requests are a **reservation** for the scheduler; limits/bursts are separate |
 | Startup probe 3 → 10 minutes | probes must match the **worst** case (cold start under load), or they cause the outage |
 | CI deploys only changed images (`scripts/ci-changes.sh`) | **small blast radius**: one change → one service restarts |
-| CDS archive in every Java image | **fast start** = fast recovery and fast scaling |
+| CI smoke test made quick; full story by hand | fast feedback on every push, deep checks when you choose |
 | Monitoring in Grafana Cloud, uptime check in GitHub | **observe from outside** what you want to keep alive |
 
 ## 4. When the site is down (runbook)

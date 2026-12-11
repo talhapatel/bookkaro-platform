@@ -14,10 +14,10 @@ push / pull request
  │     unit + ArchUnit + Testcontainers integration tests (real Postgres in Docker)
  ├─ frontend (only if frontend/ changed)            npm ci · lint · test · build
  ├─ k8s                                              kustomize build k8s/overlays/oracle | kubeconform; gitops/ checked
- └─ e2e  (after backend + frontend)                  docker compose up (ALL services) + scripts/smoke-test.sh
+ └─ e2e  (only if a service or the gateway changed)  docker compose up (ALL services) + QUICK scripts/smoke-test.sh
         │
         ▼ all green
- images (one job per CHANGED image)                 docker build (+ CDS training run) · Trivy vulnerability scan
+ images (one job per CHANGED image)                 docker build · Trivy vulnerability scan
         │ only on main
         ▼
  publish to GitHub Container Registry                amd64 + arm64: ghcr.io/<owner>/bookkaro-<name>:<short sha> and :main
@@ -35,8 +35,8 @@ push / pull request
 | **backend** (one per changed service) | each service is tested on its own, in parallel - like separate teams' pipelines | `-am` also builds `common` + `contracts`; `fail-fast: false` so one red service does not hide the others; test reports uploaded on failure |
 | **frontend** | broken UI never reaches main | ESLint (incl. React hooks rules), Vitest, production build |
 | **k8s** | YAML mistakes are caught before a deploy | renders the server overlay, validates each object against the Kubernetes 1.33 schema |
-| **e2e** | proves the services work **together** (gateway routes, Kafka saga, service tokens) | the same `docker compose up` students run; prints logs on failure |
-| **images** (one per changed image) | the deployable artifact = a Docker image per component | one Dockerfile with `SERVICE` build arg for all services; a **CDS training run** saves the loaded classes so the service starts ~30-40% faster; layer cache in GitHub (`type=gha`); Trivy scan |
+| **e2e** | proves the services work **together** (gateway routes, data, login, tokens) | the same `docker compose up` students run, then a **quick** smoke test (~1 min). The full story (hold, pay, race, refund, AI) is `scripts/smoke-test.sh --full`, run by hand. Prints logs on failure |
+| **images** (one per changed image) | the deployable artifact = a Docker image per component | one Dockerfile with `SERVICE` build arg for all services; layer cache in GitHub (`type=gha`); Trivy scan |
 | **publish** (steps in images) | CD: `main` always has fresh images | built for Intel/AMD **and** ARM (the Oracle server); `GITHUB_TOKEN` (`packages: write`) - no secret to create |
 | **gitops** | tells the server which version to run, without logging in to it | edits only the changed images' `newTag:` lines, commits `deploy: oracle -> <sha> (booking-service, frontend) [skip ci]` |
 
@@ -51,7 +51,7 @@ Other settings worth knowing:
 
 ```
             ▲  few, slow, most realistic
-            │   e2e: scripts/smoke-test.sh ..... ALL services in Docker, through the gateway (incl. a 20-way seat race)
+            │   e2e: scripts/smoke-test.sh ..... ALL services in Docker, through the gateway (--full adds a 20-way seat race)
             │   *IT (Testcontainers) .......... ONE service + real Postgres, neighbours replaced by fakes / events
             │   ArchitectureTest (ArchUnit) ... layers inside each service
             │   *Test (JUnit) ................. pure business logic, milliseconds each
@@ -64,7 +64,7 @@ Other settings worth knowing:
 | Architecture | `./mvnw test` | nothing | `ArchitectureTest` in every service |
 | Integration | `./mvnw verify` (Failsafe, `*IT`) | Docker | `BookingFlowIT`, `SeatConcurrencyIT`, `PaymentFlowIT`, `HostedPaymentIT`, `CatalogIT`, `IdentityIT`, `NotificationIT`, `AssistantBookingIT`, `McpServerIT` |
 | Frontend | `npm test` (Vitest) | nothing | `seatSelection.test.js`, `format.test.js`, `withErrorBoundary.test.jsx` |
-| End-to-end | `scripts/smoke-test.sh` | running system (`docker compose up -d --build`) | browse → hold → declined card → UPI → CONFIRMED → race → cancel → refund → notifications → AI |
+| End-to-end | `scripts/smoke-test.sh` (quick in CI) / `--full` by hand | running system (`docker compose up -d --build`) | browse → hold → declined card → UPI → CONFIRMED → race → cancel → refund → notifications → AI |
 
 One service only: `./mvnw -pl services/payment-service -am verify`.
 

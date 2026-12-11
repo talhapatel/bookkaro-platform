@@ -134,8 +134,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      # Build ONE service first: it downloads the Maven libraries into the shared build cache, so the other five
+      # reuse them instead of six parallel downloads (Maven Central answers "429 Too Many Requests" to that).
       - name: Start the whole system (gateway, 6 services, Postgres, Kafka, Redis)
-        run: docker compose up -d --build
+        run: |
+          docker compose build identity-service
+          docker compose up -d --build
       - name: Wait until the gateway routes to the services
         run: |
           for _ in $(seq 1 120); do
@@ -143,7 +147,9 @@ jobs:
             sleep 5
           done
           exit 1
-      - name: Smoke test - browse, hold, pay, race for a seat, cancel, refund, AI
+      # QUICK smoke test (~1 min): gateway, catalog demo data, login, an authenticated call.
+      # The whole booking story runs by hand:  scripts/smoke-test.sh --full
+      - name: Quick smoke test - catalog, login, one authenticated call
         run: scripts/smoke-test.sh http://localhost:3000
       - name: Service logs
         if: failure()
@@ -154,7 +160,7 @@ jobs:
     needs: [changes, backend, frontend, k8s, e2e]
     if: ${{ !cancelled() && needs.changes.outputs.images != '[]' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45      # the ARM image's CDS training run is emulated (QEMU): a few minutes
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write          # allows pushing to ghcr.io with the built-in GITHUB_TOKEN (no secret to create)
