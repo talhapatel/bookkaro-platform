@@ -164,9 +164,12 @@ jobs:
       matrix:
         name: ${{ fromJSON(needs.changes.outputs.images) }}
     env:
-      # backend/Dockerfile builds every Java module; the gateway image keeps its historical name "gateway".
-      CONTEXT: ${{ (endsWith(matrix.name, '-service') || matrix.name == 'gateway') && 'backend' || matrix.name }}
+      # Java images: the jar is built here and copied into the image (backend/Dockerfile, target "prebuilt").
+      # The gateway image keeps its historical name "gateway".
       SERVICE: ${{ matrix.name == 'gateway' && 'gateway-service' || endsWith(matrix.name, '-service') && matrix.name || '' }}
+      CONTEXT: ${{ matrix.name == 'frontend' && 'frontend' || 'image' }}
+      DOCKERFILE: ${{ matrix.name == 'frontend' && 'frontend/Dockerfile' || 'backend/Dockerfile' }}
+      TARGET: ${{ matrix.name == 'frontend' && '' || 'prebuilt' }}
       # ghcr.io names must be lowercase
       IMAGE: ghcr.io/${{ github.repository_owner }}/bookkaro-${{ matrix.name }}
       PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
@@ -176,13 +179,27 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - name: Lowercase image name
         run: echo "IMAGE=${IMAGE,,}" >> "$GITHUB_ENV"
+      # Maven runs on the runner with the cached ~/.m2, not inside Docker,
+      # so 8 parallel image builds don't hit Maven Central rate limits (HTTP 429).
+      - uses: actions/setup-java@v4
+        if: env.SERVICE != ''
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Build the jar
+        if: env.SERVICE != ''
+        run: |
+          mvn -B -ntp -q -f backend/pom.xml -DskipTests -pl services/$SERVICE -am package
+          mkdir -p image
+          cp backend/services/$SERVICE/target/$SERVICE.jar image/app.jar
       - name: Build ${{ matrix.name }} image
         uses: docker/build-push-action@v6
         with:
           context: ${{ env.CONTEXT }}
+          file: ${{ env.DOCKERFILE }}
+          target: ${{ env.TARGET }}
           build-args: |
-            SERVICE=${{ env.SERVICE }}
-            MAVEN_SCOPE=${{ env.SERVICE != '' && format('-pl services/{0} -am', env.SERVICE) || '' }}
             VITE_PUBLIC_DEMO=true
             BUILD_SHA=${{ github.sha }}
             BUILD_TIME=${{ github.event.head_commit.timestamp }}
@@ -214,9 +231,9 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: ${{ env.CONTEXT }}
+          file: ${{ env.DOCKERFILE }}
+          target: ${{ env.TARGET }}
           build-args: |
-            SERVICE=${{ env.SERVICE }}
-            MAVEN_SCOPE=${{ env.SERVICE != '' && format('-pl services/{0} -am', env.SERVICE) || '' }}
             VITE_PUBLIC_DEMO=true
             BUILD_SHA=${{ github.sha }}
             BUILD_TIME=${{ github.event.head_commit.timestamp }}
