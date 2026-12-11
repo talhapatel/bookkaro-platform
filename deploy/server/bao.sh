@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run any OpenBao command as root on the server. Examples:
 #   bash deploy/server/bao.sh kv get secret/bookkaro/app
-#   bash deploy/server/bao.sh kv patch secret/bookkaro/assistant OPENAI_CHAT_MODEL=openai/gpt-oss-120b
+#   bash deploy/server/bao.sh kv patch secret/bookkaro/assistant OPENAI_CHAT_MODEL=qwen/qwen3.8-27b
 # The app picks up a change within 15 minutes. To apply it now:
 #   kubectl -n bookkaro annotate externalsecret bookkaro-secrets force-sync=$(date +%s) --overwrite
 #   kubectl -n bookkaro rollout restart deploy

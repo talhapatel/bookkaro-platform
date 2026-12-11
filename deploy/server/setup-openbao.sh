@@ -92,8 +92,8 @@ if ! bao kv get secret/bookkaro/assistant </dev/null >/dev/null 2>&1; then
   "AI_PROVIDER_LABEL": "groq",
   "OPENAI_API_KEY": "$GROQ_KEY",
   "OPENAI_BASE_URL": "https://api.groq.com/openai/v1",
-  "OPENAI_CHAT_MODEL": "openai/gpt-oss-20b",
-  "OPENAI_MODELS": "openai/gpt-oss-20b,openai/gpt-oss-120b"
+  "OPENAI_CHAT_MODEL": "qwen/qwen3.8-27b",
+  "OPENAI_MODELS": "qwen/qwen3.8-27b"
 }
 EOF
   else

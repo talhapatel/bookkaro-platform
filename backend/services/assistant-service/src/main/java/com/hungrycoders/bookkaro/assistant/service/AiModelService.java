@@ -38,8 +38,8 @@ public class AiModelService {
             "llama3.2:3b", "balanced alternative (~2 GB)",
             "qwen2.5:7b", "best for booking by chat (~4.7 GB, 16 GB RAM)",
             "gpt-4o-mini", "fast and reliable (OpenAI, paid)",
-            "openai/gpt-oss-20b", "free on Groq, very fast, good with tools",
-            "openai/gpt-oss-120b", "free on Groq, smarter, lower daily limit");
+            "qwen/qwen3.8-27b", "free on Groq, fast, good with tools",
+            "openai/gpt-oss-20b", "on Groq; tool calls fail (Groq rejects its reasoning field)");
 
     private final boolean enabled;
     private final String provider;
