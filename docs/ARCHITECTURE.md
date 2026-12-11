@@ -70,7 +70,7 @@ check sit **outside** the server on purpose: they must keep working when it dies
                   │ identity │ │ catalog  │ │ booking  │ │ payment  │ │notification │ │ assistant  │
                   │  :8081   │ │  :8082   │ │  :8083   │ │  :8084   │ │   :8085     │ │  :8086     │
                   └────┬─────┘ └────┬─────┘ └────┬─────┘ └────┬─────┘ └──────┬──────┘ └─────┬──────┘
-                       │ own DB     │ own DB     │ own DB     │ own DB       │ own DB       │ own DB (+pgvector)
+                       │ own DB     │ own DB     │ own DB     │ own DB       │ own DB       │ own DB      
                   identity_db  catalog_db  booking_db  payment_db  notification_db  assistant_db
                                       (six databases on one Postgres server)
 
@@ -163,7 +163,7 @@ provider_reference, failure_reason, refunded_amount, version)
 **notification_db** - `notification.notification` (id, user_id, type, title, body, created_at, read_at)
 
 **assistant_db** - `assistant.chat_message` (conversation memory), `assistant.pending_action` (what the AI prepared,
-waiting for the human to confirm), `assistant.policy_document` (admin-uploaded RAG documents) and, when embeddings are on, `assistant.policy_chunk` (text + pgvector embedding).
+waiting for the human to confirm), `assistant.policy_document` (admin-uploaded RAG documents).
 
 ### The price of separate databases (and how we pay it)
 

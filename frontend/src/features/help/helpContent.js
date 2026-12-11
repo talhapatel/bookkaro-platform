@@ -91,7 +91,7 @@ export const SCREEN_CONCEPTS = [
   },
   {
     screen: 'AI chat (✨ bottom right)',
-    concepts: ['RAG (policy documents -> pgvector)', 'Tool calling (LLM calls Java methods)', 'Human in the loop: AI prepares, you confirm', 'Chat memory in Postgres', 'Timeout + circuit breaker + fallback', 'MCP server for external AI clients'],
+    concepts: ['RAG (policy documents -> keyword search)', 'Tool calling (LLM calls Java methods)', 'Human in the loop: AI prepares, you confirm', 'Chat memory in Postgres', 'Timeout + circuit breaker + fallback', 'MCP server for external AI clients'],
     where: 'assistant: AssistantService, BookKaroTools, ActionService, BookKaroMcpServer',
   },
 ]
@@ -214,7 +214,7 @@ export const SCENARIOS = [
     steps: ['Admin -> AI & RAG -> Upload document -> "Use sample" -> Upload & index', 'Click the document to see its chunks', 'Ask the chat the question below'],
     ask: 'How much is the popcorn combo?',
     observe: 'The answer cites "Food and Beverages". Delete the document and ask again - the AI no longer knows.',
-    concept: 'RAG ingestion: chunk on headings -> index (keywords or embeddings) -> retrieve -> cite.',
+    concept: 'RAG ingestion: chunk on headings -> index (keywords) -> retrieve -> cite.',
   },
   {
     id: 'model-picker',

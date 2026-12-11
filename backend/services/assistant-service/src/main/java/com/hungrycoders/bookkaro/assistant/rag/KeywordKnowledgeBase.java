@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
  * Great for understanding what embeddings improve on: "refund" will NOT match "money back" here,
  * but an embedding model knows they mean the same thing.
  */
-public class KeywordKnowledgeBase implements PolicyKnowledgeBase {
+public class KeywordKnowledgeBase {
 
     private static final Set<String> STOP_WORDS = Set.of("a", "an", "the", "is", "are", "i", "my", "me", "can", "do",
             "does", "to", "of", "for", "in", "on", "and", "or", "what", "how", "if", "it", "be", "will", "with", "you",
@@ -32,7 +32,6 @@ public class KeywordKnowledgeBase implements PolicyKnowledgeBase {
         this.vectors = termCounts.stream().map(this::weigh).toList();
     }
 
-    @Override
     public List<RetrievedChunk> search(String question, int topK) {
         Map<String, Double> query = weigh(termCounts(question));
         return java.util.stream.IntStream.range(0, chunks.size())
@@ -41,11 +40,6 @@ public class KeywordKnowledgeBase implements PolicyKnowledgeBase {
                 .sorted(Comparator.comparingDouble(RetrievedChunk::score).reversed())
                 .limit(topK)
                 .toList();
-    }
-
-    @Override
-    public String strategyName() {
-        return "keyword-tfidf";
     }
 
     private Map<String, Double> weigh(Map<String, Integer> counts) {

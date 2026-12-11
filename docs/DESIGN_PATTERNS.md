@@ -46,7 +46,6 @@ sentences, *where* to look, and *why* we needed it. Open the file next to this p
 | `PaymentGateway` | `MockCardGateway`, `MockUpiGateway` | payment method |
 | `NotificationChannel` | `EmailChannel`, `SmsChannel`, `InAppChannel` | all of them, fan-out |
 | `EventTransport` | `InProcessEventTransport`, `KafkaEventTransport` | `bookkaro.events.transport` |
-| `PolicyKnowledgeBase` | `KeywordKnowledgeBase`, `PgVectorKnowledgeBase` | is an embedding model configured? |
 
 ### Chain of Responsibility / Pipeline — "pass the work along a line of steps"
 - `PricingEngine` runs `SeatPriceRule` → `ConvenienceFeeRule` → `CouponDiscountRule` (ordered with `@Order`).
@@ -64,11 +63,12 @@ sentences, *where* to look, and *why* we needed it. Open the file next to this p
 ### Decorator — "wrap an object to add behaviour"
 - `PaymentGatewayRouter` wraps every gateway call in a **circuit breaker** without changing the gateways.
 
-### Proxy — "a stand-in that controls access to the real thing"
-- `UpgradingKnowledgeBase` starts with keyword search and silently switches to vector search once the
-  embedding model is ready. Callers never notice.
+### Template — "a fixed text with blanks to fill"
+- `PromptTemplates` loads `prompts/chat-system.txt` and fills `{customer}`, `{city}`, `{policies}`: prompts live
+  in text files, not in Java strings.
 
 ### Facade — "one simple door into a complex room"
+- `ChatAgent` hides the prompt, history, tools and timeout behind one `ask(...)` method.
 - `CatalogQueries` hides repositories, joins and entities behind 4 methods returning snapshots.
 
 ### Observer / Publish–Subscribe
@@ -152,6 +152,6 @@ sentences, *where* to look, and *why* we needed it. Open the file next to this p
 
 - **S**ingle responsibility — `SeatMapService` only builds seat maps; `BookingService` only changes bookings.
 - **O**pen/closed — new `PricingRule`, `NotificationChannel`, `PaymentGateway` or `PublicEndpoints` = new class, no edits.
-- **L**iskov — any `PolicyKnowledgeBase` works wherever one is expected (keyword, pgvector, upgrading proxy).
+- **L**iskov — any `PaymentGateway` works wherever one is expected (card, UPI, Razorpay, Stripe).
 - **I**nterface segregation — `BookingQueries` exposes 3 read methods, not the whole booking service.
 - **D**ependency inversion — `BookingService` depends on `EventPublisher` (interface), not on Kafka.

@@ -1,0 +1,4 @@
+Extract movie search filters from the user's text.
+Known cities: {cities}. Known languages: {languages}. Known genres: {genres}.
+Use null for anything not mentioned. titleKeywords = words of a specific movie title only,
+never generic words like "movie" or "film". Normalise values to the known lists.

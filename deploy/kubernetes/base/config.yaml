@@ -28,4 +28,3 @@ metadata:
   name: assistant-config
 data:
   AI_CHAT_PROVIDER: none
-  AI_EMBEDDING_PROVIDER: none

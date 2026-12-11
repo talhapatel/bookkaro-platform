@@ -184,11 +184,11 @@ separates a senior answer from a junior one.
 - **Why:** one clear behaviour that is easy to explain; the rest of the site works without the AI.
 - **Where:** `assistant/service/AssistantService.answer`, `AiModelService.smallerModelThan`, [GEN_AI.md](GEN_AI.md).
 
-## <a id="adr-016"></a>ADR-016 RAG: keyword search first, vectors when ready, documents managed by admins
+## <a id="adr-016"></a>ADR-016 RAG: keyword search, documents managed by admins
 
-- **Decision:** policies are Markdown, chunked by `##` heading. Search starts with keywords (TF-IDF) and upgrades to
-  pgvector embeddings when the embedding model is available. Admins upload documents at runtime (Admin > AI & RAG).
-- **Why:** works without any model, improves with one; knowledge is updated without a redeploy.
+- **Decision:** policies are Markdown, chunked by `##` heading and searched with keywords (TF-IDF). Admins upload
+  documents at runtime (Admin > AI & RAG). An earlier pgvector option was removed to keep the code simple.
+- **Why:** a few dozen sections don't need a vector database; knowledge is updated without a redeploy.
 - **Where:** `assistant/rag/*`, `resources/assistant/policies/`, `PolicyRetrievalTest`.
 
 ## <a id="adr-017"></a>ADR-017 MCP server reuses the chat's tools

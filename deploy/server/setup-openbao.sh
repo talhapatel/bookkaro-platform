@@ -88,7 +88,6 @@ if ! bao kv get secret/bookkaro/assistant </dev/null >/dev/null 2>&1; then
     bao kv put secret/bookkaro/assistant - >/dev/null <<EOF
 {
   "AI_CHAT_PROVIDER": "openai",
-  "AI_EMBEDDING_PROVIDER": "none",
   "AI_PROVIDER_LABEL": "groq",
   "OPENAI_API_KEY": "$GROQ_KEY",
   "OPENAI_BASE_URL": "https://api.groq.com/openai/v1",
@@ -97,7 +96,7 @@ if ! bao kv get secret/bookkaro/assistant </dev/null >/dev/null 2>&1; then
 }
 EOF
   else
-    echo '{"AI_CHAT_PROVIDER": "none", "AI_EMBEDDING_PROVIDER": "none"}' | bao kv put secret/bookkaro/assistant - >/dev/null
+    echo '{"AI_CHAT_PROVIDER": "none"}' | bao kv put secret/bookkaro/assistant - >/dev/null
   fi
   echo "Created secret/bookkaro/assistant"
 fi

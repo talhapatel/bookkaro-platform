@@ -13,7 +13,7 @@ it owns no movies or seats - its tools call catalog-, booking- and payment-servi
 | **Token** | ~¾ of a word. Models have a *context window* (max tokens per request) and cost is per token. |
 | **Temperature** | Randomness. We use 0.2: factual, repeatable answers. |
 | **Embedding** | A list of numbers (e.g. 768) representing the *meaning* of a text. Similar meaning → nearby vectors. |
-| **Vector store** | A database that finds the nearest vectors fast (here: Postgres + **pgvector**). |
+| **Vector store** | A database that finds the nearest vectors fast (e.g. Postgres + pgvector). BookKaro uses keyword search instead. |
 | **RAG** | Retrieval-Augmented Generation: fetch relevant documents, put them in the prompt, then generate. |
 | **Tool calling** | The model asks *our code* to run a function (e.g. `findShowtimes`) and uses the result. |
 | **Hallucination** | A confident but invented answer. RAG + tools + strict prompts reduce it. |
@@ -25,7 +25,6 @@ Spring AI hides providers behind `ChatModel` / `EmbeddingModel`. Selection is pu
 
 ```yaml
 spring.ai.model.chat: ollama        # or openai, or none
-spring.ai.model.embedding: ollama   # or openai, or none
 ```
 
 `AssistantService` receives `ObjectProvider<ChatModel>`; if none is configured the chat replies that the AI isn't
@@ -67,7 +66,7 @@ The same data is at `GET /api/v1/assistant/status` (`AiDiagnostics`):
 | The model "forgot" which `showId` it showed in the previous turn (tool results are not stored in memory) | a short "shows already listed" note is kept in memory and added to the next system prompt |
 | History was placed **before** the system prompt by the memory advisor — small models then ignore the rules | memory is assembled by hand: `[system] [history] [question]` |
 | Up to 3 policy chunks in every prompt, even for "book 2 seats" | relative cut-off: only chunks scoring ≥ 50 % of the best one, max 2 |
-| A vague prompt that big models tolerate but 3B models don't | numbered recipe in `SYSTEM_PROMPT` ("HOW TO BOOK" a-e) |
+| A vague prompt that big models tolerate but 3B models don't | numbered recipe in `prompts/chat-system.txt` ("HOW TO BOOK" a-e) |
 | "yes" was sent to the LLM to interpret | `ConfirmationIntent`: exact yes/no words are handled in plain Java |
 | No way to see why AI is off | `AiDiagnostics` + status line in the chat |
 | MCP offered 5 anonymous read tools only | 9 tools with safety hints, user from the JWT, resources and prompt templates |
@@ -91,42 +90,30 @@ message ──► the AI with the chosen model calls tools (findShowtimes, holdS
 
 ## 2. RAG — answering policy questions from OUR documents
 
-Policies live in `src/main/resources/assistant/policies/*.md` and the code enforces the same rules
-(e.g. `TieredRefundPolicy` = `cancellation-and-refunds.md`). The pipeline:
+Policies live in `src/main/resources/assistant/policies/*.md` (plus documents an admin uploads).
+For each question:
 
-```mermaid
-flowchart LR
-    A[Markdown policies] -->|1. chunk by ## heading| B[PolicyChunk x ~25]
-    B -->|2. embed| C[float vectors]
-    C -->|3. store| D[(assistant.policy_chunk<br/>pgvector)]
-    Q[User question] -->|4. embed| QV[query vector]
-    QV -->|5. nearest neighbours<br/>embedding <=> query| D
-    D -->|6. top-3 chunks| P[System prompt<br/>POLICY CONTEXT]
-    P -->|7. generate| LLM
+```
+question ──► keyword search (TF-IDF) over every "## " section ──► best 2 sections
+         ──► put them in the prompt as POLICY CONTEXT ──► the model answers and names the section
 ```
 
 | Step | Code |
 |---|---|
-| 1. Load + chunk | `PolicyDocumentLoader` (split on `## ` headings → small, focused chunks) |
-| 2–3. Embed + store, only when text/model changed (content hash) | `PgVectorKnowledgeBase.ingest` |
-| 4–6. Similarity search, `1 - cosine distance` as score, minimum score filter | `PgVectorKnowledgeBase.search` |
-| Fallback without embeddings: TF-IDF keyword search | `KeywordKnowledgeBase` |
-| Start with keywords, upgrade to vectors when the model is ready | `UpgradingKnowledgeBase` (Proxy) |
-| 7. Augment + generate, answer **only from context**, cite sources | `AssistantService.SYSTEM_PROMPT`, `AssistantReply.sources` |
+| Load documents and split them on `## ` headings | `PolicyDocumentLoader`, `PolicyDocumentService` |
+| Find the best matching sections | `PolicyKnowledgeBase` → `KeywordKnowledgeBase` (TF-IDF + cosine similarity) |
+| Keep only sections close to the best match | `AssistantService.relevant` |
+| Put them in the prompt | `prompts/chat-system.txt` (`{policies}`), `ChatAgent` |
+| Show the sources under the answer | `AssistantReply.sources` |
 
-**Add your own documents without a redeploy:** Admin > AI & RAG > Upload (Markdown, one `## ` section per topic).
-`PolicyDocumentService` stores it in `assistant.policy_document`, re-chunks everything and calls
-`UpgradingKnowledgeBase.reload()` (keyword index rebuilt; with pgvector only new/changed chunks are embedded).
-Other app instances notice within 30 s. The same documents are MCP resources (`bookkaro://policies/{name}`).
+**Add a document without a redeploy:** Admin > AI & RAG > Upload (Markdown, one `## ` section per topic).
+It is saved with JPA (`UploadedDocument`, table `assistant.policy_document`) and is searched from the next
+question on: the small index is rebuilt for every question.
 
-**Evaluate retrieval like code:** `PolicyRetrievalTest` asserts that typical questions retrieve the right
-section in the top 3. Run the same idea against pgvector to compare embedding models or chunk sizes.
+**Evaluate retrieval like code:** `PolicyRetrievalTest` checks that typical questions find the right section in the top 3.
 
-Things to try:
-- Ask *"can I get my money back?"* with `AI_RAG_STORE=keyword` vs pgvector — embeddings understand that
-  "money back" ≈ "refund"; keywords don't.
-- Change the chunking to fixed-size windows with overlap; does the test still pass?
-- Add an HNSW index for large corpora: `create index on assistant.policy_chunk using hnsw (embedding vector_cosine_ops);`
+Next step for a bigger document set: embeddings and a vector store (e.g. Spring AI's `PgVectorStore`), which
+understand that "money back" means "refund"; keyword search doesn't.
 
 ## 3. Tool calling — live data and actions, without hallucinations
 
@@ -175,7 +162,7 @@ and suggests another show. `BookKaroToolsTest` calls the tools exactly the way t
 ## 4. Conversation memory
 
 `MessageWindowChatMemory` keeps the last 12 messages per conversation in Postgres
-(`JdbcChatMemoryRepository`, table `assistant.chat_message`), so memory survives restarts and works across
+(`JpaChatMemoryRepository` with the JPA entity `ChatMessage`, table `assistant.chat_message`), so memory survives restarts and works across
 instances. The key is `userId:conversationId` so nobody can read someone else's chat.
 
 We assemble the prompt ourselves (no advisor) so the order is always `[one system message] [history] [question]`.
@@ -258,7 +245,7 @@ prompts and the Bearer token over real JSON-RPC.
 ## 8. Exercises (do them in order)
 
 1. Add a tool `topRatedMovies(city, limit)` and ask *"best rated movie in Pune?"*.
-2. Add a policy document `food-and-beverages.md`; restart; ask about popcorn combos. (Re-embedding happens automatically.)
+2. Upload a policy document `food-and-beverages` in Admin > AI & RAG; ask about popcorn combos.
 3. Switch to OpenAI (`.env`) and compare answer quality and latency.
 4. Add a prepare tool `changeSeats(bookingId, category)` that follows the same pending-action pattern.
 5. Write a RAG evaluation that also checks the **answer** contains "50%" for a 5-hour cancellation question (LLM-as-judge).

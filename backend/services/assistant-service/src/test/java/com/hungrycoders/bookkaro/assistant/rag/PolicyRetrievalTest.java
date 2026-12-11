@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * A mini "retrieval evaluation": for typical customer questions, the right policy section must be
- * in the top 3 results. Run the same idea against the pgvector store to compare embedding models.
+ * in the top 3 results.
  */
 class PolicyRetrievalTest {
 

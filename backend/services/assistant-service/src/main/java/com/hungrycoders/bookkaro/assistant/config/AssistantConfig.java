@@ -1,56 +1,29 @@
 package com.hungrycoders.bookkaro.assistant.config;
 
-import com.hungrycoders.bookkaro.assistant.repository.JdbcChatMemoryRepository;
-import com.hungrycoders.bookkaro.assistant.rag.PgVectorKnowledgeBase;
-import com.hungrycoders.bookkaro.assistant.rag.PolicyDocumentService;
-import com.hungrycoders.bookkaro.assistant.rag.UpgradingKnowledgeBase;
+import com.hungrycoders.bookkaro.assistant.repository.JpaChatMemoryRepository;
 import com.hungrycoders.bookkaro.common.security.PublicEndpoints;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
-import org.springframework.ai.embedding.EmbeddingModel;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.util.List;
 
-/** Assistant beans. Each one falls back to a working default when no model is configured. */
 @Configuration
 @EnableConfigurationProperties(AssistantProperties.class)
 class AssistantConfig {
 
-    private static final Logger log = LoggerFactory.getLogger(AssistantConfig.class);
-
-    /**
-     * Policy search: pgvector when an embedding model is configured, keyword search otherwise. Documents come
-     * from {@link PolicyDocumentService} (built-in plus admin uploads).
-     */
+    /** Chat memory: the last N messages of each conversation, saved in Postgres. */
     @Bean
-    UpgradingKnowledgeBase policyKnowledgeBase(PolicyDocumentService documents, ObjectProvider<EmbeddingModel> embeddingModel,
-                                               JdbcClient db, AssistantProperties props) {
-        EmbeddingModel model = embeddingModel.getIfAvailable();
-        if ("keyword".equals(props.ragStore()) || model == null) {
-            log.info("RAG strategy: keyword TF-IDF");
-            return new UpgradingKnowledgeBase(documents::allChunks, null, 60);
-        }
-        // keyword search until the embedding model responds, then pgvector
-        return new UpgradingKnowledgeBase(documents::allChunks,
-                () -> new PgVectorKnowledgeBase(db, model, props.embeddingModel(), props.minRetrievalScore()), 60);
-    }
-
-    /** Chat memory: the last N messages per conversation, stored in Postgres. */
-    @Bean
-    ChatMemory chatMemory(AssistantProperties props, JdbcClient db) {
+    ChatMemory chatMemory(JpaChatMemoryRepository repository, AssistantProperties props) {
         return MessageWindowChatMemory.builder()
-                .chatMemoryRepository(new JdbcChatMemoryRepository(db))
+                .chatMemoryRepository(repository)
                 .maxMessages(props.memoryMessages())
                 .build();
     }
 
+    /** Endpoints that work without logging in. */
     @Bean
     PublicEndpoints assistantPublicEndpoints() {
         return () -> List.of(

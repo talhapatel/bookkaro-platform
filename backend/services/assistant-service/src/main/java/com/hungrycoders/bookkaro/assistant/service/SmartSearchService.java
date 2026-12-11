@@ -1,6 +1,7 @@
 package com.hungrycoders.bookkaro.assistant.service;
 
 import com.hungrycoders.bookkaro.assistant.config.AssistantProperties;
+import com.hungrycoders.bookkaro.assistant.prompt.PromptTemplates;
 import com.hungrycoders.bookkaro.contracts.catalog.CatalogQueries;
 import com.hungrycoders.bookkaro.contracts.catalog.CatalogQueries.MovieCard;
 import com.hungrycoders.bookkaro.common.ratelimit.RateLimiter;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -36,15 +38,17 @@ public class SmartSearchService {
     private final CircuitBreaker breaker;
     private final RateLimiter rateLimiter;
     private final AssistantProperties props;
+    private final PromptTemplates prompts;
 
     SmartSearchService(ObjectProvider<ChatModel> chatModel, ObjectProvider<ChatClient.Builder> builder,
                        CatalogQueries catalog, CircuitBreakerRegistry breakers, RateLimiter rateLimiter,
-                       AssistantProperties props) {
+                       AssistantProperties props, PromptTemplates prompts) {
         this.chat = chatModel.getIfAvailable() == null ? null : builder.getObject().build();
         this.catalog = catalog;
         this.breaker = breakers.circuitBreaker("llm");
         this.rateLimiter = rateLimiter;
         this.props = props;
+        this.prompts = prompts;
     }
 
     public SmartSearchResult search(String query, String clientKey) {
@@ -72,15 +76,13 @@ public class SmartSearchService {
     }
 
     private SearchCriteria extractWithModel(String text) {
-        String cities = String.join(", ", catalog.cityNames());
+        String systemPrompt = prompts.render("smart-search", Map.of(
+                "cities", String.join(", ", catalog.cityNames()),
+                "languages", String.join(", ", LANGUAGES),
+                "genres", String.join(", ", GENRES)));
         try {
             return breaker.executeCallable(() -> CompletableFuture.supplyAsync(() -> chat.prompt()
-                            .system("""
-                                    Extract movie search filters from the user's text.
-                                    Known cities: %s. Known languages: %s. Known genres: %s.
-                                    Use null for anything not mentioned. titleKeywords = words of a specific movie title only,
-                                    never generic words like "movie" or "film". Normalise values to the known lists."""
-                                    .formatted(cities, LANGUAGES, GENRES))
+                            .system(systemPrompt)
                             .user(text)
                             .call()
                             .entity(SearchCriteria.class))

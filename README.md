@@ -5,7 +5,7 @@ Java microservices, Kafka, React, Gen AI, Docker, Kubernetes and CI/CD - every d
 
 - **Backend:** Java 21 · Spring Boot 4 · **6 microservices** · Spring Data JPA · Spring Security (JWT) · Flyway · PostgreSQL (database per service) · **Kafka** · Redis · Resilience4j
 - **Gateway & platform:** Spring Cloud Gateway (JWT check, Redis rate limit) · Docker Compose · Kubernetes (k3s, Kustomize) · Traefik ingress + cert-manager · Argo CD · OpenBao · GitHub Actions → GHCR
-- **Gen AI:** Spring AI 2 · free Groq / Gemini APIs or local Ollama · RAG with pgvector · tool calling · chat memory · structured output · MCP server
+- **Gen AI:** Spring AI 2 · free Groq / Gemini APIs or local Ollama · RAG (keyword search) · tool calling · chat memory · structured output · MCP server
 - **Frontend:** React 19 · Vite · React Router · TanStack Query · Tailwind CSS
 
 | Browse | Seat selection | Ticket + AI assistant |

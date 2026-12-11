@@ -18,6 +18,11 @@ import java.util.UUID;
 public record AssistantReply(String conversationId, String answer, String mode, List<String> sources,
                              List<ShowOption> shows, List<ActionCard> actions, List<String> toolsUsed) {
 
+    /** A reply that is only text, e.g. "the AI is off". */
+    public static AssistantReply text(String conversationId, String answer, String mode, List<String> toolsUsed) {
+        return new AssistantReply(conversationId, answer, mode, List.of(), List.of(), List.of(), toolsUsed);
+    }
+
     public record ActionCard(UUID id, String type, String summary, String confirmLabel, String rejectLabel,
                              long bookingId, Instant expiresAt) {
 

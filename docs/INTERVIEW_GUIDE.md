@@ -108,7 +108,7 @@ call outside, save result (`PaymentService`).
 PendingAction; money moves only when the human confirms - plain Java, no LLM. Protects against hallucination and
 prompt injection.
 **Q: What is RAG and why?** Retrieve relevant policy chunks, put them in the prompt, answer from them - no
-hallucinated refund rules, updatable without retraining. Keyword search first, pgvector when embeddings are on.
+hallucinated refund rules, updatable without retraining. Keyword search (TF-IDF); a vector store is the next step for large document sets.
 **Q: Slow model?** 60 s timeout → smaller model → deterministic rules; circuit breaker per model. Free options:
 Groq/Gemini (OpenAI-compatible API) or local Ollama.
 **Q: What is MCP?** A standard protocol to expose tools/resources/prompts to any AI client (Claude Desktop, IDEs);

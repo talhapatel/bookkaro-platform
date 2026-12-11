@@ -1,6 +1,7 @@
 package com.hungrycoders.bookkaro.it;
 
-import com.hungrycoders.bookkaro.assistant.repository.JdbcChatMemoryRepository;
+import com.hungrycoders.bookkaro.assistant.repository.JpaChatMemoryRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -13,9 +14,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Conversation memory survives restarts and is shared by all instances because it lives in Postgres. */
 class ChatMemoryIT extends IntegrationTest {
 
+    @Autowired
+    JpaChatMemoryRepository repository;
+
     @Test
     void storesReplacesAndDeletesAConversation() {
-        var repository = new JdbcChatMemoryRepository(db);
         String id = "42:" + java.util.UUID.randomUUID();
 
         repository.saveAll(id, List.of(new UserMessage("Shows in Pune?"), new AssistantMessage("RRR at 8:30 PM")));

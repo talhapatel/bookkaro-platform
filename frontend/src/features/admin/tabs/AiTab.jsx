@@ -7,7 +7,7 @@ import { adminApi, adminKeys } from '../api'
 /**
  * AI admin:
  *  - Documents: Markdown policy documents used by the assistant. Uploads are chunked on "## " headings and
- *    indexed (keyword or pgvector).
+ *    searched with keyword search (TF-IDF).
  *  - Models: download local Ollama models for the chat model picker.
  */
 export function AiTab() {

@@ -49,7 +49,7 @@ services:
   # --- infrastructure
   postgres:
     restart: unless-stopped
-    image: pgvector/pgvector:pg17          # pgvector is used by assistant-service
+    image: pgvector/pgvector:pg17          # Postgres 17
     environment:
       POSTGRES_DB: postgres
       POSTGRES_USER: bookkaro
@@ -163,7 +163,6 @@ services:
       <<: *spring-env
       # Groq exposes an OpenAI-compatible API, so the openai client is used with a different base URL.
       AI_CHAT_PROVIDER: ${AI_CHAT_PROVIDER:-none}               # openai (= Groq) | ollama | none
-      AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-none}
       AI_PROVIDER_LABEL: ${AI_PROVIDER_LABEL:-groq}
       OPENAI_API_KEY: ${GROQ_API_KEY:-not-set}
       OPENAI_BASE_URL: https://api.groq.com/openai/v1
@@ -171,7 +170,6 @@ services:
       OPENAI_MODELS: ${GROQ_MODELS:-qwen/qwen3.8-27b}
       OLLAMA_BASE_URL: http://ollama:11434
       OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b}
-      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
       OLLAMA_NUM_THREADS: ${OLLAMA_NUM_THREADS:-4}
       AI_FALLBACK_MODEL: ${OLLAMA_FALLBACK_MODEL:-}
 
@@ -226,7 +224,7 @@ services:
     mem_limit: ${OLLAMA_MEMORY:-6g}
     environment:
       OLLAMA_NUM_PARALLEL: 1
-      OLLAMA_MAX_LOADED_MODELS: 2     # chat + embedding model
+      OLLAMA_MAX_LOADED_MODELS: 2     # chat model + smaller fallback
       OLLAMA_KEEP_ALIVE: 30m
     volumes:
       - ollama:/root/.ollama
@@ -238,7 +236,7 @@ services:
       - ollama
     environment:
       OLLAMA_HOST: ollama:11434
-    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b} && ollama pull ${OLLAMA_FALLBACK_MODEL:-qwen2.5:0.5b} && if [ \"${AI_EMBEDDING_PROVIDER:-none}\" = ollama ]; then ollama pull ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}; fi"]
+    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b} && ollama pull ${OLLAMA_FALLBACK_MODEL:-qwen2.5:0.5b}"]
     restart: "no"
 
 volumes:

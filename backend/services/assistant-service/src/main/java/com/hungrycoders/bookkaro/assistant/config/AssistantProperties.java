@@ -8,26 +8,20 @@ import java.util.List;
 /**
  * Settings under {@code bookkaro.ai}.
  *
- * @param ragStore          auto | pgvector | keyword
- * @param embeddingModel    embedding model name; a change triggers re-embedding
  * @param timeout           LLM call timeout
  * @param requestsPerMinute per-user rate limit
  * @param ollamaModels      local models shown in the model picker
  * @param openaiModels      OpenAI models shown when the provider is openai
  */
 @ConfigurationProperties(prefix = "bookkaro.ai")
-public record AssistantProperties(String ragStore, String embeddingModel, Duration timeout, int requestsPerMinute,
-                                  int maxMessageLength, int memoryMessages, double minRetrievalScore,
+public record AssistantProperties(Duration timeout, int requestsPerMinute, int maxMessageLength, int memoryMessages,
                                   List<String> ollamaModels, List<String> openaiModels) {
 
     public AssistantProperties {
-        if (ragStore == null) ragStore = "auto";
-        if (embeddingModel == null) embeddingModel = "unknown";
         if (timeout == null) timeout = Duration.ofSeconds(60);
         if (requestsPerMinute <= 0) requestsPerMinute = 12;
         if (maxMessageLength <= 0) maxMessageLength = 500;
         if (memoryMessages <= 0) memoryMessages = 12;
-        if (minRetrievalScore <= 0) minRetrievalScore = 0.55;
         if (ollamaModels == null) ollamaModels = List.of("qwen2.5:0.5b", "qwen2.5:1.5b", "qwen2.5:3b", "llama3.2:3b", "qwen2.5:7b");
         if (openaiModels == null) openaiModels = List.of("gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1-nano");
     }
