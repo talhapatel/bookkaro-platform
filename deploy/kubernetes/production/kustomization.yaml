@@ -20,28 +20,28 @@ resources:
 images:
   - name: bookkaro-identity-service
     newName: ghcr.io/talhapatel/bookkaro-identity-service
-    newTag: 72b42a8
+    newTag: 70076f1
   - name: bookkaro-catalog-service
     newName: ghcr.io/talhapatel/bookkaro-catalog-service
-    newTag: 72b42a8
+    newTag: 70076f1
   - name: bookkaro-booking-service
     newName: ghcr.io/talhapatel/bookkaro-booking-service
-    newTag: 72b42a8
+    newTag: 70076f1
   - name: bookkaro-payment-service
     newName: ghcr.io/talhapatel/bookkaro-payment-service
-    newTag: 72b42a8
+    newTag: 70076f1
   - name: bookkaro-notification-service
     newName: ghcr.io/talhapatel/bookkaro-notification-service
-    newTag: 72b42a8
+    newTag: 70076f1
   - name: bookkaro-assistant-service
     newName: ghcr.io/talhapatel/bookkaro-assistant-service
-    newTag: 72b42a8
+    newTag: 70076f1
   - name: bookkaro-frontend
     newName: ghcr.io/talhapatel/bookkaro-frontend
-    newTag: 72b42a8
+    newTag: 70076f1
   - name: bookkaro-gateway
     newName: ghcr.io/talhapatel/bookkaro-gateway
-    newTag: 72b42a8
+    newTag: 70076f1
 
 patches:
   # AI settings from OpenBao, added after assistant-config so they win
