@@ -1,6 +1,6 @@
 # frontend: the React website, served by nginx.
 apiVersion: v1
-kind: Service   # a fixed name and port that other pods use to reach this app
+kind: Service
 metadata:
   name: frontend
   labels:
@@ -14,13 +14,13 @@ spec:
       targetPort: 80
 ---
 apiVersion: apps/v1
-kind: Deployment   # runs the app's pods; on updates replaces them one by one
+kind: Deployment
 metadata:
   name: frontend
   labels:
     app.kubernetes.io/name: frontend
 spec:
-  replicas: 1   # how many copies to run
+  replicas: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: frontend
@@ -32,14 +32,14 @@ spec:
       enableServiceLinks: false   # don't add REDIS_PORT=tcp://... variables; they clash with our settings
       containers:
         - name: frontend
-          image: bookkaro-frontend:local   # production/ swaps this for the real image and version
+          image: bookkaro-frontend:local   # Kustomize sets the registry and release tag
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
-          readinessProbe:   # may it receive traffic yet?
+          readinessProbe:
             httpGet: { path: /, port: 80 }
             periodSeconds: 5
-          livenessProbe:   # is it stuck? restart it after 3 failures
+          livenessProbe:
             httpGet: { path: /, port: 80 }
             periodSeconds: 15
           resources:

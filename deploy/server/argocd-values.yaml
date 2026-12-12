@@ -1,0 +1,33 @@
+# Helm values for Argo CD on a single node. The UI is private.
+
+dex:
+  enabled: false            # no SSO
+notifications:
+  enabled: false
+
+configs:
+  params:
+    server.insecure: true   # HTTP only; the UI is reached through an SSH tunnel
+  cm:
+    timeout.reconciliation: 120s
+
+controller:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 768Mi }
+server:
+  resources:
+    requests: { cpu: 25m, memory: 64Mi }
+    limits: { memory: 256Mi }
+repoServer:
+  resources:
+    requests: { cpu: 25m, memory: 96Mi }
+    limits: { memory: 512Mi }
+applicationSet:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+redis:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }

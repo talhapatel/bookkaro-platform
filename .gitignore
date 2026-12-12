@@ -6,3 +6,5 @@
 *.iml
 .DS_Store
 /deploy/ansible/inventory.ini
+
+/deploy/kubernetes/secret.local.yaml

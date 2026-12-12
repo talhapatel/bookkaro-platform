@@ -16,8 +16,8 @@ data:
   CATALOG_SERVICE_URL: http://catalog-service:8082
   BOOKING_SERVICE_URL: http://booking-service:8083
   PAYMENT_SERVICE_URL: http://payment-service:8084
-  PUBLIC_URL: http://localhost:3000                      # overridden from OpenBao in production
-  # Telemetry export is off by default; turned on in OpenBao (see deploy/README.md, Monitoring).
+  PUBLIC_URL: http://localhost:3000                      # overridden by bookkaro-secrets
+  # Telemetry export is off by default; override via bookkaro-secrets if needed.
   OTEL_EXPORT: "false"
   TRACING_SAMPLING: "0.0"
 ---

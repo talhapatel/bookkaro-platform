@@ -1,30 +1,37 @@
-# BookKaro itself: deploy/kubernetes/production.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: bookkaro
   namespace: argocd
-  annotations:
-    argocd.argoproj.io/sync-wave: "0"
 spec:
   project: default
   source:
     repoURL: https://github.com/talhapatel/bookkaro-platform.git
     targetRevision: main
-    path: deploy/kubernetes/production
+    path: deploy/kubernetes
   destination:
     server: https://kubernetes.default.svc
     namespace: bookkaro
   syncPolicy:
-    automated: { prune: true, selfHeal: true }
+    automated:
+      prune: true
+      selfHeal: true
     syncOptions:
       - SkipDryRunOnMissingResource=true
       - RespectIgnoreDifferences=true
     retry:
       limit: 5
-      backoff: { duration: 30s, factor: 2, maxDuration: 5m }
-  # replicas of booking and catalog are owned by their HPAs
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+  # Booking and Catalog HPAs manage their replica counts.
   ignoreDifferences:
     - group: apps
       kind: Deployment
+      name: booking-service
+      jsonPointers: [/spec/replicas]
+    - group: apps
+      kind: Deployment
+      name: catalog-service
       jsonPointers: [/spec/replicas]

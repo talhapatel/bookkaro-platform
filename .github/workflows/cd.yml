@@ -1,0 +1,87 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish desired release
+    if: >-
+      github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+    env:
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+      - name: Check release order
+        id: current
+        run: |
+          if [[ "$(git rev-parse HEAD)" == "$RELEASE_SHA" ]]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping $RELEASE_SHA because main has moved."
+          fi
+      - name: Pin the published images
+        if: steps.current.outputs.deploy == 'true'
+        run: |
+          manifest=deploy/kubernetes/kustomization.yaml
+          for image in identity-service catalog-service booking-service payment-service notification-service assistant-service frontend gateway; do
+            sed "/^  - name: bookkaro-${image}\$/,/^    newTag:/ s/^    newTag:.*/    newTag: ${RELEASE_SHA}/" \
+              "$manifest" > "$manifest.tmp"
+            mv "$manifest.tmp" "$manifest"
+          done
+          test "$(grep -c "^    newTag: ${RELEASE_SHA}$" "$manifest")" -eq 8
+      - uses: ./.github/actions/validate-deployment
+        if: steps.current.outputs.deploy == 'true'
+      - name: Commit and push
+        id: publish
+        if: steps.current.outputs.deploy == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- deploy/kubernetes/kustomization.yaml; then
+            git add deploy/kubernetes/kustomization.yaml
+            git commit -m "deploy: ${RELEASE_SHA::7} [skip ci]"
+            # A normal fast-forward push prevents an older release from overwriting a newer main.
+            git push origin HEAD:refs/heads/main
+          fi
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+  smoke:
+    name: Verify public release
+    needs: publish
+    if: needs.publish.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    env:
+      SITE: ${{ vars.SITE_URL || 'https://bookkaro-talha.duckdns.org' }}
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Wait for the release and check public routes
+        run: |
+          for attempt in {1..40}; do
+            if curl -fsS --max-time 10 "$SITE/version.json?release=$RELEASE_SHA" |
+                jq -e --arg sha "$RELEASE_SHA" '.commit == $sha' >/dev/null &&
+              curl -fsS --max-time 10 "$SITE/" >/dev/null &&
+              curl -fsS --max-time 10 "$SITE/gateway/health" >/dev/null &&
+              curl -fsS --max-time 10 "$SITE/api/v1/cities" >/dev/null; then
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Public smoke checks did not pass for $RELEASE_SHA. Check the Argo CD rollout."
+          exit 1

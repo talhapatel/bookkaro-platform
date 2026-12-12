@@ -1,78 +1,35 @@
-# CI/CD: from `git push` to the live site
+# From Git to the live site
 
-- **CI** (Continuous Integration): every push is tested automatically.
-- **CD** (Continuous Delivery): every green push on `main` is built into images and goes live.
-
-File: `.github/workflows/ci.yml` (GitHub Actions).
-
-## 1. The pipeline
-
-![CI/CD pipeline](images/diagrams/ci-pipeline.png)
-
-| Job | Why |
-|---|---|
-| **What changed?** | a frontend change doesn't rebuild the Java services, and the other way round |
-| **Backend tests** | broken Java never ships. One job for all services, so Maven downloads once (cached) |
-| **Frontend tests** | broken UI never ships |
-| **Check Kubernetes files** | a YAML typo fails here, not on the server |
-| **Images** | puts the **tested** jar into an image and pushes it to GHCR, for Intel and ARM (the server is ARM) |
-| **Deploy** | writes the commit id into `deploy/kubernetes/production/kustomization.yaml` and commits `deploy: <sha> [skip ci]` |
-
-Good to know:
-
-- Pull requests stop after the tests (no images, no deploy).
-- Changing only `docs/` or `.md` files doesn't run the pipeline.
-- A new push cancels the older run.
-- **Run workflow** button (manual) builds and deploys everything.
-
-## 2. Image tags
-
-Each image gets two tags: `ghcr.io/talhapatel/bookkaro-<name>:<commit sha>` and `:main`.
-The server always runs a commit sha, so you know exactly which code runs, and rollback is "run the previous sha".
-
-## 3. Rollback
-
-```bash
-git pull
-git log --oneline -5                 # find "deploy: <sha> [skip ci]"
-git revert --no-edit <that commit>
-git push                             # Argo CD puts the previous version back
+```mermaid
+flowchart LR
+  Code[Push to main] --> CI[Test and build]
+  CI --> GHCR[Publish ARM64 images]
+  GHCR --> CD[Pin the CI commit in Git]
+  CD --> Argo[Argo CD reconciles BookKaro]
+  Argo --> K3s[K3s pulls pinned images]
+  K3s --> Smoke[Public smoke checks]
 ```
 
-## 4. The tests
+## CI tests and publishes
 
-![Test pyramid](images/diagrams/test-pyramid.png)
+[ci.yml](../.github/workflows/ci.yml) runs Maven `verify`, frontend lint, tests and build, and renders the deployment manifests for schema checks. Pull requests run those checks. Successful tests on `main` enable the image jobs, which build all eight ARM64 images and publish each with the full source commit SHA. Backend images package the jars produced by Maven. Native ARM runners match the Oracle VM. Docker Compose remains the way to build for your laptop.
 
-| Kind | Command | Needs | Examples |
-|---|---|---|---|
-| Unit | `./mvnw test` | nothing | `PricingEngineTest`, `BestSeatFinderTest`, `PolicyRetrievalTest` |
-| Architecture | `./mvnw test` | nothing | `ArchitectureTest` in each service |
-| Integration | `./mvnw verify` | Docker | `BookingFlowIT`, `SeatConcurrencyIT`, `PaymentFlowIT`, `AssistantBookingIT` |
-| Frontend | `npm test` | nothing | `seatSelection.test.js` |
+Every push to `main` can produce a release, including documentation changes. Building all images together avoids guessing which images an interrupted or superseded run already published. The validation checks standard Kubernetes schemas. Argo CD, Traefik and cert-manager custom resource behaviour is verified on the cluster.
 
-One service only: `./mvnw -pl services/payment-service -am verify`
+## CD publishes the desired state
 
-**How a service is tested alone:** each integration test starts that one service with a real Postgres in Docker
-(Testcontainers). Other services are not running:
+[cd.yml](../.github/workflows/cd.yml) runs after successful CI on `main` in this repository. It checks that the tested source commit is still the tip of `main`, sets all eight image tags in [kustomization.yaml](../deploy/kubernetes/kustomization.yaml) and validates the result. Only CD has permission to write Git content. Its bot commit is pushed normally, so Git rejects it if another commit wins the race. CD skips an obsolete CI run. A new push triggers CI for the new tip.
 
-- events from others are sent in directly, e.g. `receive(new PaymentSucceeded(...))`
-- HTTP calls to others go to small **fakes** that behave like the real service, in memory
+Argo CD detects the release commit and applies it in K3s. Actions need GitHub and GHCR access. The VM needs pull access to the images and read access to Git. If rules on `main` require changes through pull requests, configure an authorised release bot or adjust the repository's release policy before enabling this workflow. The current workflow expects its GitHub token to be allowed to push.
 
-| Test | What it proves |
-|---|---|
-| `SeatConcurrencyIT` | 40 threads grab one seat at once: exactly 1 wins |
-| `BookingFlowIT` | hold → pay → confirmed; a duplicate event confirms only once |
-| `PaymentFlowIT` | declined card, UPI success, refunds, automatic refund when the hold expired |
-| `AssistantBookingIT` | the AI prepares, the human confirms, a double click pays once |
-| `McpServerIT` | MCP tools work over real JSON-RPC |
+The smoke job waits for `/version.json` to report the expected frontend SHA, then checks the homepage, gateway health and catalog API. It samples public routes. Use the Argo CD Application status and Kubernetes rollout status to verify the whole release. The [uptime workflow](../.github/workflows/uptime.yml) also checks the public site and certificate periodically.
 
-## 5. Protect `main` (optional)
+## Roll back a release
 
-GitHub → Settings → Branches → rule for `main`: require a pull request, require the checks `Backend tests`,
-`Frontend tests`, `Check Kubernetes files`, and block force-pushes.
+Find the last known-good image tags in Git or revert the latest `deploy:` commit when that revert contains only the desired image changes. Check Flyway migrations and database compatibility first. Restore or fix the database separately if the older application cannot read the current schema.
 
-## 6. One-line interview answer
+Create the rollback commit with `[skip ci]` in its message so CI leaves the restored tags in place. If using a pull request, ensure the commit that lands on `main` carries that marker. Argo CD reconciles the rollback from Git. Check Argo CD, the pod rollouts and the public `/version.json`. The next normal push can publish a new release.
 
-*"Each push tests the backend, frontend and Kubernetes files. On main it builds multi-arch images of only what
-changed, pushes them to GHCR tagged with the commit sha, and commits that sha to the deploy folder. Argo CD on the
-server pulls it, so CI has no server password and rollback is a git revert."*
+## Test the full flow
+
+Use a disposable ARM64 VM, a separate hostname and a staging ref in the Argo Application. Follow [DEPLOY.md](DEPLOY.md), verify HTTPS and the first rollout, then change the pinned tags to a second published release. Check the public version and API, restart a pod and verify the PostgreSQL data survives. Revert the test tag change and confirm the previous version returns. To exercise the Actions publish and push permissions end to end, use a staging repository with its own `main` and site settings.

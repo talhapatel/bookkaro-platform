@@ -20,7 +20,7 @@ an answer senior.
 > the customer clicks Confirm.
 >
 > It runs on Kubernetes on a free Oracle server. CI tests and builds images; Argo CD deploys from Git; passwords
-> are in OpenBao."
+> are supplied through Kubernetes Secrets."
 
 **30 seconds:** *six Spring Boot microservices, database per service, Kafka saga with outbox, safe seat holds,
 Spring AI agent with human confirmation, Kubernetes with GitOps.*
@@ -74,10 +74,10 @@ Spring AI agent with human confirmation, Kubernetes with GitOps.*
 
 | Question | Answer |
 |---|---|
-| How is it deployed? | One image per service, Kubernetes Deployment + Service each, Kustomize base + production. Argo CD syncs from Git. |
-| CI/CD? | Tests, then images of what changed, then CI commits the new tag; Argo CD deploys. CI has no server password. |
+| How is it deployed? | One image per service, Kubernetes Deployment + Service each, one Kustomize directory. Argo CD syncs from Git. |
+| CI/CD? | CI tests and publishes ARM64 images. CD pins the tested commit in Git and Argo CD deploys it. |
 | Liveness vs readiness? | Liveness fails → restart. Readiness fails → no traffic. |
-| Secrets? | OpenBao → External Secrets → Kubernetes Secret → env vars. The Java code doesn't know about OpenBao. |
+| Secrets? | The VM operator creates Kubernetes Secrets. Pods read them as environment variables. |
 | Zero downtime? | Rolling update: the old pod serves until the new one is ready. |
 
 ## 3. "Design BookMyShow" in 45 minutes
@@ -131,7 +131,7 @@ Terminal with SSH to the server.
 | 1:00 | Make a small change and push (below) | "That's all I do. No server login." |
 | 2:00 | Actions → **What changed?** | "Only the frontend changed, so the Java services aren't rebuilt." |
 | 3:00 | Pipeline slide | "Tests → image for Intel and ARM → GHCR → CI commits the new version." |
-| 4:00 | Secrets slide | "Passwords live in OpenBao, never in Git." |
+| 4:00 | Secrets slide | "Kubernetes Secrets supply passwords at runtime." |
 | ~6:30 | Show the bot commit `deploy: <sha>`; ask Argo CD to check now | "Argo CD checks Git every 2 minutes; I'm just asking it to look now." |
 | ~7:30 | Refresh the site | "New heading, and the footer shows my commit id. It's live." |
 | 8:00 | Rollback slide | "To undo: revert the deploy commit." |

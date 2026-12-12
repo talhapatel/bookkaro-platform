@@ -156,7 +156,7 @@ Spring AI talks to any OpenAI-style API, so switching model is only settings:
 |---|---|
 | Laptop with Groq (free, fast) | `.env`: `AI_CHAT_PROVIDER=openai`, `GROQ_API_KEY=...` |
 | Laptop with Ollama (on your computer, slow) | `.env`: `AI_CHAT_PROVIDER=ollama`, `COMPOSE_PROFILES=full,ollama` |
-| Live server | in OpenBao: `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODELS` (see [DEPLOY.md](DEPLOY.md)) |
+| Live server | in `assistant-settings`: `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODELS` (see [DEPLOY.md](DEPLOY.md)) |
 
 Embedding model (for vector search), same idea:
 
@@ -166,7 +166,7 @@ Embedding model (for vector search), same idea:
 | Live server (Gemini) | From `deploy/ansible`, run `ansible-playbook -i inventory.ini embeddings.yml` and enter the Gemini key at the prompt. |
 | Embedding provider unset | Policies use keyword search. |
 
-The [embedding playbook](../deploy/ansible/embeddings.yml) updates the provider, model, embedding endpoint and credential in the existing OpenBao record `secret/bookkaro/assistant`. External Secrets syncs it to `assistant-settings`, which the assistant Deployment already imports. After rollout, select a document in **AI & RAG** and click **Embed now** to verify its vector count.
+Add the embedding provider, model, endpoint and credential to the private copy of `assistant-settings`. Follow the [settings update steps](DEPLOY.md#update-settings) to apply the Secret and restart the assistant. After rollout, select a document in **AI & RAG** and click **Embed now** to verify its vector count.
 
 The chat header shows the provider, the model and a green/yellow light. You can pick a smaller model there.
 No model set? The chat says the AI is off and the rest of the app works.

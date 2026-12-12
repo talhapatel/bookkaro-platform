@@ -1,18 +1,30 @@
-# Production: the Oracle Cloud server (single-node k3s). Argo CD deploys this folder.
-#   images         which image version runs (CI updates the newTag lines)
-#   secrets.yaml   passwords and keys, loaded from OpenBao
-#   ingress.yaml   HTTPS for bookkaro-talha.duckdns.org
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 namespace: bookkaro
 
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: bookkaro
+    includeSelectors: false
+
 resources:
-  - ../base
-  - secrets.yaml
+  - namespace.yaml
+  - config.yaml
+  - data/postgres.yaml
+  - data/redis.yaml
+  - data/kafka.yaml
+  - apps/identity-service.yaml
+  - apps/catalog-service.yaml
+  - apps/booking-service.yaml
+  - apps/payment-service.yaml
+  - apps/notification-service.yaml
+  - apps/assistant-service.yaml
+  - apps/gateway.yaml
+  - apps/frontend.yaml
   - ingress.yaml
 
-# newTag is the commit the image was built from. Set by CI; don't edit by hand.
+# CD pins images built from a successful CI commit.
 images:
   - name: bookkaro-identity-service
     newName: ghcr.io/talhapatel/bookkaro-identity-service
@@ -38,13 +50,3 @@ images:
   - name: bookkaro-gateway
     newName: ghcr.io/talhapatel/bookkaro-gateway
     newTag: 09cf63ac6916a2f6d39810964363e50ab92f8159
-
-patches:
-  # AI settings from OpenBao, added after assistant-config so they win
-  - target: { kind: Deployment, name: assistant-service }
-    patch: |-
-      - op: add
-        path: /spec/template/spec/containers/0/envFrom/-
-        value:
-          secretRef:
-            name: assistant-settings

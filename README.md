@@ -88,13 +88,16 @@ bookkaro-platform/
 
 Every service has the same folders: `controller/ service/ repository/ entity/ dto/ event/ config/`.
 
+## Deployment
+
+The public demo runs on one ARM64 Oracle VM. GitHub Actions tests and publishes images to GHCR, then CD records the release in Git. A single Argo CD Application reconciles BookKaro on K3s. Start with the [VM setup guide](docs/DEPLOY.md) and follow the [release flow](docs/CI_CD.md).
+
 ## Guides
 
 | Read | What you learn |
 |---|---|
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | the services, their data, how they talk (Kafka, saga), the main design patterns |
 | [AI.md](docs/AI.md) | the AI assistant: prompts, tools, RAG, memory, MCP |
-| [ANSIBLE.md](docs/ANSIBLE.md) | install software and bootstrap a fresh Oracle Linux 9 VM from your laptop |
 | [DEPLOY.md](docs/DEPLOY.md) | the Oracle server: Kubernetes, Argo CD, secrets, HTTPS, what to do when it's down |
 | [CI_CD.md](docs/CI_CD.md) | from `git push` to the live site, and the tests |
 | [INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) | how to explain this project, and a 10-minute live demo |

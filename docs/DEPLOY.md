@@ -1,152 +1,117 @@
-# Deployment: the live server
+# Deploy BookKaro on an Oracle VM
 
-How BookKaro runs on a free Oracle Cloud server at https://bookkaro-talha.duckdns.org
+Docker Compose runs BookKaro on your laptop. The public demo uses an ARM64 Oracle Linux VM running K3s. Argo CD runs inside the cluster and applies the desired state from Git.
 
-## 1. Laptop vs server
-
-| | Laptop | Server |
-|---|---|---|
-| Runs on | Docker Compose | Kubernetes (k3s) |
-| Images | built on your laptop | built by CI, downloaded from GHCR |
-| Passwords | `.env` file | OpenBao (a safe for secrets) |
-| Deploy | `docker compose up -d --build` | `git push`; Argo CD deploys |
-| Address | http://localhost:3000 | https://bookkaro-talha.duckdns.org |
-| Cost | free | free (Oracle Always Free) |
-
-## 2. The words
-
-| Word | Meaning |
-|---|---|
-| **Image** | a packaged app (Java + jar), ready to run |
-| **Pod** | one running copy of an image |
-| **Deployment** | "keep 1 pod of booking-service running"; replaces it if it dies |
-| **Service** | a fixed name (`booking-service`) that finds the pods |
-| **Ingress** | the door from the internet (Traefik), with HTTPS |
-| **Namespace** | a folder for pods: `bookkaro`, `argocd`, `openbao` |
-| **k3s** | a small, complete Kubernetes in one program |
-| **Kustomize** | `base/` (same everywhere) + `production/` (server changes) |
-| **Argo CD** | runs on the server and makes it match what Git says |
-| **OpenBao** | stores passwords (open-source Vault) |
-| **External Secrets** | copies passwords from OpenBao into Kubernetes |
-| **cert-manager** | gets the free HTTPS certificate from Let's Encrypt |
-
-## 3. The server in one picture
-
-![The server](images/diagrams/server-overview.png)
-
-## 4. The files
-
-```
-deploy/
-├── ansible/             automated VM setup from your laptop
-├── kubernetes/
-│   ├── base/
-│   │   ├── apps/          one file per service: Deployment + Service
-│   │   ├── data/          postgres, kafka, redis
-│   │   └── config.yaml    shared settings (host names, ports)
-│   └── production/
-│       ├── kustomization.yaml   which image versions run (CI updates newTag)
-│       ├── ingress.yaml         domain + HTTPS
-│       └── secrets.yaml         "copy these secrets from OpenBao"
-└── argocd/
-    ├── root.yaml          applied during setup; installs everything in apps/
-    ├── apps/              cert-manager, external-secrets, openbao, platform, bookkaro
-    └── platform/          Let's Encrypt issuer, OpenBao connection, unseal job
+```mermaid
+flowchart LR
+  Browser --> DNS[DuckDNS hostname]
+  DNS --> Traefik[K3s Traefik ingress]
+  Traefik --> Gateway[BookKaro gateway]
+  Gateway --> Frontend
+  Gateway --> APIs[Java services]
+  APIs --> Data[PostgreSQL, Kafka and Redis]
+  Cert[cert-manager and Let's Encrypt] --> Traefik
 ```
 
-## 5. How a password reaches the app
+## Set up a fresh VM
 
-![How a password reaches the app](images/diagrams/secret-flow.png)
+1. Create an ARM64 Oracle Linux VM. The existing demo uses 2 OCPUs and 12 GB of memory. Reserve its public IP if available.
+2. Allow inbound TCP 80 and 443 in the Oracle security list or network security group. Limit port 22 to your trusted source IP. On Oracle Linux with firewalld enabled, allow the web services and trust the default K3s pod and service networks.
 
-| OpenBao path | Kubernetes Secret | What's inside |
-|---|---|---|
-| `secret/bookkaro/app` | `bookkaro-secrets` | DB password, JWT key, admin password, `PUBLIC_URL`, payment keys |
-| `secret/bookkaro/assistant` | `assistant-settings` | AI settings: `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODELS`, and embedding settings managed by [embeddings.yml](../deploy/ansible/embeddings.yml) |
+   ```bash
+   sudo firewall-cmd --permanent --add-service=http
+   sudo firewall-cmd --permanent --add-service=https
+   sudo firewall-cmd --permanent --zone=trusted --add-source=10.42.0.0/16
+   sudo firewall-cmd --permanent --zone=trusted --add-source=10.43.0.0/16
+   sudo firewall-cmd --reload
+   ```
 
-The Java code has no OpenBao code. It just reads environment variables.
+3. Point DuckDNS at the VM. For a separate installation, use a separate hostname and update both hostname entries in [ingress.yaml](../deploy/kubernetes/ingress.yaml), `PUBLIC_URL` in the private Secret file, and the GitHub repository variable `SITE_URL`. If the manifests are in a fork, update the application repository URL and give Argo access. The checked-in image references use BookKaro's public GHCR packages.
+4. Clone the branch or fork containing your reviewed config on the VM. The [Argo CD application](../deploy/argocd/application.yaml) tracks `main` by default. For staging, set `targetRevision` to the staging branch before bootstrap.
+5. Copy the example outside the checkout, fill in the placeholders, and run the installer. Use a random database password, JWT signing key of at least 32 bytes, and a unique demo admin password. Keep payment and AI credentials empty or disabled until configured.
 
-**OpenBao is "sealed" after a restart** (it can't read its own data). The job in
-`argocd/platform/openbao-unsealer.yaml` unseals it every 2 minutes. The key is in `~/.bookkaro/openbao-init.json`
-on the server: **keep a copy somewhere safe**.
+   ```bash
+   install -m 600 deploy/kubernetes/secret.example.yaml "$HOME/bookkaro-secrets.yaml"
+   ${EDITOR:-vi} "$HOME/bookkaro-secrets.yaml"
+   sudo bash deploy/server/install.sh "$HOME/bookkaro-secrets.yaml"
+   ```
 
-## 6. How a change goes live
-
-![How a change goes live](images/diagrams/change-goes-live.png)
-
-CI never logs in to the server. **Rollback:** `git revert` the `deploy: <sha>` commit and push.
-
-## 7. Set up a new server (once)
-
-**In the Oracle console:**
-
-1. Create an Always Free ARM VM (Oracle Linux), 2 OCPU / 12 GB, and download its SSH key.
-2. VM → Subnet → Security List → **Add Ingress Rule**: source `0.0.0.0/0`, TCP, ports `80,443`.
-3. Optional: make the public IP **Reserved**, so it never changes.
-
-**At duckdns.org:** point `bookkaro-talha` to the VM's public IP.
-
-**On GitHub:** make the `bookkaro-*` packages public (profile → Packages → package → Settings → Change visibility).
-
-**On your laptop**, follow [the Ansible setup guide](ANSIBLE.md). Choose Oracle Linux 9 for the VM. Ansible installs k3s and Helm, bootstraps Argo CD, configures OpenBao and checks the rollouts.
-
-On the server, verify the result.
+The installer enables Secrets encryption on fresh K3s installs and installs pinned Argo CD and cert-manager charts. It applies the Let's Encrypt issuer and one BookKaro Application, then waits for the service rollouts and HTTPS certificate. Rerunning it preserves existing Secrets, K3s installation and application data. Ready access to GitHub, GHCR and the ACME endpoint is required.
 
 ```bash
-kubectl -n argocd get applications   # all Synced / Healthy
-kubectl -n bookkaro get pods         # all Running
-kubectl -n bookkaro get certificate  # READY True
+sudo kubectl -n argocd get application bookkaro
+sudo kubectl -n bookkaro get pods,pvc,ingress,certificate
+curl -fsS https://bookkaro-talha.duckdns.org/gateway/health
 ```
 
-## 8. Everyday commands (on the server)
+## Read the manifests
 
-| Task | Command |
+| File | Responsibility |
 |---|---|
-| See pods | `kubectl -n bookkaro get pods` |
-| Logs of a service | `kubectl -n bookkaro logs deploy/booking-service -f` |
-| Why won't a pod start? | `kubectl -n bookkaro describe pod <name>` (read Events at the bottom) |
-| Restart everything | `kubectl -n bookkaro rollout restart deploy` |
-| Read or update secrets | [OpenBao through an SSH tunnel](ANSIBLE.md#manage-secrets) |
-| Enable embeddings | Run `ansible-playbook -i inventory.ini embeddings.yml` from `deploy/ansible` on your laptop. |
-| Ask Argo CD to check Git now | `kubectl -n argocd annotate application bookkaro argocd.argoproj.io/refresh=normal --overwrite` |
+| [kustomization.yaml](../deploy/kubernetes/kustomization.yaml) | Lists app and data manifests and pins image tags |
+| [apps/](../deploy/kubernetes/apps/) | Deployment and Service per component, with probes and resource requests |
+| [data/](../deploy/kubernetes/data/) | PostgreSQL, Kafka and Redis, including the PostgreSQL and Kafka volume claims |
+| [config.yaml](../deploy/kubernetes/config.yaml) | Shared service addresses and non-secret defaults |
+| [ingress.yaml](../deploy/kubernetes/ingress.yaml) | Hostname, HTTPS certificate reference and routing to the gateway |
+| [application.yaml](../deploy/argocd/application.yaml) | Tells Argo CD which Git path and namespace to reconcile |
 
-**Admin pages** (not public). On your laptop: `ssh -L 8080:localhost:8080 opc@<server-ip>`, then on the server
-`kubectl -n argocd port-forward svc/argocd-server 8080:80`, and open http://localhost:8080 (user `admin`, password:
-`kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d`).
+The renderer combines these files and replaces each local image name with its pinned GHCR image. Preview exactly what Argo CD applies.
 
-## 9. When the site is down
+```bash
+kubectl kustomize deploy/kubernetes
+```
 
-Check from the outside in:
+## Update settings
 
-| # | Check | How | Fix |
-|---|---|---|---|
-| 1 | VM running? | Oracle console → Instances | Start or Reboot |
-| 2 | DNS right? | `dig +short bookkaro-talha.duckdns.org` = server IP | update DuckDNS |
-| 3 | Can I SSH in? | `ssh opc@<ip>` | check Security List allows 22 |
-| 4 | Kubernetes up? | `kubectl get nodes` → Ready | `sudo systemctl restart k3s` |
-| 5 | Pods healthy? | `kubectl -n bookkaro get pods` | `describe pod`, `logs <pod> --previous` |
-| 6 | Argo CD in sync? | `kubectl -n argocd get applications` | read the error, often a bad image tag |
-| 7 | HTTPS? | `kubectl -n bookkaro get certificate` | `kubectl -n bookkaro describe challenge` |
-| 8 | Disk / memory full? | `df -h /`, `free -h` | `sudo k3s crictl rmi --prune` |
+Pods read `bookkaro-secrets` and the assistant also reads `assistant-settings`. Edit your protected, complete Secret file and apply it to the VM. Restart the deployments that consume changed keys because running containers keep their original environment.
 
-`.github/workflows/uptime.yml` opens the site from GitHub every 30 minutes and emails you when it fails.
+```bash
+sudo kubectl apply --server-side -f "$HOME/bookkaro-secrets.yaml"
+sudo kubectl -n bookkaro rollout restart deployment/assistant-service
+sudo kubectl -n bookkaro rollout status deployment/assistant-service
+```
 
-### Problems we really had
+The restart above is for an assistant-only change. Back up Secrets encrypted, keep access limited to operators with Kubernetes RBAC, and restrict the K3s admin kubeconfig to the VM. Changing `DB_PASSWORD` on an initialised PostgreSQL volume also requires changing the database role password. Changing the seeded admin password in Kubernetes affects fresh databases. Rotate an existing admin account through the application or through an approved database recovery procedure.
 
-| Problem | Cause | Fix |
-|---|---|---|
-| Pods in a crash loop | Kubernetes added `REDIS_PORT=tcp://...` | `enableServiceLinks: false` |
-| Server froze | 1 CPU / 6 GB was too small for 6 Java services | 2 CPU / 12 GB, longer startup probe |
-| HTTPS never worked | Oracle Security List blocked 80/443 | add the ingress rule |
-| AI stopped answering | provider error | switch model or provider in OpenBao |
+## Migrate the existing OpenBao deployment
 
-## 10. What a big company would add
+Use a maintenance window, before merging this refactor into the branch watched by production. Leave the current Argo CD Application named `bookkaro` in place so it retains ownership of the workload resources, including the StatefulSets.
 
-| Here | Real production |
-|---|---|
-| 1 server | many servers in 3 data centres |
-| 1 copy of each service | 3+ copies, autoscaled |
-| Postgres in a pod | managed database with a standby copy |
-| no backups (demo data is re-created) | daily backups in another region, restores tested |
-| OpenBao unseal key on the same server | cloud KMS auto-unseal |
-| rolling update | canary: 5% of users first, auto-rollback |
-| uptime check every 30 min | alerts that page an on-call engineer |
+1. Take a PostgreSQL backup and test its restore on a separate instance. Securely back up the OpenBao volume and recovery material, plus the two live Kubernetes Secrets. Verify that both ExternalSecrets are Ready and that the backup includes the current DB, JWT, admin, payment and AI settings. Use the [K3s encryption procedure](https://docs.k3s.io/cli/secrets-encrypt) to verify or enable encryption on the existing VM.
+2. Check that no Argo sync is in progress. In the `argocd` namespace, detach the `root` Application **non-cascading**, then disable `spec.syncPolicy.automated` on `bookkaro`. Detaching root first prevents it from reverting the pause. Keep the existing workloads running. [Argo CD non-cascading deletion](https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/).
+
+   ```bash
+   kubectl -n argocd patch application root --type merge -p '{"metadata":{"finalizers":null}}'
+   kubectl -n argocd delete application root --cascade=orphan
+   kubectl -n argocd patch application bookkaro --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
+   kubectl -n bookkaro delete externalsecret bookkaro-secrets assistant-settings --cascade=orphan
+   kubectl -n bookkaro get secret bookkaro-secrets assistant-settings
+   ```
+
+3. Verify both Secrets have no ExternalSecret owner reference and their data matches the private backups. Stop the cutover and recover from backup if either is missing or differs. Use migrated values for future updates, including the original PostgreSQL password.
+4. Merge the refactor and refresh the VM checkout. Apply `deploy/argocd/application.yaml` to the existing `bookkaro` Application. Check that it is Synced and Healthy, the PVCs are still Bound, HTTPS works and the app can reach PostgreSQL. Check an assistant request if AI is enabled.
+5. Transfer cert-manager to Helm in a separate maintenance step. Confirm the installed chart version matches the bootstrap pin and review the Helm diff or dry-run. Detach the `cert-manager` Argo Application non-cascading, keeping its CRDs and certificates, then adopt its resources with Helm 3.21.3. Verify the issuer and certificate afterwards.
+
+   ```bash
+   helm upgrade --install cert-manager cert-manager --namespace cert-manager \
+     --repo https://charts.jetstack.io --version v1.21.3 \
+     -f deploy/server/cert-manager-values.yaml --take-ownership --wait --timeout 10m
+   kubectl apply -f deploy/argocd/cluster-issuer.yaml
+   ```
+
+6. Detach the legacy `platform`, `external-secrets` and `openbao` Argo Applications non-cascading. After verification and the recovery window, retire their remaining resources with a separate, reviewed cleanup. Preserve the Let's Encrypt ClusterIssuer, its account Secret, the BookKaro namespace and all BookKaro PVCs.
+
+For migration recovery, keep the legacy Git revision and the backups accessible. Restore the original objects from that revision only after confirming the target Secrets and PVCs are intact. Image rollback is covered in the [CI/CD guide](CI_CD.md#roll-back-a-release).
+
+## When the site is down
+
+Check DuckDNS, the VM and the Oracle firewall. Then check the workloads and certificate.
+
+```bash
+sudo kubectl -n bookkaro get pods,pvc,events
+sudo kubectl -n bookkaro logs deployment/gateway --tail=100
+sudo kubectl -n bookkaro describe certificate bookkaro-tls
+sudo kubectl -n argocd get application bookkaro -o wide
+```
+
+Check memory and free disk on the VM with `free -h` and `df -h`. For a database backup, run `kubectl -n bookkaro exec postgres-0 -- pg_dumpall -U bookkaro` and redirect to a private file with `umask 077`. Store it encrypted off the VM. Test it against a disposable PostgreSQL 17 instance with pgvector and verify representative application records before relying on it. The single VM and its volumes are shared failure points.
