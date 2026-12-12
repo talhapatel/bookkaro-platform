@@ -25,13 +25,8 @@ spec:
         duration: 30s
         factor: 2
         maxDuration: 5m
-  # Booking and Catalog HPAs manage their replica counts.
+  # Preserve manual scaling and the Booking and Catalog HPA replica counts.
   ignoreDifferences:
     - group: apps
       kind: Deployment
-      name: booking-service
-      jsonPointers: [/spec/replicas]
-    - group: apps
-      kind: Deployment
-      name: catalog-service
       jsonPointers: [/spec/replicas]
