@@ -28,7 +28,7 @@ public class PolicyEmbeddingJob {
                fixedDelayString = "${bookkaro.ai.embedding-job.interval-ms:1200000}")
     public void embedWaitingDocuments() {
         if (!vectors.hasModel()) return;
-        for (String name : documents.findNamesByStatus(EmbeddingStatus.PENDING)) {
+        for (String name : documents.findNamesByStatus(List.of(EmbeddingStatus.PENDING, EmbeddingStatus.NO_MODEL))) {
             try {
                 embed(name);
             } catch (RuntimeException failure) {

@@ -21,7 +21,7 @@ public class PolicyDocumentEntity {
 
     public enum Source { BUILT_IN, UPLOADED }
 
-    public enum EmbeddingStatus { PENDING, EMBEDDING, EMBEDDED, FAILED }
+    public enum EmbeddingStatus { PENDING, EMBEDDING, EMBEDDED, FAILED, NO_MODEL }
 
 
 
@@ -112,7 +112,10 @@ public class PolicyDocumentEntity {
     public String content() { return content; }
     public Source source() { return source; }
     public boolean enabled() { return enabled; }
-    public EmbeddingStatus embeddingStatus() { return embeddingStatus; }
+    public EmbeddingStatus embeddingStatus() {
+        // Older pods can still write NO_MODEL during a rolling deployment.
+        return embeddingStatus == EmbeddingStatus.NO_MODEL ? EmbeddingStatus.PENDING : embeddingStatus;
+    }
     public String embeddingModel() { return embeddingModel; }
     public String embeddingError() { return embeddingError; }
     public int embeddingAttempts() { return embeddingAttempts; }

@@ -37,8 +37,8 @@ public interface PolicyDocumentRepository extends JpaRepository<PolicyDocumentEn
 
     // --- for the embedding job
 
-    @Query("select d.name from PolicyDocumentEntity d where d.embeddingStatus = :status order by d.name")
-    List<String> findNamesByStatus(@Param("status") EmbeddingStatus status);
+    @Query("select d.name from PolicyDocumentEntity d where d.embeddingStatus in :statuses order by d.name")
+    List<String> findNamesByStatus(@Param("statuses") List<EmbeddingStatus> statuses);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select d from PolicyDocumentEntity d where d.name = :name")

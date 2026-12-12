@@ -32,7 +32,7 @@ public record PolicyDocument(String name, String title, Source source, boolean e
     /** What the admin sees next to the status badge. */
     static String describe(PolicyDocumentEntity d, long vectors, int sections, String embeddingModel) {
         String status = switch (d.embeddingStatus()) {
-            case PENDING -> embeddingModel == null
+            case PENDING, NO_MODEL -> embeddingModel == null
                     ? "Saved, not embedded: no embedding model is set up (AI_EMBEDDING_PROVIDER). "
                       + "The assistant finds it by keyword search."
                     : "Saved. Waiting for the embedding job (it runs every 20 minutes).";

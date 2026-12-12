@@ -50,6 +50,10 @@ class AiAdminIT extends IntegrationTest {
         mvc.perform(post("/api/v1/admin/ai/documents/" + name + "/embed").header("Authorization", "Bearer " + admin))
                 .andExpect(status().isConflict());
 
+        // An older assistant pod may write this value after Flyway has already migrated the table.
+        db.sql("update assistant.policy_document set embedding_status = 'NO_MODEL' where name = :name")
+                .param("name", name).update();
+
         // without an embedding model the document waits, and the page says why
         getAs(admin, "/api/v1/admin/ai/documents/" + name)
                 .andExpect(jsonPath("$.embeddingStatus").value("PENDING"))
