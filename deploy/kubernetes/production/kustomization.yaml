@@ -16,28 +16,28 @@ resources:
 images:
   - name: bookkaro-identity-service
     newName: ghcr.io/talhapatel/bookkaro-identity-service
-    newTag: 0c45208c1fec4ce67552aad8214deac9c5a72308
+    newTag: 09cf63ac6916a2f6d39810964363e50ab92f8159
   - name: bookkaro-catalog-service
     newName: ghcr.io/talhapatel/bookkaro-catalog-service
-    newTag: 0c45208c1fec4ce67552aad8214deac9c5a72308
+    newTag: 09cf63ac6916a2f6d39810964363e50ab92f8159
   - name: bookkaro-booking-service
     newName: ghcr.io/talhapatel/bookkaro-booking-service
-    newTag: 0c45208c1fec4ce67552aad8214deac9c5a72308
+    newTag: 09cf63ac6916a2f6d39810964363e50ab92f8159
   - name: bookkaro-payment-service
     newName: ghcr.io/talhapatel/bookkaro-payment-service
-    newTag: 0c45208c1fec4ce67552aad8214deac9c5a72308
+    newTag: 09cf63ac6916a2f6d39810964363e50ab92f8159
   - name: bookkaro-notification-service
     newName: ghcr.io/talhapatel/bookkaro-notification-service
-    newTag: 0c45208c1fec4ce67552aad8214deac9c5a72308
+    newTag: 09cf63ac6916a2f6d39810964363e50ab92f8159
   - name: bookkaro-assistant-service
     newName: ghcr.io/talhapatel/bookkaro-assistant-service
-    newTag: 0c45208c1fec4ce67552aad8214deac9c5a72308
+    newTag: 09cf63ac6916a2f6d39810964363e50ab92f8159
   - name: bookkaro-frontend
     newName: ghcr.io/talhapatel/bookkaro-frontend
     newTag: 0c45208c1fec4ce67552aad8214deac9c5a72308
   - name: bookkaro-gateway
     newName: ghcr.io/talhapatel/bookkaro-gateway
-    newTag: 0c45208c1fec4ce67552aad8214deac9c5a72308
+    newTag: 09cf63ac6916a2f6d39810964363e50ab92f8159
 
 patches:
   # AI settings from OpenBao, added after assistant-config so they win
