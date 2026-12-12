@@ -1,13 +1,27 @@
 # From Git to the live site
 
 ```mermaid
-flowchart LR
-  Code[Push to main] --> CI[Test and build]
-  CI --> GHCR[Publish ARM64 images]
-  GHCR --> CD[Pin the CI commit in Git]
-  CD --> Argo[Argo CD reconciles BookKaro]
-  Argo --> K3s[K3s pulls pinned images]
-  K3s --> Smoke[Public smoke checks]
+sequenceDiagram
+  autonumber
+  participant Git as GitHub main
+  participant CI as GitHub Actions CI
+  participant Registry as GHCR
+  participant CD as GitHub Actions CD
+  participant Argo as Argo CD on K3s
+  participant Cluster as K3s workloads
+  participant Live as BookKaro over HTTPS
+
+  Git->>CI: Source commit pushed
+  CI->>CI: Test Java and React, validate manifests
+  CI->>Registry: Publish eight ARM64 images tagged with the source SHA
+  CI-->>CD: Successful run and its source SHA
+  CD->>Git: Publish release commit with all eight tags
+  Argo->>Git: Read deploy/kubernetes from main
+  Argo->>Cluster: Apply the desired deployments
+  Cluster->>Registry: Pull the pinned images
+  Cluster->>Live: Roll out the release
+  CD->>Live: Check version.json, homepage, gateway and catalog
+  Live-->>CD: Confirm expected frontend SHA and healthy routes
 ```
 
 ## CI tests and publishes

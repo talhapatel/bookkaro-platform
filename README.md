@@ -103,7 +103,7 @@ The public demo runs on one ARM64 Oracle VM. GitHub Actions tests and publishes 
 | [INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) | how to explain this project, and a 10-minute live demo |
 | [api.http](docs/api.http) | every API call, runnable from IntelliJ or VS Code |
 
-The diagrams are PNG files in `docs/images/diagrams/`. To change one, edit its `.mmd` file next to it, then run
+The application architecture diagrams are PNG files in `docs/images/diagrams/`. To change one, edit its `.mmd` file next to it, then run
 `npx -p @mermaid-js/mermaid-cli mmdc -i <name>.mmd -o <name>.png -s 2 -b white`.
 
 ## Run a service from IntelliJ

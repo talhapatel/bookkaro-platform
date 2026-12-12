@@ -2,16 +2,39 @@
 
 Docker Compose runs BookKaro on your laptop. The public demo uses an ARM64 Oracle Linux VM running K3s. Argo CD runs inside the cluster and applies the desired state from Git.
 
+## Public request path
+
 ```mermaid
 flowchart LR
-  Browser --> DNS[DuckDNS hostname]
-  DNS --> Traefik[K3s Traefik ingress]
-  Traefik --> Gateway[BookKaro gateway]
-  Gateway --> Frontend
-  Gateway --> APIs[Java services]
-  APIs --> Data[PostgreSQL, Kafka and Redis]
-  Cert[cert-manager and Let's Encrypt] --> Traefik
+  Browser["Browser"]
+  DNS["DuckDNS<br/>Publishes the VM's public IP"]
+  ACME["Let's Encrypt"]
+
+  Browser -.->|DNS lookup| DNS
+  Browser -->|HTTPS on 443| Traefik
+  ACME -->|HTTP-01 challenge on 80| Traefik
+
+  subgraph VM["Oracle ARM64 VM · single K3s node"]
+    Traefik["Traefik ingress"]
+    Gateway["BookKaro gateway"]
+    Web["React frontend"]
+    APIs["Java services"]
+    Storage["PostgreSQL · Kafka · Redis"]
+    CertManager["cert-manager"]
+    TLS["bookkaro-tls Secret"]
+
+    Traefik --> Gateway
+    Gateway -->|Web and version routes| Web
+    Gateway -->|API routes| APIs
+    APIs --> Storage
+    CertManager -->|Stores the certificate| TLS
+    TLS -.->|TLS termination| Traefik
+  end
+
+  CertManager -->|Requests and renews certificates| ACME
 ```
+
+DuckDNS resolves the hostname to the VM. Traefik terminates HTTPS and forwards requests to the gateway. The gateway serves the React frontend and routes API calls to the Java services.
 
 ## Set up a fresh VM
 
@@ -39,8 +62,8 @@ flowchart LR
 The installer enables Secrets encryption on fresh K3s installs and installs pinned Argo CD and cert-manager charts. It applies the Let's Encrypt issuer and one BookKaro Application, then waits for the service rollouts and HTTPS certificate. Rerunning it preserves existing Secrets, K3s installation and application data. Ready access to GitHub, GHCR and the ACME endpoint is required.
 
 ```bash
-sudo kubectl -n argocd get application bookkaro
-sudo kubectl -n bookkaro get pods,pvc,ingress,certificate
+sudo /usr/local/bin/kubectl -n argocd get application bookkaro
+sudo /usr/local/bin/kubectl -n bookkaro get pods,pvc,ingress,certificate
 curl -fsS https://bookkaro-talha.duckdns.org/gateway/health
 ```
 
@@ -63,12 +86,21 @@ kubectl kustomize deploy/kubernetes
 
 ## Update settings
 
-Pods read `bookkaro-secrets` and the assistant also reads `assistant-settings`. Edit your protected, complete Secret file and apply it to the VM. Restart the deployments that consume changed keys because running containers keep their original environment.
+Pods read `bookkaro-secrets` and the assistant also reads `assistant-settings`.
+
+```mermaid
+flowchart LR
+  Operator["Operator"] -->|Applies private YAML| Secrets["Kubernetes Secrets in bookkaro"]
+  Secrets -->|bookkaro-secrets| Apps["BookKaro services"]
+  Secrets -->|assistant-settings| Assistant["Assistant service"]
+```
+
+Edit your protected, complete Secret file and apply it to the VM. Restart the deployments that consume changed keys because running containers keep their original environment.
 
 ```bash
-sudo kubectl apply --server-side -f "$HOME/bookkaro-secrets.yaml"
-sudo kubectl -n bookkaro rollout restart deployment/assistant-service
-sudo kubectl -n bookkaro rollout status deployment/assistant-service
+sudo /usr/local/bin/kubectl apply --server-side -f "$HOME/bookkaro-secrets.yaml"
+sudo /usr/local/bin/kubectl -n bookkaro rollout restart deployment/assistant-service
+sudo /usr/local/bin/kubectl -n bookkaro rollout status deployment/assistant-service
 ```
 
 The restart above is for an assistant-only change. Back up Secrets encrypted, keep access limited to operators with Kubernetes RBAC, and restrict the K3s admin kubeconfig to the VM. Changing `DB_PASSWORD` on an initialised PostgreSQL volume also requires changing the database role password. Changing the seeded admin password in Kubernetes affects fresh databases. Rotate an existing admin account through the application or through an approved database recovery procedure.
@@ -77,7 +109,7 @@ The restart above is for an assistant-only change. Back up Secrets encrypted, ke
 
 Use a maintenance window, before merging this refactor into the branch watched by production. Leave the current Argo CD Application named `bookkaro` in place so it retains ownership of the workload resources, including the StatefulSets.
 
-1. Take a PostgreSQL backup and test its restore on a separate instance. Securely back up the OpenBao volume and recovery material, plus the two live Kubernetes Secrets. Verify that both ExternalSecrets are Ready and that the backup includes the current DB, JWT, admin, payment and AI settings. Use the [K3s encryption procedure](https://docs.k3s.io/cli/secrets-encrypt) to verify or enable encryption on the existing VM.
+1. Take a PostgreSQL backup and test its restore on a separate instance. Securely back up the OpenBao volume and recovery material, plus the two live Kubernetes Secrets. Verify that both ExternalSecrets are Ready and that the backup includes the current DB, JWT, admin, payment and AI settings. Check Secrets encryption with the [K3s encryption procedure](https://docs.k3s.io/cli/secrets-encrypt). If encryption is disabled, schedule the control-plane restarts in an approved maintenance window.
 2. Check that no Argo sync is in progress. In the `argocd` namespace, detach the `root` Application **non-cascading**, then disable `spec.syncPolicy.automated` on `bookkaro`. Detaching root first prevents it from reverting the pause. Keep the existing workloads running. [Argo CD non-cascading deletion](https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/).
 
    ```bash
@@ -89,7 +121,7 @@ Use a maintenance window, before merging this refactor into the branch watched b
    ```
 
 3. Verify both Secrets have no ExternalSecret owner reference and their data matches the private backups. Stop the cutover and recover from backup if either is missing or differs. Use migrated values for future updates, including the original PostgreSQL password.
-4. Merge the refactor and refresh the VM checkout. Apply `deploy/argocd/application.yaml` to the existing `bookkaro` Application. Check that it is Synced and Healthy, the PVCs are still Bound, HTTPS works and the app can reach PostgreSQL. Check an assistant request if AI is enabled.
+4. Preserve the currently deployed image tags in the candidate manifests. Apply the new Application spec to the existing `bookkaro` Application with `targetRevision` temporarily set to the tested commit SHA. Verify Synced and Healthy status, unchanged PVCs, HTTPS and a catalog API response. Then merge the refactor, set `targetRevision` back to `main`, and watch the release in GitHub Actions.
 5. Transfer cert-manager to Helm in a separate maintenance step. Confirm the installed chart version matches the bootstrap pin and review the Helm diff or dry-run. Detach the `cert-manager` Argo Application non-cascading, keeping its CRDs and certificates, then adopt its resources with Helm 3.21.3. Verify the issuer and certificate afterwards.
 
    ```bash
@@ -99,7 +131,7 @@ Use a maintenance window, before merging this refactor into the branch watched b
    kubectl apply -f deploy/argocd/cluster-issuer.yaml
    ```
 
-6. Detach the legacy `platform`, `external-secrets` and `openbao` Argo Applications non-cascading. After verification and the recovery window, retire their remaining resources with a separate, reviewed cleanup. Preserve the Let's Encrypt ClusterIssuer, its account Secret, the BookKaro namespace and all BookKaro PVCs.
+6. Verify that no ExternalSecret resources remain. Detach the legacy `platform`, `external-secrets` and `openbao` Argo Applications non-cascading. Suspend the legacy unsealer CronJob and scale the OpenBao StatefulSet and External Secrets Deployments to zero after confirming the OpenBao PVC is retained on scale-down. Keep the legacy resources and backup through the recovery window.
 
 For migration recovery, keep the legacy Git revision and the backups accessible. Restore the original objects from that revision only after confirming the target Secrets and PVCs are intact. Image rollback is covered in the [CI/CD guide](CI_CD.md#roll-back-a-release).
 
@@ -108,10 +140,10 @@ For migration recovery, keep the legacy Git revision and the backups accessible.
 Check DuckDNS, the VM and the Oracle firewall. Then check the workloads and certificate.
 
 ```bash
-sudo kubectl -n bookkaro get pods,pvc,events
-sudo kubectl -n bookkaro logs deployment/gateway --tail=100
-sudo kubectl -n bookkaro describe certificate bookkaro-tls
-sudo kubectl -n argocd get application bookkaro -o wide
+sudo /usr/local/bin/kubectl -n bookkaro get pods,pvc,events
+sudo /usr/local/bin/kubectl -n bookkaro logs deployment/gateway --tail=100
+sudo /usr/local/bin/kubectl -n bookkaro describe certificate bookkaro-tls
+sudo /usr/local/bin/kubectl -n argocd get application bookkaro -o wide
 ```
 
 Check memory and free disk on the VM with `free -h` and `df -h`. For a database backup, run `kubectl -n bookkaro exec postgres-0 -- pg_dumpall -U bookkaro` and redirect to a private file with `umask 077`. Store it encrypted off the VM. Test it against a disposable PostgreSQL 17 instance with pgvector and verify representative application records before relying on it. The single VM and its volumes are shared failure points.
