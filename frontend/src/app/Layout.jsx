@@ -18,7 +18,7 @@ export function Layout() {
       <header className="sticky top-0 z-30 bg-ink">
         <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3">
           <Link to="/" className="flex items-center gap-1 text-xl font-black text-white">
-            <span className="rounded-md bg-brand-600 px-1.5">book</span>karo
+            <span className="rounded-md bg-brand-600 px-1.5">book</span>karo deployment test
           </Link>
           <div className="hidden flex-1 justify-center md:flex"><SearchBar /></div>
           <div className="ml-auto flex items-center gap-4">
