@@ -1,0 +1,1117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>BookKaro Deployment Lab</title>
+<style>
+:root{--bg:#0e1420;--panel:#151e2c;--panel-deep:#101825;--border:#2b384b;--muted:#aab8cc;--text:#f1f5fa;--warm:#f8be70;--teal:#84e0cf;--ink:#1c1610;--mono:ui-monospace,SFMono-Regular,Consolas,monospace;--sans:"Avenir Next",Avenir,system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 79% 0%,#1e2c3d 0%,transparent 44%),var(--bg);color:var(--text);font:15px/1.55 var(--sans);min-height:100vh}
+button,select{font:inherit}
+button{cursor:pointer}
+a{color:var(--teal);text-underline-offset:.24em}
+:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+[hidden]{display:none!important}
+.wrap{max-width:1530px;margin:auto;padding:0 clamp(18px,4vw,64px)}
+.top{display:flex;justify-content:space-between;align-items:center;min-height:72px;gap:16px;border-bottom:1px solid var(--border)}
+.brand{display:flex;align-items:center;gap:12px;font-weight:750;letter-spacing:-.02em;font-size:19px}
+.brand-mark{padding:4px 8px;border:1px solid #936d42;border-radius:6px;color:var(--warm);font:600 15px var(--mono)}
+.top-note,.muted{color:var(--muted)}
+.top-note{font:12px var(--mono);text-align:right}
+.hero{display:flex;justify-content:space-between;align-items:end;gap:28px;padding:38px 0 28px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(36px,5.65vw,76px);line-height:1;letter-spacing:-.065em;font-weight:770}
+.hero p{margin-top:12px;color:var(--muted);max-width:69ch}
+.hero strong{color:var(--teal);font-weight:inherit}
+.rail,.lesson,.player,.info,.terminal,.path-panel,.refs{border:1px solid var(--border);border-radius:13px;min-width:0;background:var(--panel)}
+.rail{align-self:start;padding:12px}
+.lesson{padding:clamp(16px,2.3vw,30px)}
+.lesson-top{display:flex;justify-content:space-between;gap:12px;align-items:start;margin-bottom:12px}
+.eyebrow{font:12px var(--mono);color:var(--teal);overflow-wrap:anywhere}
+h2{font-size:clamp(23px,3.3vw,43px);line-height:1.1;letter-spacing:-.045em;margin-top:6px}
+h3{font-size:15px;line-height:1.3}
+.intro{margin-bottom:15px;color:var(--muted);max-width:82ch}
+.chip{max-width:42%;font:11px var(--mono);color:var(--muted);border:1px solid var(--border);padding:5px 8px;border-radius:5px;overflow-wrap:anywhere}
+.player{background:var(--panel-deep);padding:14px}
+.transport{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-bottom:15px;align-items:center}
+.buttons{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.control{font-size:13px;font-weight:650;color:var(--text);background:#233044;border:1px solid #354862;border-radius:7px;padding:7px 11px;min-height:36px}
+.control:hover{background:#314562}
+.control:disabled{opacity:.42;cursor:default}
+.primary{background:var(--warm);color:var(--ink);border-color:var(--warm)}
+.primary:hover{background:#ffcf8c}
+.select{color:var(--text);background:#233044;border:1px solid #354862;border-radius:6px;padding:6px;min-height:36px}
+.counter{font:12px var(--mono);color:var(--muted);white-space:nowrap}
+.track{display:grid;grid-template-columns:repeat(var(--count, 4),minmax(0,1fr));gap:17px}
+.beat{position:relative;min-width:0;min-height:102px;border:1px solid #334159;border-radius:9px;background:#192536;color:var(--text);text-align:left;padding:12px 11px;overflow-wrap:anywhere}
+.beat:hover{border-color:var(--teal)}
+.beat .index{display:block;color:var(--muted);font:11px var(--mono);margin-bottom:7px}
+.beat b{display:block;font-size:14px;line-height:1.3}
+.beat .hint{display:block;font-size:11px;color:var(--muted);margin-top:5px}
+.beat[data-state=active]{background:#372c23;border-color:#ad7946;box-shadow:0 0 0 1px #ad794628}
+.beat[data-state=active] .index{color:var(--warm)}
+.beat[data-state=done] .index{color:var(--teal)}
+.beat[data-state=next]{color:#bac6d7}
+.beat:not(:last-child)::after{content:"›";position:absolute;inset-inline-end:-15px;top:36%;color:#7d91ad;font-size:21px}
+.beat[data-state=done]::after{color:var(--teal)}
+.player[data-playing=true] .beat[data-state=active]{animation:arrive .35s ease-out, signal 1.4s ease-in-out infinite alternate}
+.player[data-playing=true] .beat[data-state=active]::after{color:var(--warm);animation:travel .8s ease-in-out infinite alternate}
+@keyframes arrive{from{transform:translateY(5px)}to{transform:translateY(0)}}
+@keyframes travel{from{transform:translateX(-2px);opacity:.65}to{transform:translateX(2px);opacity:1}}
+@keyframes signal{from{box-shadow:0 0 0 1px #ad794628}to{box-shadow:0 0 0 2px #ad794660,inset 0 0 18px #ad794625}}
+.current-detail{border-left:2px solid var(--warm);padding-left:12px;margin-top:15px;min-height:45px;color:var(--muted)}
+.current-detail strong{color:var(--text)}
+.lower,.explorer-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;margin-top:14px}
+.terminal{background:#0b121d;overflow:hidden}
+.term-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-bottom:1px solid var(--border);color:var(--muted);font:11px var(--mono)}
+.sim{color:var(--warm)}
+pre{margin:0;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:clamp(11px,1.13vw,13px)/1.55 var(--mono);color:#e3edf9}
+.command{display:block;color:#a2e9d6}
+.logs{display:block;margin-top:8px;color:#aab8cc}
+.info{padding:14px;background:#1a2637}
+.info p{color:var(--muted);font-size:14px;margin-top:6px}
+.info a{display:inline-block;margin-top:9px;font-size:13px}
+.path-panel{padding:16px;background:var(--panel-deep)}
+.path-panel h3{margin-bottom:10px}
+.refs{margin:20px 0 28px;padding:12px 16px;color:var(--muted);font-size:13px}
+.refs summary{cursor:pointer;color:var(--text)}
+.refs ol{display:grid;gap:8px;margin:12px 0 2px;padding-left:22px}
+.refs ul{display:flex;flex-wrap:wrap;gap:8px 25px;margin:12px 0 2px;padding-left:19px}
+@media(max-width:1110px){.track{grid-template-columns:repeat(min(var(--count),3),minmax(0,1fr))}.beat::after{display:none}}
+.simple-action{margin:10px 0 0;padding:12px 14px;border-radius:8px;background:#243347;color:var(--text)}
+.simple-action strong{color:var(--teal)}
+.simple-details{margin-top:14px;border:1px solid var(--border);border-radius:8px;padding:10px 14px}
+.simple-details summary{cursor:pointer;color:var(--muted)}
+.simple-details .lower{margin-bottom:4px}
+[hidden]{display:none!important}
+@media(max-width:800px){.workspace{grid-template-columns:1fr}.rail{display:flex;gap:5px;align-items:center;overflow:auto;scrollbar-width:thin}.rail-head,.rail progress,.group{display:none}.navitem{flex:0 0 auto;width:auto;max-width:160px;align-items:center}.lower,.explorer-grid{grid-template-columns:1fr}.lesson-top .chip{display:none}}
+@media(max-width:455px){.track{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.beat{min-height:83px}.player{padding:10px}.hero{padding:26px 0 20px}.top-note{font-size:10px}.tab{padding:8px;font-size:13px}.transport{margin-bottom:10px}.control{padding:6px 8px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;scroll-behavior:auto!important}}
+@media print{body,.lesson,.player,.info,.terminal,.path-panel,.beat{background:#fff;color:#111}.wrap{padding:0}.top,.rail,.tabbar,.jump,.transport{display:none}.workspace{display:block}.muted,.intro,.info p,.current-detail,.eyebrow,.logs,.command,pre,.beat .hint{color:#222}}
+
+/* Each illustrated card is also a control for advancing the scene. */
+.track.story{grid-template-columns:repeat(var(--count),minmax(0,1fr));gap:24px}
+.track.story.first-setup .beat:not(:last-child)::after{right:-23px}
+@media(max-width:950px){.track.story.first-setup{grid-template-columns:repeat(3,minmax(0,1fr))}.track.story.first-setup .beat::after{display:none}}
+.story .beat{display:grid;justify-items:center;align-content:center;gap:12px;min-height:171px;text-align:center;padding:12px 8px}
+.story .beat b{font-size:clamp(13px,1.6vw,19px)}
+.story .beat:not(:last-child)::after{display:block;content:"→";font-size:22px;right:-27px;top:45%}
+.story .beat[data-state=done]::after{animation:handoff .55s ease-out}
+.story .beat[data-state=next] .drawing{opacity:.66}
+.story .beat[data-state=active] .drawing{animation:show-object .42s ease-out}
+.drawing{position:relative;display:grid;place-items:center;width:94px;height:69px;color:#a6dff0}
+.drawing::before,.drawing::after{content:"";position:absolute}
+.drawing i{font:800 15px var(--mono);position:relative;z-index:1;font-style:normal}
+.drawing.laptop::before,.drawing.site::before{inset:4px 4px 12px;border:3px solid #81c5e1;border-radius:7px;background:linear-gradient(140deg,#223d5a,#11273f)}
+.drawing.laptop::after{bottom:7px;width:90px;height:5px;border-radius:1px 1px 6px 6px;background:#81c5e1}
+.drawing.site::after{top:15px;left:9px;right:9px;border-top:1px solid #81c5e1}
+.drawing.site i{font:700 10px/1.25 system-ui;max-width:67px;text-align:center}
+.drawing.folder::before{inset:22px 5px 8px;border-radius:5px;background:#f5ba66;border:2px solid #ffda99}
+.drawing.folder::after{top:14px;left:7px;width:36px;height:13px;border-radius:5px 5px 0 0;background:#f5ba66}
+.drawing.folder i{color:#37231a;margin-top:14px;font-size:13px}
+.drawing.server::before{inset:3px 19px;border:2px solid #87a8d0;border-radius:7px;background:repeating-linear-gradient(#1b2d45 0 14px,#7191bb 14px 16px)}
+.drawing.server::after{width:5px;height:5px;border-radius:50%;top:11px;left:29px;background:#73eece;box-shadow:0 16px #73eece,0 32px #73eece}
+.drawing.server i{margin-left:10px;padding:3px;background:#152238}
+.drawing.package::before,.drawing.pod::before{inset:9px 13px;border:2px solid #64d3b6;border-radius:9px;background:#173a38;box-shadow:inset 0 0 0 4px #244f4a}
+.drawing.package::after{left:26px;right:26px;top:18px;border-top:2px dashed #64d3b6}
+.drawing.pod::before{border-style:dashed}
+.drawing.pod i{padding:5px;background:#28614f;border-radius:4px;color:#e3fff5;font-size:11px}
+.drawing.git::before,.drawing.argo::before,.drawing.kube::before,.drawing.check::before{inset:5px 17px;border-radius:50%;border:2px solid currentColor;background:#1d334e}
+.drawing.argo{color:#ffc085}.drawing.kube{color:#a8c4ff}.drawing.check{color:#86ebbc}
+.drawing.check i{font-size:27px}
+.drawing.yaml::before{inset:3px 23px;border-radius:5px;border:2px solid #ccaefb;background:#362954}
+.drawing.yaml i{color:#eedcff;font-size:13px}
+.story-caption{font-size:clamp(15px,1.8vw,21px);min-height:48px}
+.visual-inset{border:1px solid var(--border);border-radius:9px;margin-top:12px;padding:10px;background:#101927}
+.argo-message{margin-top:12px;padding:12px 14px;border:1px solid #70543b;border-radius:9px;background:#2c241d}
+.argo-message h3{color:var(--warm);margin-bottom:5px}
+.argo-message p{font-size:clamp(15px,1.6vw,19px)}
+.argo-message details{margin-top:10px;border-top:1px solid #70543b;padding-top:8px}
+.argo-message summary{cursor:pointer;overflow-wrap:anywhere}
+.argo-message pre{margin:8px 0;background:#101927;border-radius:7px}
+.argo-message details p,.argo-message a{font-size:13px}
+.lesson[data-phase]{--phase-color:#76c9fa;border:2px solid var(--phase-color);box-shadow:0 0 0 4px color-mix(in srgb,var(--phase-color) 17%,transparent)}
+.lesson[data-phase=ci]{--phase-color:#c5a4ff}
+.lesson[data-phase=cd]{--phase-color:#7cddb4}
+.phase-legend{display:flex;flex-wrap:wrap;gap:6px 10px;margin-bottom:14px}
+.phase-key{border:1px solid var(--border);border-radius:99px;padding:4px 9px;font:12px var(--mono);color:var(--muted)}
+.phase-key::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--key-color)}
+.phase-key[data-phase=local]{--key-color:#76c9fa}
+.phase-key[data-phase=ci]{--key-color:#c5a4ff}
+.phase-key[data-phase=cd]{--key-color:#7cddb4}
+.phase-key[aria-current=true]{border-color:var(--key-color);color:var(--text);background:color-mix(in srgb,var(--key-color) 15%,var(--panel))}
+.version-status{margin-bottom:12px;color:var(--teal);font-size:14px;font-weight:650}
+.vm-view{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:12px;margin-top:12px;padding:12px 14px;border:1px solid var(--border);border-radius:9px;background:#14263a}
+.mini-flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}
+.mini-flow div{padding:8px 10px;border:1px solid var(--border);border-radius:7px;background:#18283a}
+.mini-flow div[data-active=true]{border-color:var(--warm);background:#372c23}
+.mini-flow p{margin:4px 0 0;color:var(--muted);font-size:13px}
+.image-route{display:grid;grid-template-columns:minmax(0,1fr) minmax(76px,.64fr) minmax(0,1fr) minmax(76px,.64fr) minmax(0,1fr);align-items:center;gap:5px;margin-top:10px;padding:8px;border:1px solid var(--border);border-radius:8px}
+.image-route[data-active=true]{border-color:var(--warm);background:#2c241d}
+.image-node{text-align:center;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.image-node .drawing{margin:0 auto;max-width:100%}
+.image-arrow{text-align:center;color:var(--muted);font-size:11px;line-height:1.1}
+.image-arrow span{display:block;font-size:26px;line-height:1;color:var(--teal);margin-top:2px}
+.image-route[data-active=true] .image-arrow span{animation:vm-change .5s ease-out}
+.image-route .drawing i{font-size:12px}
+.image-address{background:#0b121d;border-radius:7px;color:var(--teal);margin-top:7px}
+@media(max-width:550px){.mini-flow{grid-template-columns:1fr}.image-route{grid-template-columns:minmax(0,1fr) .65fr minmax(0,1fr) .65fr minmax(0,1fr);padding:5px}.image-node{font-size:10px}.image-arrow{font-size:9px}.image-node .drawing{height:45px}.image-node .drawing::before,.image-node .drawing::after{display:none}.image-node .drawing i{font-size:10px}}
+.ssh-example{margin-top:12px}
+.ssh-example .lower{margin-top:8px}
+.ssh-example .term-head{color:var(--teal)}
+.ssh-example .visual-explanation{margin-bottom:0}
+.vm-view h3{color:var(--teal);margin-bottom:4px}
+.vm-view p{color:var(--muted);font-size:14px}
+.vm-light{width:9px;height:9px;margin-top:5px;border-radius:50%;background:#73eece;box-shadow:0 0 8px #73eece70}
+.vm-change{animation:vm-change .4s ease-out}
+@keyframes vm-change{from{opacity:.45;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+.visual-inset h3{font-size:14px;margin-bottom:8px}
+.visual-choices{display:flex;flex-wrap:wrap;gap:7px}
+.visual-choices button[aria-pressed=true]{border-color:var(--warm);color:var(--warm)}
+.visual-explanation{min-height:23px;margin-top:7px;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+@keyframes handoff{0%{transform:translateX(-7px);opacity:.25}100%{transform:translateX(0);opacity:1}}
+@keyframes show-object{from{transform:scale(.84);opacity:.6}to{transform:scale(1);opacity:1}}
+@media(max-width:560px){.track.story{gap:14px}.story .beat{min-height:115px;gap:5px}.story .beat:not(:last-child)::after{font-size:13px;right:-14px}.drawing{transform:scale(.75);transform-origin:center}.story .beat[data-state=active] .drawing{animation:none}}
+.wrap{max-width:1120px}
+.hero{padding:24px 0 20px}
+.hero h1{font-size:clamp(32px,5vw,58px)}
+.hero-play{margin-top:14px;padding:10px 15px}
+.practice-plan li{margin:0 0 12px}
+.practice-plan pre,.pod-demo pre{margin:8px 0;background:#0b121d;border-radius:7px}
+.preview-title-input{width:min(100%,32rem);margin:5px 0 10px;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--text)}
+.preview-window{padding:12px;border:1px solid var(--border);border-radius:8px;background:#14263a}
+.preview-window span{display:block;color:var(--teal);font-size:12px}
+.preview-window strong{display:block;margin-top:6px;font-size:clamp(16px,2vw,22px);overflow-wrap:anywhere}
+.deployment-result{margin:12px 0 0;color:var(--teal);font-weight:700}
+#body-extra .path-panel{margin-top:12px}
+.file-select{display:block;width:100%;margin:8px 0}
+.file-actions,.folder-glossary{color:var(--muted);padding-left:22px}
+.folder-glossary dt{font-family:var(--mono);overflow-wrap:anywhere}
+.folder-glossary dd{margin:0 0 8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">&gt;_</span> BookKaro</div>
+    <div class="top-note">Interactive deployment demo</div>
+  </header>
+  <section class="hero">
+    <div>
+      <h1>How BookKaro goes live</h1>
+      <p>Run BookKaro on your laptop, build its first image in GitHub, then set up the cloud computer. Once v1 is live, follow one update: change the homepage title to <strong>Find your next event</strong>.</p>
+      <button class="control primary hero-play" id="play-from-local" type="button" aria-controls="lab">▶ Play deployment from local</button>
+      <a class="hero-play" href="#practice-plan">30-minute practice plan</a>
+    </div>
+  </section>
+  <main id="lab">
+    <article class="lesson" id="lesson">
+      <div class="phase-legend" aria-label="Current part of the deployment flow">
+        <span class="phase-key" data-phase="local">Local · your laptop</span>
+        <span class="phase-key" data-phase="ci">CI · test and build</span>
+        <span class="phase-key" data-phase="cd">CD · deliver and run</span>
+      </div>
+      <div class="lesson-top">
+        <div><div class="eyebrow" id="chapter"></div><h2 id="lesson-title"></h2></div>
+        <span class="chip" id="location"></span>
+      </div>
+      <p class="intro" id="intro"></p>
+      <p class="version-status" id="version-status" aria-live="polite"></p>
+      <section class="player" id="player" aria-label="Process simulation">
+        <div class="transport">
+          <div class="buttons">
+            <button class="control primary" id="advance" type="button">Next picture</button>
+            <button class="control" id="play-all" type="button" hidden>Pause</button>
+            <button class="control" id="back" type="button">Back</button>
+          </div>
+          <div class="counter" id="position"></div>
+        </div>
+        <div class="track" id="track" aria-label="Steps in this process"></div>
+        <p class="current-detail" id="detail" aria-live="polite"></p>
+        <p class="deployment-result" id="deployment-result" hidden>Deployment complete · The live website is on v2.</p>
+      </section>
+      <section class="visual-inset" id="title-preview" hidden>
+        <h3>Watch the title move from local to live</h3>
+        <div id="title-editor">
+          <label for="demo-title">Try a new title in the simulator</label><br>
+          <input type="text" class="preview-title-input" id="demo-title" maxlength="80" value="Find your next event">
+        </div>
+        <div class="lower">
+          <div class="preview-window"><span>Local browser · localhost:3000</span><strong id="local-title"></strong></div>
+          <div class="preview-window"><span id="live-preview-label">Public website · v1</span><strong id="live-title"></strong></div>
+        </div>
+      </section>
+      <section class="visual-inset pod-demo" id="pod-preview" hidden>
+        <h3>Frontend pods on the VM · example output</h3>
+        <pre><code id="pod-output"></code></pre>
+      </section>
+      <section class="argo-message" id="argo-message" hidden aria-labelledby="argo-heading">
+        <h3 id="argo-heading">What Argo CD sends to Kubernetes</h3>
+        <p id="argo-instruction" aria-live="polite"></p>
+        <details id="argo-code">
+          <summary id="argo-file"></summary>
+          <pre><code id="argo-yaml"></code></pre>
+          <p id="argo-code-note"></p>
+          <a id="argo-file-link">Open the full file on GitHub</a>
+        </details>
+        <details id="image-lookup">
+          <summary>How does Argo CD know which image to use?</summary>
+          <ol class="file-actions">
+            <li><a href="https://github.com/talhapatel/bookkaro-platform/blob/main/deploy/argocd/application.yaml">application.yaml</a> points Argo CD to <code>deploy/kubernetes</code> on <code>main</code>.</li>
+            <li><a href="https://github.com/talhapatel/bookkaro-platform/blob/main/deploy/kubernetes/apps/frontend.yaml">apps/frontend.yaml</a> starts with <code>image: bookkaro-frontend:local</code>.</li>
+            <li><a href="https://github.com/talhapatel/bookkaro-platform/blob/main/deploy/kubernetes/kustomization.yaml">kustomization.yaml</a> lists the frontend file. Kustomize replaces the starting image with the registry address from <code>newName</code> and the version from <code>newTag</code>.</li>
+          </ol>
+          <p>Argo CD sends Kubernetes a Deployment with the finished image reference:</p>
+          <pre><code>image: ghcr.io/talhapatel/bookkaro-frontend:&lt;commit-sha&gt;</code></pre>
+          <p>CI uploads that image first. The release workflow records its tag in Git. The VM uses the address to download the exact image when Kubernetes starts the pod.</p>
+        </details>
+      </section>
+      <section class="visual-inset" id="image-flow" hidden aria-labelledby="image-heading">
+        <h3 id="image-heading">The address and the app take different routes</h3>
+        <div class="image-route" id="yaml-route" aria-label="GitHub sends YAML to Argo CD, which applies the image address to Kubernetes">
+          <div class="image-node"><span class="drawing yaml" aria-hidden="true"><i>YAML</i></span><strong>GitHub repo</strong></div>
+          <div class="image-arrow">reads YAML<span aria-hidden="true">→</span></div>
+          <div class="image-node"><span class="drawing argo" aria-hidden="true"><i>Argo</i></span><strong>Argo CD</strong></div>
+          <div class="image-arrow">sends image address<span aria-hidden="true">→</span></div>
+          <div class="image-node"><span class="drawing kube" aria-hidden="true"><i>K8s</i></span><strong>Kubernetes</strong></div>
+        </div>
+        <div class="image-route" id="download-route" aria-label="The VM downloads the app package from GitHub Container Registry and starts a container">
+          <div class="image-node"><span class="drawing package" aria-hidden="true"><i>ghcr.io</i></span><strong>Image registry</strong></div>
+          <div class="image-arrow">app download<span aria-hidden="true">→</span></div>
+          <div class="image-node"><span class="drawing server" aria-hidden="true"><i>VM</i></span><strong>Cloud VM</strong></div>
+          <div class="image-arrow">starts app<span aria-hidden="true">→</span></div>
+          <div class="image-node"><span class="drawing pod" aria-hidden="true"><i>APP</i></span><strong>Container in pod</strong></div>
+        </div>
+        <pre class="image-address"><code id="resolved-image"></code></pre>
+        <p class="visual-explanation"><strong>Example image address.</strong> Kustomize fills in the registry, image name, and version. Argo CD gives Kubernetes this address. The VM uses it to download the app package from <code>ghcr.io</code> if needed.</p>
+        <a href="https://kubernetes.io/docs/concepts/containers/images/">How Kubernetes reads image names</a>
+      </section>
+      <aside class="vm-view" aria-labelledby="vm-heading">
+        <span class="vm-light" aria-hidden="true"></span>
+        <div>
+          <h3 id="vm-heading">Inside the cloud VM</h3>
+          <p id="vm-state" aria-live="polite"></p>
+        </div>
+      </aside>
+      <section class="visual-inset" id="ci-build" hidden aria-labelledby="ci-heading">
+        <h3 id="ci-heading"></h3>
+        <div class="mini-flow">
+          <div><strong>1 · GitHub gets the code</strong><p>A push to <code>main</code> starts CI on a GitHub runner, a separate build computer. CI checks the code and deployment files.</p></div>
+          <div><strong>2 · Docker builds the image</strong><p>Docker follows <code>frontend/Dockerfile</code>. It builds the website and packs it with Nginx into an image for the ARM64 VM.</p></div>
+          <div><strong>3 · GitHub saves the image</strong><p>CI uploads the image to <code>ghcr.io</code>. Its tag is the Git commit ID, so the VM can fetch that exact version later.</p></div>
+        </div>
+        <p class="visual-explanation" id="ci-connection"></p>
+        <details>
+          <summary>Show build files</summary>
+          <p><a href="https://github.com/talhapatel/bookkaro-platform/blob/main/.github/workflows/ci.yml">.github/workflows/ci.yml</a> runs the checks, builds the image, and pushes it.</p>
+          <pre><code>- name: Build and push
+  uses: docker/build-push-action@v6
+  with:
+    context: frontend
+    platforms: linux/arm64
+    push: true
+    # The real tag ends with the Git commit ID.
+    tags: ghcr.io/talhapatel/bookkaro-frontend:&lt;commit-sha&gt;</code></pre>
+          <p><a href="https://github.com/talhapatel/bookkaro-platform/blob/main/frontend/Dockerfile">frontend/Dockerfile</a> builds the React files and copies them into Nginx.</p>
+          <p><a href="https://github.com/talhapatel/bookkaro-platform/blob/main/backend/Dockerfile">backend/Dockerfile</a> packages the Java services using the JAR files from the backend test job.</p>
+        </details>
+      </section>
+      <section class="visual-inset" id="vm-ports" hidden aria-labelledby="ports-heading">
+        <h3 id="ports-heading">Which connections can reach the fresh VM?</h3>
+        <div class="mini-flow">
+          <div><strong>80 · HTTP</strong><p>Lets HTTP visitors reach the HTTPS redirect. Let’s Encrypt also uses this port to check that the domain points to our server.</p></div>
+          <div><strong>443 · HTTPS</strong><p>Visitors use this port to load the encrypted BookKaro website.</p></div>
+          <div><strong>22 · SSH</strong><p>Lets the operator open the VM terminal from their trusted IP.</p></div>
+        </div>
+        <p class="visual-explanation">These are inbound rules in Oracle Cloud. The VM firewall also needs to allow the web traffic.</p>
+        <a href="https://github.com/talhapatel/bookkaro-platform/blob/main/docs/DEPLOY.md">BookKaro VM setup</a> ·
+        <a href="https://letsencrypt.org/docs/challenge-types/#http-01-challenge">How the certificate check works</a>
+      </section>
+      <section class="visual-inset ssh-example" id="ssh-example" hidden>
+        <h3>How the setup files get onto the VM</h3>
+        <div class="lower">
+          <div class="terminal">
+            <div class="term-head">1 · On your laptop, open the VM terminal</div>
+            <pre class="command"><code>ssh -i &lt;your-key&gt; opc@&lt;vm-public-ip&gt;</code></pre>
+          </div>
+          <div class="terminal">
+            <div class="term-head">2 · At the VM prompt, download the project</div>
+            <pre class="command"><code>git clone https://github.com/talhapatel/bookkaro-platform.git
+cd bookkaro-platform</code></pre>
+          </div>
+        </div>
+        <p class="visual-explanation"><strong>Laptop → SSH → VM terminal.</strong> The clone command runs on the VM. GitHub sends the files directly to <code>/home/opc/bookkaro-platform/</code>.</p>
+      </section>
+      <div id="body-extra"></div>
+    </article>
+  </main>
+  <details class="refs practice-plan" id="practice-plan">
+    <summary>30-minute practice plan · change a title and watch it go live</summary>
+    <p>Start with a healthy v1 already live. Use a demo branch and merge through your usual review process. The walkthrough at the top simulates the same release offline.</p>
+    <ol>
+      <li><strong>5 min · Edit and test locally.</strong> In <a href="https://github.com/talhapatel/bookkaro-platform/blob/main/frontend/src/features/movies/HomePage.jsx">HomePage.jsx</a>, find the featured <code>&lt;h1&gt;</code>. For the demo, replace <code>{featured.title}</code> inside it with <code>Find your next event</code>. Rebuild the frontend, open <code>localhost:3000</code>, and choose a city with a featured movie. Show the new title locally and the old title on the public site.
+        <pre><code>docker compose up -d --build frontend</code></pre>
+      </li>
+      <li><strong>5 min · Show CI.</strong> Commit the edit, push your branch, and merge it into <code>main</code> after review. Open <a href="https://github.com/talhapatel/bookkaro-platform/actions">GitHub Actions</a> and follow CI for that commit. Point out the frontend tests, the image build, and the image uploaded to <code>ghcr.io</code> with the commit SHA as its tag.</li>
+      <li><strong>5 min · Show CD and Argo CD.</strong> Open the CD run and its commit to <code>deploy/kubernetes/kustomization.yaml</code>. Show the new <code>newTag</code> for the frontend. On the VM, watch Argo CD sync the release.
+        <pre><code>kubectl -n argocd get application bookkaro -w</code></pre>
+      </li>
+      <li><strong>7 min · Show the old and new pods on the VM.</strong> Open a second SSH terminal before Argo CD syncs so you can catch the switch. Watch the new frontend pod become ready, then the old pod disappear. Use a second command to confirm the Deployment points at the new image.
+        <pre><code>kubectl -n bookkaro get pods -l app.kubernetes.io/name=frontend -w
+kubectl -n bookkaro rollout status deployment/frontend
+kubectl -n bookkaro get deployment frontend -o jsonpath='{.spec.template.spec.containers[0].image}'</code></pre>
+      </li>
+      <li><strong>5 min · Show the live change.</strong> Once the frontend rollout succeeds, reload the <a href="https://bookkaro-talha.duckdns.org/">public homepage</a>. Use the same city as in the local preview. Show the new title and open <a href="https://bookkaro-talha.duckdns.org/version.json">version.json</a> to match the live build SHA to the image tag from CI.</li>
+      <li><strong>3 min · Recap.</strong> Point to the title edit, image tag, Argo CD sync, and ready pod. If the real pipeline is still running, use <strong>Play deployment from local</strong> to show the remaining pictures.</li>
+    </ol>
+  </details>
+  <details class="refs">
+    <summary>Further reading</summary>
+    <ul>
+      <li><a href="https://github.com/talhapatel/bookkaro-platform/blob/main/docs/DEPLOYMENT_WALKTHROUGH.md">BookKaro deployment walkthrough</a></li>
+      <li><a href="https://github.com/talhapatel/bookkaro-platform/blob/main/docs/CI_CD.md">BookKaro CI/CD guide</a></li>
+      <li><a href="https://docs.k3s.io/quick-start">K3s quick-start</a></li>
+      <li><a href="https://docs.k3s.io/add-ons/storage">K3s local-path storage</a></li>
+      <li><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">Kustomize and kubectl</a></li>
+      <li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Kubernetes Deployments</a></li>
+      <li><a href="https://kubernetes.io/docs/concepts/containers/cri/">Kubernetes container runtime interface</a></li>
+      <li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated sync</a></li>
+    </ul>
+  </details>
+</div>
+<noscript><p class="wrap">Enable JavaScript to run the deployment walkthrough. <a href="https://github.com/talhapatel/bookkaro-platform/blob/main/docs/DEPLOYMENT_WALKTHROUGH.md">Read the deployment guide</a>.</p></noscript>
+<script>
+'use strict';
+const repo = 'https://github.com/talhapatel/bookkaro-platform/blob/main/';
+const vmTree = [
+  '/',
+  '├─ home/opc/',
+  '│  ├─ bookkaro-platform/         operator checkout',
+  '│  └─ .kube/config              operator access',
+  '├─ etc/',
+  '│  ├─ systemd/system/k3s.service',
+  '│  └─ rancher/k3s/',
+  '│     ├─ k3s.yaml              admin kubeconfig',
+  '│     └─ config.yaml.d/        K3s settings',
+  '├─ usr/local/bin/',
+  '│  └─ k3s · kubectl · helm',
+  '└─ var/lib/rancher/k3s/',
+  '   ├─ server/                  control-plane state',
+  '   ├─ agent/containerd/         image and runtime data',
+  '   └─ storage/                  local persistent volumes'
+].join('\n');
+
+const vmEntries = [
+  {
+    group:'Operator home', label:'Repository checkout', title:'The VM checkout is for operators',
+    location:'/home/opc/bookkaro-platform/', intro:'A repository checkout is present on the BookKaro VM. It gives the operator access to scripts and manifests. Argo CD reconciles production from the GitHub repository.',
+    command:'cd /home/opc/bookkaro-platform\nls deploy\nls deploy/kubernetes',
+    why:'The Git checkout holds files you can read. The Kubernetes API holds the live objects. The running Java processes are inside pods, and the persistent volumes sit under the K3s storage area.',
+    steps:[['SSH','Operator enters','SSH starts a shell as opc on the VM.','Shell opens on the VM'],['Checkout','Read files','The checkout has deploy/server, deploy/argocd and deploy/kubernetes.','List the deployment folders'],['Argo CD','Reads GitHub','The in-cluster Application points to the repository instead of using the operator checkout.','Release input: main on GitHub']]
+  },{
+    group:'Operator home', label:'Kubernetes access', title:'Kubeconfig tells kubectl where to connect',
+    location:'/home/opc/.kube/config', intro:'The operator kubeconfig contains the cluster endpoint and credentials. K3s also maintains the admin kubeconfig under /etc/rancher/k3s/k3s.yaml.',
+    command:'ls -l ~/.kube/config\nkubectl config current-context\nkubectl get nodes',
+    why:'Inspect the context before issuing a command. Kubeconfig contents are private. Commands shown here check access without displaying credentials.',
+    steps:[['kubectl','Find config','The client selects the current kubeconfig context.','Context selected'],['API server','Authenticate','The remote API receives the request and checks the client credentials and permissions.','Request authorized'],['Read node','Return status','kubectl prints the node and its Ready status.','Example: BookKaro node Ready']]
+  },{
+    group:'System configuration', label:'K3s service and settings', title:'systemd keeps K3s running',
+    location:'/etc/systemd/system/k3s.service', intro:'The service definition tells Linux how to start K3s. K3s loads cluster settings from /etc/rancher/k3s and its config.yaml.d directory.',
+    command:'systemctl is-active k3s\nkubectl get nodes',
+    why:'K3s includes the API server, controllers, scheduler, kubelet and containerd. Secret encryption is enabled on the live VM. The operator avoids printing kubeconfig credentials and key material.',
+    steps:[['systemd','Start service','The operating system launches the K3s server process according to the unit file.','k3s.service active'],['K3s','Load settings','K3s reads settings for the server and its embedded components.','Control-plane configuration loaded'],['Node','Report Ready','The kubelet reports node status to the API server.','Example: node Ready']]
+  },{
+    group:'System configuration', label:'Installed commands', title:'The VM has Kubernetes command-line tools',
+    location:'/usr/local/bin/', intro:'k3s runs the cluster, kubectl talks to its API, and Helm installs platform packages like Argo CD and cert-manager.',
+    command:'command -v k3s kubectl helm\nhelm list -n cert-manager',
+    why:'K3s runs the cluster in the background. The kubectl and Helm commands are operator clients. During a normal release, Argo CD does the applying.',
+    steps:[['Operator','Choose a tool','kubectl works with Kubernetes objects. Helm manages chart installations.','Tools found on PATH'],['Helm','Read chart state','Helm uses Kubernetes access to list its cert-manager release.','Example: cert-manager deployed'],['kubectl','Read object state','kubectl asks the API about workloads and Pods.','Example: bookkaro deployments listed']]
+  },{
+    group:'K3s data', label:'Control-plane state', title:'K3s stores the cluster’s desired state',
+    location:'/var/lib/rancher/k3s/server/', intro:'This server area holds control-plane data and credentials. The operator uses the Kubernetes API to inspect managed objects.',
+    command:'kubectl -n argocd get application bookkaro\nkubectl -n bookkaro get deployment assistant-service',
+    why:'The deployment YAML in Git is the desired release. K3s stores the objects that have actually been applied to the cluster. PostgreSQL’s application data has its own volume.',
+    steps:[['API server','Accept objects','The API checks and records Deployment, Service and other resource specifications.','Object specs stored in cluster state'],['Controllers','Reconcile','Controllers use recorded specs and status to decide what to create or replace.','Controllers observe desired state'],['kubectl','Read status','The operator sees live state via the API instead of reading database or credential files directly.','Application and deployment status displayed']]
+  },{
+    group:'K3s data', label:'Container runtime', title:'containerd stores images and runs containers',
+    location:'/var/lib/rancher/k3s/agent/containerd/', intro:'K3s uses its embedded containerd runtime on the VM. This runtime-managed directory is separate from the Git checkout.',
+    command:'kubectl -n bookkaro get pods\nkubectl -n bookkaro describe pod <pod-name>',
+    why:'Pod events show pulls, container startup and probe results. Use the Kubernetes commands to inspect the lifecycle, rather than editing containerd files.',
+    steps:[['kubelet','Receives Pod','The scheduler placed a Pod on this node. kubelet now has the container specification.','Pod assigned to the node'],['containerd','Pull or use cache','The runtime fetches the pinned image from GHCR when it is absent locally.','Example: image pulled or cached'],['Container','Start process','containerd creates the container and starts its entrypoint.','Example: container started']]
+  },{
+    group:'K3s data', label:'Persistent volumes', title:'The database has its own storage',
+    location:'/var/lib/rancher/k3s/storage/', intro:'The live PostgreSQL and Kafka claims use the K3s local-path storage class. Their host directories are managed by Kubernetes.',
+    command:"kubectl -n bookkaro get pvc\nkubectl get storageclass",
+    why:'A replacement database Pod can mount the existing volume. Local-path storage lives on this single VM, so keep a verified backup in case the VM or disk is lost.',
+    steps:[['StatefulSet','Request disk','The volume claim template requests storage for a stable database Pod.','Claim: data-postgres-0'],['Local provisioner','Bind claim','Kubernetes pairs the claim with a volume backed by a host directory.','Example: data-postgres-0 Bound'],['Database','Mount data','kubelet mounts that volume into the PostgreSQL container.','The database reads its persistent files']]
+  }
+];
+
+const files = [
+  {
+    key:'kubernetes/kustomization.yaml', group:'Kubernetes · foundation', title:'Kustomization assembles and pins the release',
+    intro:'This is the index Argo CD renders. It lists the resource files, specifies the namespace and updates image aliases to point to GHCR.',
+    command:'kubectl kustomize deploy/kubernetes',
+    snippet:'namespace: bookkaro\nresources:\n  - namespace.yaml\n  - config.yaml\n  - data/postgres.yaml\n  - apps/assistant-service.yaml\n  # other resources omitted\nimages:\n  - name: bookkaro-assistant-service\n    newName: ghcr.io/talhapatel/bookkaro-assistant-service\n    newTag: <source-sha>',
+    why:'CD edits newTag. Kustomize renders objects and changes the image names. The Kubernetes API receives the rendered resources, rather than a Kustomization resource from this file.',
+    steps:[['Resource list','Read YAML','Kustomize reads each listed file, including files containing more than one object.','Read all listed resources'],['Transform','Namespace + image','Namespace and image rules are applied to the objects.','Assistant image becomes ghcr.io/…:<source-sha>'],['Output','Ready to apply','The renderer emits Kubernetes objects that Argo CD can apply.','Combined manifest rendered']]
+  },{
+    key:'kubernetes/namespace.yaml', group:'Kubernetes · foundation', title:'Namespace groups BookKaro resources',
+    intro:'Most BookKaro objects belong to the bookkaro namespace. The bootstrap creates it before putting private Secrets into it.',
+    command:'kubectl get namespace bookkaro',
+    snippet:'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: bookkaro',
+    why:'kubectl -n bookkaro filters the view to this namespace. Platform namespaces such as argocd and cert-manager are separate.',
+    steps:[['Namespace YAML','Declare group','The manifest declares bookkaro.','Namespace request submitted'],['API server','Store namespace','The namespace exists before namespaced application objects are placed there.','namespace/bookkaro created'],['Operator','Inspect only this app','Use the namespace flag to limit a pod listing to BookKaro.','kubectl -n bookkaro get pods']]
+  },{
+    key:'kubernetes/config.yaml', group:'Kubernetes · foundation', title:'ConfigMap gives pods their shared settings',
+    intro:'services-config contains non-secret service locations and runtime switches.',
+    command:'kubectl -n bookkaro get configmap services-config',
+    snippet:'kind: ConfigMap\nmetadata:\n  name: services-config\ndata:\n  DB_HOST: postgres\n  REDIS_HOST: redis\n  KAFKA_BOOTSTRAP: kafka:9092',
+    why:'Deployments import the ConfigMap using envFrom. The startup environment is built when a container starts. Environment changes take effect in new containers.',
+    steps:[['ConfigMap','Store settings','Kubernetes stores ordinary values such as DB_HOST and KAFKA_BOOTSTRAP.','services-config available'],['Pod spec','Resolve envFrom','kubelet sees the ConfigMap reference and injects its keys at startup.','Environment populated'],['Application','Read variables','The service reads the database host and other settings from its environment.','Service connects using stable names']]
+  },{
+    key:'kubernetes/secret.example.yaml', group:'Kubernetes · foundation', title:'Secret template describes private inputs',
+    intro:'The example documents the keys. A populated copy outside the checkout supplies the private values. The example is excluded from the Argo CD resource list.',
+    command:'kubectl -n bookkaro get secret bookkaro-secrets assistant-settings',
+    snippet:'kind: Secret\nmetadata:\n  name: bookkaro-secrets\n  namespace: bookkaro\ntype: Opaque\nstringData:\n  DB_PASSWORD: REPLACE_ME\n  JWT_SECRET: REPLACE_ME',
+    why:'bookkaro-secrets contains shared credentials. assistant-settings holds assistant provider overrides. The example and the simulated terminal contain placeholders only.',
+    steps:[['Private input','Operator prepares it','The operator fills a private copy with real settings on the VM.','Private input ready'],['Bootstrap','Create missing Secrets','The installer checks both Secret names and creates any missing object from the private input.','Two Secret objects available'],['Pod startup','Resolve references','A container uses only the Secret references declared in its own pod spec.','Referenced variables provided to the container']]
+  },{
+    key:'kubernetes/ingress.yaml', group:'Kubernetes · foundation', title:'Ingress and middleware expose HTTPS',
+    intro:'The file describes the BookKaro hostname, the TLS Secret, the gateway backend and the HTTP redirect.',
+    command:'kubectl -n bookkaro get ingress bookkaro\nkubectl -n bookkaro get certificate bookkaro-tls',
+    snippet:'kind: Ingress\nspec:\n  ingressClassName: traefik\n  tls:\n    - hosts: [bookkaro-talha.duckdns.org]\n      secretName: bookkaro-tls\n  # Routes point to Service gateway on port 80',
+    why:'An Ingress object is a routing rule. Traefik is the controller that implements it. cert-manager writes bookkaro-tls using the configured ClusterIssuer.',
+    steps:[['Ingress','Match hostname','The rule maps the public host and path to the gateway Service.','Traefik sees Ingress bookkaro'],['Issuer','Obtain TLS','cert-manager uses the Let’s Encrypt ClusterIssuer and stores the certificate in bookkaro-tls.','Certificate Ready'],['Middleware','Redirect HTTP','The middleware sends ordinary HTTP traffic to HTTPS.','Example: HTTP 301'],['Gateway Service','Deliver traffic','Traefik forwards requests for the host to the gateway’s stable Service.','Request forwarded to gateway:80']]
+  }
+];
+
+const apps = [
+  ['frontend','Frontend','Serves the React site and reports the release SHA via /version.json.',80,80,false,false],
+  ['gateway','Gateway','Receives browser traffic from Traefik, checks authentication where required and routes requests.',80,8080,false,false],
+  ['identity-service','Identity service','Issues tokens and handles user sign-in, registration and profiles.',8081,8081,true,false],
+  ['catalog-service','Catalog service','Serves movie, cinema and showtime queries.',8082,8082,true,true],
+  ['booking-service','Booking service','Manages seat holds, bookings and cancellation state.',8083,8083,true,true],
+  ['assistant-service','Assistant service','Runs chat, tool calling and RAG indexing. This pod also imports the assistant-settings Secret.',8086,8086,true,false],
+  ['payment-service','Payment service','Runs checkout and receives payment-provider callbacks.',8084,8084,true,false],
+  ['notification-service','Notification service','Stores event-driven inbox items and serves browser notifications.',8085,8085,true,false]
+];
+for (const [name,title,intro,port,target,init,hpa] of apps) {
+  const steps = [
+    ['Service','Stable name',`The Service selects Pods with app.kubernetes.io/name=${name}. It exposes port ${port} and forwards to the container’s ${target} port.`,`Service ${name}:${port} available`],
+    ['Deployment','Pod template','The pod template sets the image, health probes and resources. The Deployment controller creates a ReplicaSet that maintains the Pods.','ReplicaSet requests Pods']
+  ];
+  if (init) steps.push(['Init container','Prepare database','The init container waits for postgres and creates this service’s database if it is absent. The app container starts after initialization succeeds.','Database setup finished']);
+  steps.push(['Runtime + probes','Start and join Service','kubelet asks containerd to run the pinned image. The readiness check gates traffic to the Pod.','Example: Pod Ready; Service endpoint populated']);
+  if (hpa) steps.push(['Autoscaler','Replica count','The HorizontalPodAutoscaler reads CPU metrics and can adjust the Deployment replica count within the manifest’s range.','HPA watches CPU for this Deployment']);
+  files.push({
+    key:`kubernetes/apps/${name}.yaml`, group:'Kubernetes · application workloads', title:`${title} workload`,
+    intro, command:`kubectl -n bookkaro get service,deployment ${name}\nkubectl -n bookkaro rollout status deployment/${name}`,
+    snippet:`kind: Service\nmetadata:\n  name: ${name}\nspec:\n  selector:\n    app.kubernetes.io/name: ${name}\n  # Service port ${port} → container port ${target}\n---\nkind: Deployment\nmetadata:\n  name: ${name}\n# Pod template, image, probes and resource settings omitted`,
+    why:hpa?'This file groups the Deployment, Service and CPU autoscaler. The Service follows matching ready Pods after a rollout or scale change.':'Grouping the Deployment and Service keeps the workload definition and its internal network name together. The Service follows matching ready Pods after a rollout.',
+    steps
+  });
+}
+
+for (const [name, port, title] of [['postgres',5432,'PostgreSQL'],['kafka',9092,'Kafka'],['redis',6379,'Redis']]) {
+  const stateful = name !== 'redis';
+  const kind = stateful ? 'StatefulSet' : 'Deployment';
+  const what = {
+    postgres:'Holds the separate BookKaro service databases, including the assistant’s Postgres and pgvector tables.',
+    kafka:'Carries asynchronous events between services and stores broker data.',
+    redis:'Provides caching and shared rate-limit state. This manifest runs it as a Deployment without a volume claim.'
+  };
+  const steps = [
+    ['Service','Stable address',`Other pods can use ${name}:${port} inside the BookKaro namespace.`,`Service ${name}:${port} available`],
+    [kind,'Maintain the pod',stateful?'A StatefulSet requests a Pod with a stable name and a volume claim for it.':'A Deployment keeps the Redis replica running through its ReplicaSet.',stateful?`Pod requested: ${name}-0`:'Redis pod requested']
+  ];
+  if (stateful) steps.push(['PVC','Provision or reuse storage','The local-path provisioner binds the claim to storage on the VM. A replacement Pod reuses its bound claim.',`data-${name}-0 Bound`]);
+  steps.push(['Container','Accept connections',`The runtime starts ${title}. Once ready, the service address leads clients to the running Pod.`,`${title} Ready`]);
+  files.push({
+    key:`kubernetes/data/${name}.yaml`, group:'Kubernetes · state and cache', title:`${title} workload`, intro:what[name],
+    command:`kubectl -n bookkaro get ${kind.toLowerCase()} ${name}\nkubectl -n bookkaro get service ${name}${stateful?'\nkubectl -n bookkaro get pvc':''}`,
+    snippet:`kind: Service\nmetadata:\n  name: ${name}\n# Internal port: ${port}\n---\nkind: ${kind}\nmetadata:\n  name: ${name}${stateful?'\n# volumeClaimTemplates requests persistent storage':''}`,
+    why:stateful?'The StatefulSet keeps the pod identity and claim associated with each replica. The disk holds the data when a pod is replaced.':'Redis can be recreated from the Deployment. This setup treats its cache and rate-limit state as replaceable.',
+    steps
+  });
+}
+
+files.push(
+  {
+    key:'argocd/application.yaml', group:'Platform · bootstrap and GitOps', title:'Argo Application connects Git to K3s',
+    intro:'BookKaro uses one Argo CD Application. It watches main, renders deploy/kubernetes and reconciles the results into the bookkaro namespace.',
+    command:'kubectl -n argocd get application bookkaro',
+    snippet:'kind: Application\nmetadata:\n  name: bookkaro\n  namespace: argocd\nspec:\n  source:\n    targetRevision: main\n    path: deploy/kubernetes\n  syncPolicy:\n    automated:\n      prune: true\n      selfHeal: true',
+    why:'The file registers the desired-state source. Argo CD applies that state to Kubernetes. The release pipeline can publish updates by pushing to Git.',
+    steps:[['Application','Register source','Argo CD reads the repository, branch, path and destination from the Application.','BookKaro source registered'],['Revision','Compare desired state','A new Git revision is rendered and compared with the live objects.','Desired release identified'],['Sync','Reconcile','Automatic sync applies changes. Prune removes tracked resources deleted from Git. Self-heal addresses supported live drift.','Example: Synced and Healthy']]
+  },{
+    key:'argocd/cluster-issuer.yaml', group:'Platform · bootstrap and GitOps', title:'ClusterIssuer configures Let’s Encrypt',
+    intro:'cert-manager reads the cluster-wide letsencrypt issuer. The BookKaro Ingress names this issuer to request a certificate.',
+    command:'kubectl get clusterissuer letsencrypt\nkubectl -n bookkaro get certificate bookkaro-tls',
+    snippet:'kind: ClusterIssuer\nmetadata:\n  name: letsencrypt\nspec:\n  acme:\n    privateKeySecretRef:\n      name: letsencrypt-account-key\n    solvers:\n      - http01:\n          ingress:\n            ingressClassName: traefik',
+    why:'The issuer specifies how the certificate request is validated. cert-manager handles issuance and renewal. Traefik uses the resulting TLS Secret to serve HTTPS.',
+    steps:[['Issuer','Configure ACME','The issuer connects cert-manager to Let’s Encrypt.','ClusterIssuer letsencrypt Ready'],['HTTP-01','Prove hostname','Let’s Encrypt reaches a temporary challenge route through Traefik on port 80.','Hostname challenge verified'],['TLS Secret','Serve HTTPS','cert-manager writes bookkaro-tls and Traefik can use the certificate.','bookkaro-tls Ready']]
+  },{
+    key:'server/install.sh', group:'Platform · bootstrap and GitOps', title:'Installer prepares a fresh VM',
+    intro:'The bootstrap script is the initial setup entry point for an ARM64 Linux VM.',
+    command:'sudo bash deploy/server/install.sh "$HOME/bookkaro-secrets.yaml"',
+    snippet:'# Script outline\n# Install K3s and Helm when missing\n# Create BookKaro namespace and missing Secrets\n# Install Argo CD and cert-manager with Helm\n# Apply ClusterIssuer and Application\n# Wait for Deployment rollouts and the certificate',
+    why:'The script is for provisioning. The steady-state release path is CI, GHCR, the Git release commit and Argo CD.',
+    steps:[['Node tools','Install platform','Install the tools and wait for K3s to report a Ready node.','K3s and Helm available'],['Setup','Install controllers','Create settings, install Argo CD and cert-manager and apply the issuer.','Controllers running'],['Handoff','Register BookKaro','Apply the Application so Argo CD can deploy from Git.','BookKaro registered']]
+  },{
+    key:'server/argocd-values.yaml', group:'Platform · bootstrap and GitOps', title:'Argo CD Helm values size the platform',
+    intro:'These values customize the Argo CD chart installed by the bootstrap script.',
+    command:'helm list -n argocd\nkubectl -n argocd get pods',
+    snippet:'# Excerpt of the chart setup\n# Argo CD controller and repo-server resources\n# Reconciliation and private web UI configuration',
+    why:'The chart deploys platform controllers. The separate BookKaro Application chooses which repo and manifests those controllers reconcile.',
+    steps:[['Values file','Chart inputs','The installer passes the repository values file to Helm.','Load argo-cd chart values'],['Helm','Render chart','Helm combines values with chart templates and submits Kubernetes objects.','Register argocd Helm release'],['Argo CD','Ready to watch Git','The controllers start and can process the BookKaro Application.','Argo CD services available']]
+  },{
+    key:'server/cert-manager-values.yaml', group:'Platform · bootstrap and GitOps', title:'cert-manager Helm values install certificate tooling',
+    intro:'The installer uses these values to enable the cert-manager custom resource definitions and set controller resource requirements.',
+    command:'helm list -n cert-manager\nkubectl -n cert-manager get pods',
+    snippet:'crds:\n  enabled: true\nresources:\n  requests:\n    cpu: 10m\n    memory: 48Mi',
+    why:'The chart installs the cert-manager controllers and object types. cluster-issuer.yaml configures the issuer those controllers use to obtain the BookKaro certificate.',
+    steps:[['Values file','Enable CRDs','Helm reads the values and installs the required Kubernetes resource definitions.','Certificate object types available'],['Controller','Watch requests','The cert-manager controller watches issuers and certificate requests.','cert-manager watches certificate resources'],['Ingress','Request real certificate','The BookKaro Ingress references the issuer and lets cert-manager manage its TLS Secret.','BookKaro can receive an HTTPS certificate']]
+  }
+);
+
+const simple = [
+  {
+    title:'Run BookKaro on your laptop', where:'Laptop',
+    intro:'Start with the original project. Use Docker Compose to check that BookKaro works on your laptop.',
+    action:'Open the project folder, start Docker Compose, and visit localhost:3000.',
+    commands:'cp .env.example .env\ndocker compose up -d --build',
+    source:'docker-compose.yml',
+    events:[
+      ['Open the project','Start with the BookKaro files on your laptop.'],
+      ['Start the local app','Docker Compose starts the website and the services it needs on your laptop.'],
+      ['Your browser','Open localhost:3000 to check that the original homepage loads.']
+    ]
+  },{
+    title:'GitHub Actions builds the first image', where:'GitHub Actions',
+    intro:'After checking the app locally, push the code to GitHub. A push to main starts CI on GitHub’s build computer.',
+    action:'Push your branch and merge the pull request. GitHub Actions takes over from here.',
+    commands:'git push origin <your-branch>\n# Open and merge a pull request in GitHub.',
+    source:'.github/workflows/ci.yml',
+    events:[
+      ['Code on GitHub','Your BookKaro code reaches the main branch.'],
+      ['Automatic tests','GitHub Actions checks the app and deployment files.'],
+      ['Publish the v1 image','CI builds the first image and uploads it to ghcr.io. The release workflow saves the version in Git. The VM can download it later.']
+    ]
+  },{
+
+    title:'Set up a fresh VM and launch v1', where:'Oracle Cloud VM',
+    intro:'The v1 image is already in the registry. Now create the VM, install the tools, and run that image.',
+    action:'Connect to the new VM, copy the project, and run the installer with your private settings file. The first release needs published images.',
+    commands:'# Connect to your new VM\nssh -i <your-key> opc@<vm-public-ip>\n\n# On the VM, with Git installed\ngit clone https://github.com/talhapatel/bookkaro-platform.git\ncd bookkaro-platform\n\n# Run bootstrap with a populated, private settings file\nsudo bash deploy/server/install.sh "$HOME/bookkaro-secrets.yaml"',
+    source:'deploy/server/install.sh',
+    events:[
+      ['Create the VM','Create an Oracle Cloud VM with Linux and allow web traffic on ports 80 and 443. BookKaro and Kubernetes have yet to be installed.'],
+      ['Open SSH and clone','Start SSH from your laptop. Once the VM prompt appears, run git clone there. The VM downloads the setup files from GitHub.'],
+      ['Install the tools','Run install.sh. It starts K3s, adds private app settings, and uses Helm to install Argo CD and the HTTPS certificate tool.'],
+      ['Connect Argo CD','The installer tells Argo CD where to find the deployment files in GitHub. Argo CD reads them and sends the first app instructions to Kubernetes.'],
+      ['First website goes live','Kubernetes starts v1 using images already built by GitHub Actions. The server is now ready for future updates.']
+    ]
+  },{
+    title:'Make and release a change', where:'GitHub → Cloud VM',
+    intro:'Now v1 is live. Change the homepage title, try it locally, and send the update through the same pipeline.',
+    action:'Watch the GitHub Actions and Argo CD status as the release moves through.',
+    commands:'# Show the deployment file and Argo CD status\ncat deploy/kubernetes/kustomization.yaml\nkubectl -n argocd get application bookkaro',
+    source:'deploy/argocd/application.yaml',
+    events:[
+      ['Test the new title','Change the title to “Find your next event” and check it on your laptop. Then merge the update into main.'],
+      ['CI builds v2','GitHub Actions tests the update, builds a new image, and uploads it to the same registry.'],
+      ['CD records v2','After CI passes, the release workflow writes the v2 image tag into kustomization.yaml and commits it to Git.'],
+      ['Argo CD reads Git','Argo CD sees the change and sends the updated Deployment, including the v2 image address, to Kubernetes.'],
+      ['Kubernetes accepts v2','Kubernetes saves the new instructions. It can now start the rollout.']
+    ]
+  },{
+    title:'Start v2 on the VM', where:'Cloud VM',
+    intro:'Kubernetes takes the instructions from Argo CD and does the work of running the app.',
+    action:'Watch the pods become ready. The optional command shows how to trigger the same flow on a prepared lab cluster.',
+    commands:'# Production: watch the rollout\nkubectl -n bookkaro get pods -w\n\n# Prepared lab cluster only: trigger a rollout by applying the files\nkubectl apply -k deploy/kubernetes',
+    source:'deploy/kubernetes/kustomization.yaml',
+    events:[
+      ['Make room for v2','Kubernetes creates a new pod for v2. A pod is where the container runs.'],
+      ['Download and start v2','The VM uses the image address to download v2 if needed, then starts it inside the pod.'],
+      ['Switch visitors to v2','The new pod passes its ready check. Kubernetes can now send it visitors and finish replacing v1.']
+    ]
+  },{
+    title:'See v2 on the live website', where:'Your browser',
+    intro:'Open the public BookKaro address. The new homepage title tells you the example change is live.',
+    action:'Open the live homepage and look for the new title.',
+    commands:'curl -fsS https://bookkaro-talha.duckdns.org/version.json',
+    source:'docs/CI_CD.md',
+    events:[
+      ['Your browser','You open the public BookKaro address.'],
+      ['The VM sends you to v2','The web entry point and gateway send your request to the ready frontend pod.'],
+      ['BookKaro responds','The live homepage now shows “Find your next event.”']
+    ]
+  }
+].map((lesson, index) => ({
+  ...lesson,
+  group:'Step ' + (index + 1) + ' of 6',
+  command:lesson.commands,
+  steps:lesson.events.map(([title, explanation]) => [title, '', explanation, title])
+}));
+
+const artwork = [
+  [['laptop','Code'], ['package','Docker'], ['site','BookKaro']],
+  [['git','GitHub'], ['check','✓'], ['package','v1']],
+  [['server','Linux'], ['folder','deploy/'], ['kube','K3s'], ['argo','Argo'], ['site','BookKaro']],
+  [['laptop','Title'], ['package','v2'], ['yaml','v2'], ['argo','Argo'], ['kube','K8s']],
+  [['yaml','YAML'], ['pod','APP'], ['check','✓']],
+  [['laptop','Web'], ['server','VM'], ['site','Find your next event']]
+];
+
+// v1 and v2 stand in for the image tags used by the real pipeline.
+const argoMessages = [
+  ['The release file changes', 'kustomization.yaml now points to v2. Open the YAML below to see the image tag.'],
+  ['Argo CD → Kubernetes', '“Run one copy of the BookKaro website using image v2. Check that it’s ready before sending visitors to it.”'],
+  ['Instructions received', 'Kubernetes now has the v2 image address and the app’s ready check. The next scene shows it starting the app.']
+];
+
+const frontendRegistryName = 'ghcr.io/talhapatel/bookkaro-frontend';
+const exampleReleaseTag = 'e870be32cd0d566727259816368865a4e2061c57';
+
+const argoFiles = [
+  {
+    path:'deploy/kubernetes/kustomization.yaml',
+    note:'newTag is the image version. The real pipeline uses a commit SHA, which we call v2 in the pictures.',
+    yaml:`images:
+  - name: bookkaro-frontend
+    newName: ${frontendRegistryName}
+    newTag: ${exampleReleaseTag}`
+  },{
+    path:'deploy/argocd/application.yaml',
+    note:'Argo CD watches deploy/kubernetes on GitHub’s main branch and applies changes to the bookkaro namespace.',
+    yaml:`spec:
+  source:
+    repoURL: https://github.com/talhapatel/bookkaro-platform.git
+    targetRevision: main
+    path: deploy/kubernetes
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: bookkaro
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true`
+  },{
+    path:'deploy/kubernetes/apps/frontend.yaml',
+    note:'These selected lines show the starting replica count and the ready check. Kustomize replaces the :local image with the release image before Argo CD sends the Deployment to Kubernetes.',
+    yaml:`kind: Deployment
+metadata:
+  name: frontend
+spec:
+  replicas: 1
+  # Selector and pod labels omitted.
+  template:
+    spec:
+      containers:
+        - name: frontend
+          image: bookkaro-frontend:local
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+            periodSeconds: 5`
+  }
+];
+
+const vmActivity = [
+  [
+    ['Nothing changes yet', 'The app files are on your laptop. The cloud VM has yet to be created.'],
+    ['The app starts on your laptop', 'Docker Compose runs the local copy. The cloud computer is untouched.'],
+    ['Only your laptop is serving BookKaro', 'The browser is looking at localhost:3000.']
+  ],[
+    ['The VM is not needed yet', 'GitHub receives the code and starts the build on its own computer.'],
+    ['GitHub runs the checks', 'GitHub checks the app before it publishes an image.'],
+    ['The new package is ready to download', 'GitHub stores the image in its registry. The VM will pull it once Kubernetes asks for that version.']
+  ],[
+    ['Linux boots', 'The VM has its own filesystem. Kubernetes and BookKaro have yet to be installed.'],
+    ['GitHub → project folder', 'Git on the VM creates /home/opc/bookkaro-platform/. The installer is in deploy/server/ and the Kubernetes YAML is in deploy/kubernetes/.'],
+    ['K3s starts', 'K3s brings up Kubernetes and creates its settings under /etc/rancher/k3s/. Helm installs Argo CD and cert-manager.'],
+    ['Kubernetes receives the first instructions', 'Argo CD reads the YAML from GitHub and sends it to the Kubernetes API. The API saves what should be running.'],
+    ['The first containers start', 'Kubernetes starts the app. The database mounts storage on the VM so its data can survive a pod replacement.']
+  ],[
+    ['v1 is still live', 'You are trying the new title locally. Visitors still see the original homepage.'],
+    ['GitHub builds v2', 'The build runs outside the VM and publishes the new image to the registry.'],
+    ['The VM is still serving v1', 'CI builds v2 outside the VM. The CD workflow records the new image tag in kustomization.yaml.'],
+    ['Argo CD reads the new version', 'It reads the YAML from GitHub, compares it with what is running, and sends the update to the Kubernetes API.'],
+    ['The API saves the new instructions', 'The Deployment now says which image to run. Kubernetes checks what is running and begins bringing it up to date.']
+  ],[
+    ['Kubernetes plans a replacement pod', 'The Deployment controller creates a new ReplicaSet to manage the new pods. The scheduler assigns a pod to this VM.'],
+    ['The node pulls the image and runs it', 'The node agent (kubelet) asks containerd to pull the image from GitHub’s registry and start the container.'],
+    ['The pod passes its ready check', 'The Service can now send traffic to it. As the rollout completes, Kubernetes removes the old pods.']
+  ],[
+    ['The browser connects to the VM', 'The public address points to this computer. Traefik, the web entry point, receives the HTTPS request.'],
+    ['The request reaches a ready pod', 'The Ingress rule sends it to the gateway. The gateway sends the homepage request to the frontend Service.'],
+    ['The new version answers', 'The frontend pod sends the page back through the gateway to the browser.']
+  ]
+];
+
+const visualChoices = {
+  2: {
+    title:'Open a folder on the cloud computer',
+    choices:[
+      ['📁 Project', '/home/opc/bookkaro-platform/ holds a copy of the project and its setup files.'],
+      ['📁 K3s settings', '/etc/rancher/k3s/ holds the settings K3s reads on this cloud computer.'],
+      ['📁 Saved data', '/var/lib/rancher/k3s/storage/ holds local disk data for apps such as the database.']
+    ]
+  },
+  4: {
+    title:'Why do we need the YAML files? Pick a job.',
+    choices:[
+      ['Run the app', 'apps/frontend.yaml describes which container to run and how to check it is ready.'],
+      ['Find the app', 'The Service in the same file gives the frontend a stable address inside Kubernetes.'],
+      ['Let visitors in', 'ingress.yaml tells Kubernetes where to send visitors who open the public website.'],
+      ['Group the files', 'kustomization.yaml lists the files to use together and records the image versions.']
+    ]
+  }
+};
+
+function createVisualExplainer() {
+  const config = visualChoices[scene];
+  if (!config) return;
+  const panel = element('section', 'visual-inset');
+  const row = element('div', 'visual-choices');
+  const explanation = element('p', 'visual-explanation', config.choices[0][1]);
+  explanation.setAttribute('aria-live', 'polite');
+  config.choices.forEach(([label, description], index) => {
+    const option = button('control', label, () => {
+      for (const item of row.children) item.setAttribute('aria-pressed', String(item === option));
+      explanation.textContent = description;
+    });
+    option.setAttribute('aria-pressed', String(index === 0));
+    row.append(option);
+  });
+  panel.append(element('h3', '', config.title));
+  panel.append(row, explanation);
+  return panel;
+}
+
+const byId = (id) => document.getElementById(id);
+const track = byId('track');
+const advance = byId('advance');
+const play = byId('play-all');
+const back = byId('back');
+let scene = 0;
+let beat = 0;
+let playing = false;
+let playbackStarted = false;
+let timer;
+
+function element(tag, className, value) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (value !== undefined) node.textContent = value;
+  return node;
+}
+
+function button(className, label, action) {
+  const node = element('button', className, label);
+  node.type = 'button';
+  node.addEventListener('click', action);
+  return node;
+}
+
+function fileReader(entries) {
+  const section = element('section', 'path-panel');
+  const label = element('label', '', 'Explore a deployment file');
+  const select = element('select', 'select file-select');
+  select.id = 'deployment-file';
+  label.htmlFor = select.id;
+  const description = element('p', 'visual-explanation');
+  const example = element('pre');
+  const actions = element('ol', 'file-actions');
+  const source = element('a', '', 'Open source on GitHub');
+  entries.forEach((entry) => {
+    const option = element('option', '', entry.key);
+    option.value = entry.key;
+    select.append(option);
+  });
+  const update = () => {
+    const entry = entries.find(({key}) => key === select.value);
+    description.textContent = entry.intro + ' ' + entry.why;
+    example.textContent = entry.snippet;
+    actions.replaceChildren(...entry.steps.map(([, , explanation]) => element('li', '', explanation)));
+    source.href = repo + 'deploy/' + entry.key;
+  };
+  select.addEventListener('change', update);
+  update();
+  section.append(label, select, description, example, actions, source);
+  return section;
+}
+
+function renderDetails(lesson) {
+  const disclosure = element('details', 'simple-details');
+  const title = scene === 2 ? 'VM folders and setup commands'
+    : scene === 4 ? 'Kubernetes files and commands'
+    : 'Commands and details';
+  disclosure.append(element('summary', '', title));
+  const terminal = element('section', 'terminal');
+  terminal.append(element('div', 'term-head', 'Example commands'), element('pre', 'command', lesson.command));
+  const note = element('section', 'info');
+  note.append(element('h3', '', 'What to do'), element('p', '', lesson.action));
+  if (lesson.source) {
+    const link = element('a', '', 'Read more on GitHub');
+    link.href = repo + lesson.source;
+    note.append(link);
+  }
+  const lower = element('div', 'lower');
+  lower.append(terminal, note);
+  disclosure.append(lower);
+  const explainer = createVisualExplainer();
+  if (explainer) disclosure.append(explainer);
+
+  if (scene === 2) {
+    const folders = element('section', 'path-panel reference-panel');
+    folders.append(element('h3', '', 'VM folder tree after setup'), element('pre', '', vmTree));
+    const glossary = element('dl', 'folder-glossary');
+    vmEntries.forEach((entry) => glossary.append(
+      element('dt', '', entry.location),
+      element('dd', '', entry.intro)
+    ));
+    folders.append(glossary, element('p', 'visual-explanation', 'SSH opens a remote terminal for setup. For private browser access, SSH port forwarding can also connect a port on your laptop to a service on the VM.'));
+    disclosure.append(folders);
+  }
+  if (scene === 3) {
+    const workflow = element('a', '', 'View the release workflow (cd.yml)');
+    workflow.href = repo + '.github/workflows/cd.yml';
+    note.append(workflow);
+  }
+  if (scene === 4) disclosure.append(fileReader(files));
+  byId('body-extra').replaceChildren(disclosure);
+}
+
+function lastPicture() {
+  return beat === simple[scene].steps.length - 1;
+}
+
+function atEnd() {
+  return scene === simple.length - 1 && lastPicture();
+}
+
+const setupPicture = {freshVm: 0, ssh: 1, argo: 3, live: 4};
+const releasePicture = {build: 1, pin: 2, argo: 3};
+const demoTitle = byId('demo-title');
+const originalTitle = 'Original featured movie title';
+
+function updateTitlePreview() {
+  const title = demoTitle.value.trim() || 'Find your next event';
+  const v2IsLive = scene === 5 || (scene === 4 && beat === 2);
+  byId('title-preview').hidden = scene < 3;
+  byId('title-editor').hidden = scene !== 3 || beat !== 0;
+  byId('local-title').textContent = title;
+  byId('live-title').textContent = v2IsLive ? title : originalTitle;
+  byId('live-preview-label').textContent = v2IsLive ? 'Public website · v2' : 'Public website · v1';
+}
+
+demoTitle.addEventListener('focus', () => {
+  if (playing) {
+    stop();
+    renderPicture();
+  }
+});
+demoTitle.addEventListener('input', updateTitlePreview);
+
+function renderPicture() {
+  const steps = simple[scene].steps;
+  const setup = scene === 2;
+  const phase = scene === 0 || (scene === 3 && beat === 0) ? 'local'
+    : scene === 1 || (scene === 3 && beat === releasePicture.build) ? 'ci' : 'cd';
+  byId('lesson').dataset.phase = phase;
+  document.querySelectorAll('.phase-key').forEach((key) => {
+    key.setAttribute('aria-current', String(key.dataset.phase === phase));
+  });
+  const live = scene <= 2 ? (setup && beat === setupPicture.live ? 'v1' : 'not live yet')
+    : scene === 4 && beat === 1 ? 'v1 · v2 is starting'
+    : scene === 4 && beat === 2 ? 'v2 is ready'
+    : scene === 5 ? 'v2' : 'v1';
+  byId('version-status').textContent = 'Live website: ' + live;
+  updateTitlePreview();
+  byId('pod-preview').hidden = scene !== 4;
+  if (scene === 4) {
+    const podRows = [
+      ['frontend-v1-example   1/1   Running', 'frontend-v2-example   0/1   Pending'],
+      ['frontend-v1-example   1/1   Running', 'frontend-v2-example   0/1   ContainerCreating'],
+      ['frontend-v1-example   0/1   Terminating', 'frontend-v2-example   1/1   Running']
+    ];
+    byId('pod-output').textContent = ['NAME                 READY  STATUS', ...podRows[beat]].join('\n');
+  }
+  [...track.children].forEach((card, index) => {
+    card.dataset.state = index < beat ? 'done' : index === beat ? 'active' : 'next';
+    card.setAttribute('aria-pressed', String(index === beat));
+  });
+  byId('detail').textContent = steps[beat][2].replaceAll('Find your next event', () => demoTitle.value.trim() || 'Find your next event');
+  if (scene === 5) track.lastElementChild.querySelector('.drawing i').textContent = demoTitle.value.trim() || 'Find your next event';
+  byId('position').textContent = 'Picture ' + (beat + 1) + ' of ' + steps.length;
+  byId('player').dataset.playing = String(playing);
+  byId('ssh-example').hidden = !setup || beat !== setupPicture.ssh;
+  byId('vm-ports').hidden = !setup || beat !== setupPicture.freshVm;
+  const firstBuild = scene === 1;
+  const ciBuild = byId('ci-build');
+  ciBuild.hidden = !firstBuild && !(scene === 3 && beat === releasePicture.build);
+  if (!ciBuild.hidden) {
+    byId('ci-heading').textContent = firstBuild ? 'Before the first launch: how v1 gets into the registry'
+      : 'How CI makes the v2 image';
+    byId('ci-connection').textContent = firstBuild
+      ? 'After the first successful build, the release workflow saves the v1 tag in Git. That is the image Argo CD tells Kubernetes to run.'
+      : 'The same build process runs for the homepage change. After CI succeeds, the release workflow records the new v2 tag in Git.';
+    const buildPhase = firstBuild ? beat : 2;
+    [...ciBuild.querySelector('.mini-flow').children].forEach((card, index) => {
+      card.dataset.active = String(index === buildPhase);
+    });
+  }
+  const firstInstallHandoff = setup && beat >= setupPicture.argo;
+  const showImageFlow = firstInstallHandoff || (scene === 3 && beat === releasePicture.argo) || (scene === 4 && beat === 1);
+  byId('image-flow').hidden = !showImageFlow;
+  if (showImageFlow) {
+    const downloading = (firstInstallHandoff && beat === setupPicture.live) || scene === 4;
+    byId('yaml-route').dataset.active = String(!downloading);
+    byId('download-route').dataset.active = String(downloading);
+  }
+  const argoMessage = byId('argo-message');
+  const message = scene === 3 ? argoMessages[beat - releasePicture.pin]
+    : setup && beat === setupPicture.argo ? ['Argo CD → Kubernetes', '“Run one copy of the BookKaro website using the first published image. Check that it’s ready for visitors.”']
+    : null;
+  argoMessage.hidden = !message;
+  if (message) {
+    byId('argo-heading').textContent = message[0];
+    byId('argo-instruction').textContent = message[1];
+    const file = argoFiles[setup ? 1 : beat - releasePicture.pin];
+    byId('argo-file').textContent = 'Show YAML · ' + file.path;
+    byId('argo-yaml').textContent = file.yaml;
+    byId('argo-code-note').textContent = file.note;
+    byId('argo-file-link').href = repo + file.path;
+  } else {
+    byId('argo-code').open = false;
+    byId('image-lookup').open = false;
+  }
+  const [vmTitle, vmDescription] = vmActivity[scene][beat];
+  const vmState = byId('vm-state');
+  const nextVmText = vmTitle + '. ' + vmDescription;
+  if (vmState.textContent !== nextVmText) {
+    const content = element('span', 'vm-change');
+    content.append(element('strong', '', vmTitle + '. '), document.createTextNode(vmDescription));
+    vmState.replaceChildren(content);
+  }
+  advance.textContent = atEnd() ? 'Start again ↺' : lastPicture() ? 'Next step →' : 'Next picture →';
+  play.hidden = !playbackStarted;
+  play.textContent = playing ? 'Pause' : atEnd() ? 'Replay from local' : 'Resume';
+  byId('deployment-result').hidden = !atEnd();
+  byId('play-from-local').textContent = atEnd() ? '↺ Replay deployment from local' : '▶ Play deployment from local';
+  back.disabled = scene === 0 && beat === 0;
+}
+
+function renderScene() {
+  const lesson = simple[scene];
+  byId('chapter').textContent = lesson.group;
+  byId('lesson-title').textContent = lesson.title;
+  byId('location').textContent = lesson.where;
+  byId('intro').textContent = lesson.intro;
+  track.className = lesson.steps.length > 3 ? 'track story first-setup' : 'track story';
+  track.style.setProperty('--count', lesson.steps.length);
+  track.replaceChildren(...lesson.steps.map(([label], index) => {
+    const card = button('beat', '', () => {
+      stop();
+      beat = index;
+      renderPicture();
+    });
+    const [shape, text] = artwork[scene][index];
+    const drawing = element('span', 'drawing ' + shape);
+    drawing.setAttribute('aria-hidden', 'true');
+    drawing.append(element('i', '', text));
+    card.append(drawing, element('b', '', label));
+    return card;
+  }));
+  renderDetails(lesson);
+  renderPicture();
+}
+
+function stop() {
+  clearTimeout(timer);
+  playing = false;
+}
+
+function moveForward() {
+  if (lastPicture()) {
+    scene = (scene + 1) % simple.length;
+    beat = 0;
+    renderScene();
+  } else {
+    beat += 1;
+    renderPicture();
+  }
+}
+
+function schedule() {
+  timer = setTimeout(() => {
+    if (atEnd()) {
+      stop();
+      renderPicture();
+      return;
+    }
+    moveForward();
+    schedule();
+  }, 3800);
+}
+
+advance.addEventListener('click', () => {
+  stop();
+  moveForward();
+});
+
+back.addEventListener('click', () => {
+  stop();
+  if (beat > 0) {
+    beat -= 1;
+    renderPicture();
+  } else if (scene > 0) {
+    scene -= 1;
+    beat = simple[scene].steps.length - 1;
+    renderScene();
+  }
+});
+
+function startFromLocal() {
+  stop();
+  scene = 0;
+  beat = 0;
+  playbackStarted = true;
+  playing = true;
+  renderScene();
+  schedule();
+}
+
+byId('play-from-local').addEventListener('click', () => {
+  startFromLocal();
+  play.focus({preventScroll: true});
+  byId('lab').scrollIntoView({block: 'start'});
+});
+
+play.addEventListener('click', () => {
+  if (playing) {
+    stop();
+    renderPicture();
+    return;
+  }
+  if (atEnd()) {
+    startFromLocal();
+    return;
+  }
+  playing = true;
+  renderPicture();
+  schedule();
+});
+
+document.querySelector('a[href="#practice-plan"]').addEventListener('click', () => {
+  byId('practice-plan').open = true;
+});
+
+byId('resolved-image').textContent = 'image: ' + frontendRegistryName + ':' + exampleReleaseTag;
+renderScene();
+</script>
+</body>
+</html>
