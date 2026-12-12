@@ -31,7 +31,8 @@ public class PolicyKnowledgeBase {
     public List<RetrievedChunk> search(String question, int topK) {
         if (vectorSearchReady()) {
             try {
-                return vectors.search(question, topK);
+                List<RetrievedChunk> matches = vectors.search(question, topK);
+                if (!matches.isEmpty()) return matches;
             } catch (RuntimeException e) {
                 log.warn("Vector search failed, using keyword search: {}", e.toString());
             }

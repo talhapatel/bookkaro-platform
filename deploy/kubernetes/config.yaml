@@ -20,11 +20,3 @@ data:
   # Telemetry export is off by default; override via bookkaro-secrets if needed.
   OTEL_EXPORT: "false"
   TRACING_SAMPLING: "0.0"
----
-# assistant-service defaults; overridden by assistant-settings in production
-apiVersion: v1
-kind: ConfigMap   # non-secret settings, given to pods as environment variables
-metadata:
-  name: assistant-config
-data:
-  AI_CHAT_PROVIDER: none

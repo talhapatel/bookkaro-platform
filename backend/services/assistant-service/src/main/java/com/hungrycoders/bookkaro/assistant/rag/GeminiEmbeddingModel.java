@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.springframework.ai.document.Document;
 import org.springframework.ai.embedding.Embedding;
@@ -19,7 +20,7 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
-/** Gemini's compatible endpoint can return data without the usage object required by the OpenAI SDK. */
+/** Gemini's compatible endpoint may omit usage and the index of the first vector. */
 @Component
 @Primary
 @Conditional(GeminiEmbeddingModel.Configured.class)
@@ -57,11 +58,12 @@ class GeminiEmbeddingModel implements EmbeddingModel {
         }
         Embedding[] ordered = new Embedding[input.size()];
         for (Row row : result.data()) {
-            if (row == null || row.index() == null || row.index() < 0 || row.index() >= ordered.length
-                    || ordered[row.index()] != null || row.embedding() == null || row.embedding().length == 0) {
+            int index = row == null ? -1 : Objects.requireNonNullElse(row.index(), 0);
+            if (index < 0 || index >= ordered.length || ordered[index] != null
+                    || row.embedding() == null || row.embedding().length == 0) {
                 throw new IllegalStateException("Gemini returned an invalid embedding row");
             }
-            ordered[row.index()] = new Embedding(row.embedding(), row.index());
+            ordered[index] = new Embedding(row.embedding(), index);
         }
         return new EmbeddingResponse(Arrays.asList(ordered));
     }

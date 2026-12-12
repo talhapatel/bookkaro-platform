@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * A mini "retrieval evaluation": for typical customer questions, the right policy section must be
@@ -34,6 +36,21 @@ class PolicyRetrievalTest {
     @Test
     void findsCouponHelp() {
         assertTop3("my coupon was not applied why", "Why was my coupon not applied");
+    }
+
+    @Test
+    void fallsBackToKeywordsWhenVectorSearchReturnsNoMatches() {
+        var documents = mock(PolicyDocumentService.class);
+        var vectors = mock(PolicyVectorIndex.class);
+        String question = "how much refund if I cancel my booking";
+        when(documents.allEnabledEmbedded()).thenReturn(true);
+        when(documents.enabledChunks()).thenReturn(new PolicyDocumentLoader().loadChunks());
+        when(vectors.hasModel()).thenReturn(true);
+        when(vectors.search(question, 3)).thenReturn(List.of());
+
+        assertThat(new PolicyKnowledgeBase(documents, vectors).search(question, 3))
+                .extracting(found -> found.chunk().section())
+                .contains("How much refund do I get if I cancel");
     }
 
     @Test

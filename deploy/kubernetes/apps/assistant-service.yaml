@@ -64,8 +64,6 @@ spec:
           envFrom:
             - configMapRef:
                 name: services-config
-            - configMapRef:
-                name: assistant-config
             - secretRef:
                 name: bookkaro-secrets
             - secretRef:

@@ -13,13 +13,13 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 class GeminiEmbeddingModelTest {
     @Test
-    void acceptsVectorsWithoutUsageAndPreservesInputOrder() {
+    void acceptsMissingUsageAndZeroIndexAndPreservesInputOrder() {
         var builder = RestClient.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
-        var model = new GeminiEmbeddingModel(builder, "https://example.test/v1beta/openai/", "test", "gemini-embedding-001");
+        var model = new GeminiEmbeddingModel(builder, "https://example.test/v1beta/openai", "test", "gemini-embedding-001");
         server.expect(requestTo("https://example.test/v1beta/openai/embeddings")).andRespond(withSuccess(
                 """
-                {"object":"list","data":[{"index":1,"embedding":[0.2]},{"index":0,"embedding":[0.1]}]}
+                {"object":"list","data":[{"index":1,"embedding":[0.2]},{"embedding":[0.1]}]}
                 """, MediaType.APPLICATION_JSON));
 
         var results = model.call(new EmbeddingRequest(List.of("one", "two"), null)).getResults();

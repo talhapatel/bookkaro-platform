@@ -150,23 +150,16 @@ Tables are created by Flyway (`db/migration/assistant/`), and JPA checks they ma
 
 ## 8. Choosing the model
 
-Spring AI talks to any OpenAI-style API, so switching model is only settings:
+The assistant's defaults are in [application.yml](../backend/services/assistant-service/src/main/resources/application.yml). On the live server, keep assistant overrides together in the private Kubernetes Secret `assistant-settings`. Docker Compose reads its local overrides from `.env`.
 
-| Where | Settings |
+| Setup | Values |
 |---|---|
-| Laptop with Groq (free, fast) | `.env`: `AI_CHAT_PROVIDER=openai`, `GROQ_API_KEY=...` |
-| Laptop with Ollama (on your computer, slow) | `.env`: `AI_CHAT_PROVIDER=ollama`, `COMPOSE_PROFILES=full,ollama` |
-| Live server | in `assistant-settings`: `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODELS` (see [DEPLOY.md](DEPLOY.md)) |
+| Live Gemini chat and embeddings | `AI_CHAT_PROVIDER=openai`, `AI_EMBEDDING_PROVIDER=openai`, `OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`, `OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, `EMBEDDING_MODEL=gemini-embedding-001` |
+| Local chat with Groq | `AI_CHAT_PROVIDER=openai`, `GROQ_API_KEY`. Set `AI_EMBEDDING_PROVIDER=ollama` separately for vector search. |
+| Local chat and embeddings with Ollama | `COMPOSE_PROFILES=full,ollama`, `AI_CHAT_PROVIDER=ollama`, `AI_EMBEDDING_PROVIDER=ollama`, `EMBEDDING_MODEL=nomic-embed-text` |
+| Keyword search | `AI_EMBEDDING_PROVIDER=none` |
 
-Embedding model (for vector search), same idea:
-
-| Where | Settings |
-|---|---|
-| Laptop | Groq has no embedding model: use Ollama, `.env`: `AI_EMBEDDING_PROVIDER=ollama` (pulls `nomic-embed-text`) |
-| Live server (Gemini) | From `deploy/ansible`, run `ansible-playbook -i inventory.ini embeddings.yml` and enter the Gemini key at the prompt. |
-| Embedding provider unset | Policies use keyword search. |
-
-Add the embedding provider, model, endpoint and credential to the private copy of `assistant-settings`. Follow the [settings update steps](DEPLOY.md#update-settings) to apply the Secret and restart the assistant. After rollout, select a document in **AI & RAG** and click **Embed now** to verify its vector count.
+Follow [Update settings](DEPLOY.md#update-settings) to apply changed values and restart the assistant. In **Admin → AI & RAG**, open a policy and check its **Embedded** status and vector count. Use **Embed now** to retry a failed document after correcting the provider settings. While documents wait for vectors, policy questions use keyword search and can still cite their source sections.
 
 The chat header shows the provider, the model and a green/yellow light. You can pick a smaller model there.
 No model set? The chat says the AI is off and the rest of the app works.

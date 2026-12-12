@@ -1,7 +1,7 @@
 package com.hungrycoders.bookkaro.assistant.entity;
 
-import java.util.UUID;
 import java.time.Instant;
+import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -23,8 +23,6 @@ public class PolicyDocumentEntity {
 
     public enum EmbeddingStatus { PENDING, EMBEDDING, EMBEDDED, FAILED, NO_MODEL }
 
-
-
     @Id
     private String name;           // e.g. "food-and-beverages"
     private String title;
@@ -45,10 +43,6 @@ public class PolicyDocumentEntity {
     private int embeddingAttempts;
     private Long uploadedBy;
     private UUID embeddingRevision;
-
-    public void setUploadedBy(long id) { uploadedBy = id; }
-    public Long uploadedBy() { return uploadedBy; }
-    public UUID embeddingRevision() { return embeddingRevision; }
     private Instant embeddedAt;
     private Instant createdAt;
     private Instant updatedAt;
@@ -62,7 +56,7 @@ public class PolicyDocumentEntity {
         this.source = source;
         this.enabled = true;
         this.createdAt = now;
-        waitForEmbedding(now);
+        waitForEmbedding();
     }
 
     /** New text: the vectors must be made again. */
@@ -70,11 +64,11 @@ public class PolicyDocumentEntity {
         this.title = title;
         this.content = content;
         this.updatedAt = now;
-        waitForEmbedding(now);
+        waitForEmbedding();
     }
 
     /** Back to PENDING with a fresh retry count (new text, the "Re-embed" button, or a new embedding model). */
-    public void waitForEmbedding(Instant now) {
+    public void waitForEmbedding() {
         this.embeddingStatus = EmbeddingStatus.PENDING;
         this.embeddingAttempts = 0;
         this.embeddingError = null;
@@ -94,18 +88,18 @@ public class PolicyDocumentEntity {
     }
 
     /** Keep the failure visible until the admin retries. */
-    public void markFailed(String error, Instant now) {
+    public void markFailed(String error) {
         this.embeddingStatus = EmbeddingStatus.FAILED;
         this.embeddingAttempts++;
         this.embeddingError = error == null ? "unknown error" : error.substring(0, Math.min(500, error.length()));
-
     }
 
     public boolean isBuiltIn() {
         return source == Source.BUILT_IN;
     }
-
-
+    public void setUploadedBy(long id) { uploadedBy = id; }
+    public Long uploadedBy() { return uploadedBy; }
+    public UUID embeddingRevision() { return embeddingRevision; }
 
     public String name() { return name; }
     public String title() { return title; }

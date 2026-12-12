@@ -45,7 +45,6 @@ public class PolicyDocumentService {
         this.documents = documents;
         this.loader = loader;
         this.vectors = vectors;
-
         this.clock = clock;
     }
 
@@ -68,7 +67,7 @@ public class PolicyDocumentService {
         });
         if (vectors.hasModel()) {
             documents.findEmbeddedWithOtherModel(vectors.modelName(), PolicyDocumentEntity.EmbeddingStatus.EMBEDDED)
-                    .forEach(document -> document.waitForEmbedding(now));
+                    .forEach(PolicyDocumentEntity::waitForEmbedding);
         }
         // a built-in file that was removed from the code (its vectors go with it: foreign key)
         documents.findAll().stream()
@@ -148,7 +147,7 @@ public class PolicyDocumentService {
             throw BookKaroException.conflict("No embedding model is configured. Set AI_EMBEDDING_PROVIDER "
                     + "and EMBEDDING_MODEL on assistant-service and restart it.");
         }
-        document.waitForEmbedding(clock.instant());
+        document.waitForEmbedding();
     }
 
     private PolicyDocumentEntity load(String name) {

@@ -38,7 +38,7 @@ class PolicyEmbeddingResultStore {
                 chunks.saveAll(rows);
                 current.markEmbedded(model, now);
             } else {
-                current.markFailed(error, now);
+                current.markFailed(error);
             }
             if (current.uploadedBy() != null) {
                 events.publish(new PolicyEmbeddingFinished(UUID.randomUUID(), now, current.name(),
