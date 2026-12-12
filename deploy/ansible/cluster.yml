@@ -1,0 +1,54 @@
+---
+- name: Create private working directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - "{{ ansible_facts.user_dir }}/.kube"
+    - "{{ ansible_facts.user_dir }}/.bookkaro"
+
+- name: Give the SSH user local cluster access
+  become: true
+  ansible.builtin.copy:
+    remote_src: true
+    src: /etc/rancher/k3s/k3s.yaml
+    dest: "{{ kubeconfig_file }}"
+    owner: "{{ ansible_facts.user_id }}"
+    mode: "0600"
+  no_log: true
+
+- name: Select k3s in future SSH sessions
+  ansible.builtin.lineinfile:
+    path: "{{ ansible_facts.user_dir }}/.bashrc"
+    line: "export KUBECONFIG={{ kubeconfig_file }}"
+    create: true
+
+- name: Wait for the node to register and become ready
+  ansible.builtin.command: kubectl wait node --all --for=condition=Ready --timeout=30s
+  register: node
+  until: node.rc == 0
+  retries: 10
+  delay: 5
+  changed_when: false
+
+- name: Install Argo CD with the repository's small-server settings
+  kubernetes.core.helm:
+    binary_path: /usr/local/bin/helm
+    kubeconfig: "{{ kubeconfig_file }}"
+    name: argocd
+    release_namespace: argocd
+    create_namespace: true
+    chart_ref: argo-cd
+    chart_repo_url: https://argoproj.github.io/argo-helm
+    chart_version: "{{ argocd_chart_version }}"
+    release_values: "{{ lookup('ansible.builtin.file', playbook_dir + '/argocd-values.yaml') | from_yaml }}"
+    wait: true
+    timeout: 10m0s
+
+- name: Hand cluster management to Argo CD
+  ansible.builtin.command: kubectl apply -f -
+  args:
+    stdin: "{{ lookup('ansible.builtin.file', playbook_dir + '/../argocd/root.yaml') }}"
+  register: root_app
+  changed_when: "'unchanged' not in root_app.stdout"

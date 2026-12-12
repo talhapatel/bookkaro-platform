@@ -1,4 +1,4 @@
-# The only thing applied by hand (install.sh does it). Argo CD then installs every app in apps/,
+# Ansible applies this root application. Argo CD then installs every app in apps/,
 # in this order (sync waves): cert-manager, external-secrets, openbao -> platform -> bookkaro.
 apiVersion: argoproj.io/v1alpha1
 kind: Application

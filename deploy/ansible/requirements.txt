@@ -1,0 +1,2 @@
+# Includes ansible.posix and kubernetes.core. Use Python 3.12 on the controller.
+ansible>=12,<13

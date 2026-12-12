@@ -1,0 +1,124 @@
+---
+- name: Connect to OpenBao and initialise a new volume if needed
+  ansible.builtin.import_tasks: access.yml
+  vars:
+    allow_init: true
+
+- name: Unseal OpenBao when sealed
+  ansible.builtin.uri:
+    url: "{{ bao_url }}/sys/unseal"
+    method: PUT
+    body_format: json
+    body:
+      key: "{{ unseal_key }}"
+    use_proxy: false
+    follow_redirects: none
+  when: seal.json.sealed
+  register: unsealed
+  failed_when: unsealed.json.sealed | default(true)
+  changed_when: true
+  no_log: true
+
+- name: Configure OpenBao through its API
+  no_log: true
+  module_defaults:
+    ansible.builtin.uri:
+      headers: "{{ bao_headers }}"
+      body_format: json
+      use_proxy: false
+      follow_redirects: none
+  block:
+    - name: Check enabled secret engines
+      ansible.builtin.uri:
+        url: "{{ bao_url }}/sys/mounts"
+      register: mounts
+
+    - name: Enable versioned key-value storage
+      ansible.builtin.uri:
+        url: "{{ bao_url }}/sys/mounts/secret"
+        method: POST
+        body: {type: kv, options: {version: "2"}}
+        status_code: [200, 204]
+      when: "'secret/' not in mounts.json.data"
+      changed_when: true
+
+    - name: Check enabled login methods
+      ansible.builtin.uri:
+        url: "{{ bao_url }}/sys/auth"
+      register: auth
+
+    - name: Enable Kubernetes login
+      ansible.builtin.uri:
+        url: "{{ bao_url }}/sys/auth/kubernetes"
+        method: POST
+        body: {type: kubernetes}
+        status_code: [200, 204]
+      when: "'kubernetes/' not in auth.json.data"
+      changed_when: true
+
+    - name: Trust this cluster and give External Secrets read-only access
+      ansible.builtin.uri:
+        url: "{{ bao_url }}/{{ item.path }}"
+        method: POST
+        body: "{{ item.settings }}"
+        status_code: [200, 204]
+      loop:
+        - path: auth/kubernetes/config
+          settings:
+            kubernetes_host: https://kubernetes.default.svc:443
+        - path: sys/policies/acl/bookkaro-read
+          settings:
+            policy: |
+              path "secret/data/bookkaro/*" { capabilities = ["read"] }
+              path "secret/metadata/bookkaro/*" { capabilities = ["read", "list"] }
+        - path: auth/kubernetes/role/external-secrets
+          settings:
+            bound_service_account_names: [external-secrets]
+            bound_service_account_namespaces: [external-secrets]
+            policies: [bookkaro-read]
+            ttl: 1h
+
+    - name: Check existing secret metadata without reading passwords
+      ansible.builtin.uri:
+        url: "{{ bao_url }}/secret/metadata/bookkaro/{{ item }}"
+        status_code: [200, 404]
+      loop: [app, assistant]
+      register: existing
+
+    - name: Seed each missing secret once and reject concurrent overwrites
+      ansible.builtin.uri:
+        url: "{{ bao_url }}/secret/data/bookkaro/{{ item.item }}"
+        method: POST
+        body:
+          options: {cas: 0}
+          data: "{{ defaults[item.item] }}"
+      vars:
+        defaults:
+          app:
+            JWT_SECRET: "{{ lookup('ansible.builtin.password', '/dev/null length=64 chars=ascii_letters,digits') }}"
+            DB_PASSWORD: "{{ lookup('ansible.builtin.password', '/dev/null length=32 chars=ascii_letters,digits') }}"
+            DEMO_ADMIN_PASSWORD: "Adm-{{ lookup('ansible.builtin.password', '/dev/null length=24 chars=ascii_letters,digits') }}"
+            PUBLIC_URL: "{{ public_url }}"
+            RAZORPAY_KEY_ID: ""
+            RAZORPAY_KEY_SECRET: ""
+            RAZORPAY_WEBHOOK_SECRET: ""
+            STRIPE_SECRET_KEY: ""
+            STRIPE_WEBHOOK_SECRET: ""
+            TMDB_API_KEY: ""
+          assistant:
+            AI_CHAT_PROVIDER: none
+      loop: "{{ existing.results }}"
+      when: item.status == 404
+      changed_when: true
+
+- name: Supply the existing single-node unsealer with its key
+  ansible.builtin.command: kubectl -n openbao apply --server-side -f -
+  args:
+    stdin: |
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: openbao-unseal
+      data:
+        key: {{ unseal_key | b64encode }}
+  no_log: true

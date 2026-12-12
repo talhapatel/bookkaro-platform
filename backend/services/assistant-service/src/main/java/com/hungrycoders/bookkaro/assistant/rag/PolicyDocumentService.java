@@ -143,8 +143,12 @@ public class PolicyDocumentService {
     /** The "Re-embed" button: back to PENDING for the embedding job. */
     @Transactional
     public void reembed(String name) {
-        Instant now = clock.instant();
-        load(name).waitForEmbedding(now);
+        PolicyDocumentEntity document = load(name);
+        if (!vectors.hasModel()) {
+            throw BookKaroException.conflict("No embedding model is configured. Set AI_EMBEDDING_PROVIDER "
+                    + "and EMBEDDING_MODEL on assistant-service and restart it.");
+        }
+        document.waitForEmbedding(clock.instant());
     }
 
     private PolicyDocumentEntity load(String name) {

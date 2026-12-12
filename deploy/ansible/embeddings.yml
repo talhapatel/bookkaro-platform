@@ -1,0 +1,71 @@
+---
+- name: Enable Gemini embeddings without changing chat credentials
+  hosts: bookkaro
+  vars_files: [settings.yml]
+  vars:
+    embedding_model: gemini-embedding-001
+  vars_prompt:
+    - name: gemini_key
+      prompt: Gemini API key
+      private: true
+  tasks:
+    - name: Require an API key and one target
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - gemini_key | default('') | trim | length > 0
+          - not ansible_check_mode
+      no_log: true
+
+    - name: Update the assistant on the VM
+      environment:
+        KUBECONFIG: "{{ kubeconfig_file }}"
+        PATH: "/usr/local/bin:{{ ansible_facts.env.PATH }}"
+      block:
+        - ansible.builtin.import_tasks: access.yml
+
+        - name: Update only the embedding settings
+          ansible.builtin.uri:
+            url: "{{ bao_url }}/secret/data/bookkaro/assistant"
+            method: PATCH
+            headers: "{{ bao_headers | combine({'Content-Type': 'application/merge-patch+json'}) }}"
+            body_format: json
+            body:
+              data:
+                AI_EMBEDDING_PROVIDER: openai
+                EMBEDDING_MODEL: "{{ embedding_model }}"
+                SPRING_AI_OPENAI_EMBEDDING_BASEURL: https://generativelanguage.googleapis.com/v1beta/openai/
+                SPRING_AI_OPENAI_EMBEDDING_APIKEY: "{{ gemini_key }}"
+            use_proxy: false
+            follow_redirects: none
+          no_log: true
+          changed_when: true
+
+        - name: Read the current refresh time
+          ansible.builtin.command: kubectl -n bookkaro get externalsecret assistant-settings -o jsonpath={.status.refreshTime}
+          register: baseline
+          changed_when: false
+
+        - name: Request an immediate sync
+          ansible.builtin.command: kubectl -n bookkaro annotate externalsecret assistant-settings force-sync={{ now(utc=true, fmt='%Y%m%d%H%M%S%f') }} --overwrite
+
+        - name: Wait for a new successful refresh
+          ansible.builtin.command: kubectl -n bookkaro get externalsecret assistant-settings -o jsonpath={.status.refreshTime}
+          register: refreshed
+          until: refreshed.stdout != '' and refreshed.stdout != baseline.stdout
+          retries: 60
+          delay: 2
+          changed_when: false
+
+        - name: Restart the assistant
+          ansible.builtin.command: kubectl -n bookkaro rollout restart deploy/assistant-service
+
+        - name: Verify the rollout
+          ansible.builtin.command: kubectl -n bookkaro rollout status deploy/assistant-service --timeout=5m
+          changed_when: false
+
+        - name: Verify the running provider and model
+          ansible.builtin.command: kubectl -n bookkaro exec deploy/assistant-service -c assistant-service -- printenv AI_EMBEDDING_PROVIDER EMBEDDING_MODEL
+          register: running
+          failed_when: running.stdout_lines != ['openai', embedding_model]
+          changed_when: false

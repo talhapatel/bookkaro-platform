@@ -1,4 +1,4 @@
-# Helm values for Argo CD, used by install.sh. Sized for one small server; the UI is not public.
+# Helm values for Argo CD on a single node. The UI is private.
 
 dex:
   enabled: false            # no SSO

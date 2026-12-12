@@ -1,0 +1,41 @@
+---
+- name: Install host utilities and firewall bindings
+  ansible.builtin.dnf:
+    name: [ca-certificates, tar, gzip, firewalld, python3-firewall, python3-pyyaml]
+    state: present
+
+- name: Enable the host firewall
+  ansible.builtin.systemd_service:
+    name: firewalld
+    enabled: true
+    state: started
+
+- name: Allow web traffic and SSH
+  ansible.posix.firewalld:
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: [ssh, http, https]
+
+- name: Trust the default k3s pod and service networks
+  ansible.posix.firewalld:
+    zone: trusted
+    source: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: [10.42.0.0/16, 10.43.0.0/16]
+
+- name: Check for NetworkManager cloud route overrides
+  ansible.builtin.command: systemctl list-unit-files nm-cloud-setup.* --no-legend
+  register: cloud_units
+  changed_when: false
+
+- name: Disable cloud route overrides that conflict with pod networking
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  when: item in cloud_units.stdout
+  loop: [nm-cloud-setup.timer, nm-cloud-setup.service]

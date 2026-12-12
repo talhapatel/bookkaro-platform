@@ -1,0 +1,42 @@
+---
+- name: Set up the BookKaro server
+  hosts: bookkaro
+  gather_facts: false
+  vars_files: [settings.yml]
+
+  pre_tasks:
+    - name: Check the target before making changes
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - not ansible_check_mode
+        fail_msg: Use one VM. Preview the installation with --list-tasks.
+
+    # Python is required for all subsequent Ansible modules.
+    - name: Ensure Oracle Linux 9 has Python
+      become: true
+      ansible.builtin.raw: |
+        . /etc/os-release
+        [ "$ID" = ol ] && [ "${VERSION_ID%%.*}" = 9 ] || exit 1
+        command -v python3 || (dnf install -y python3 && echo installed-python)
+      register: bootstrap
+      changed_when: "'installed-python' in bootstrap.stdout"
+
+    - name: Discover the SSH user and CPU architecture
+      ansible.builtin.setup:
+
+  tasks:
+    - name: Prepare the server
+      become: true
+      block:
+        - ansible.builtin.import_tasks: host.yml
+        - ansible.builtin.import_tasks: installer.yml
+
+    - name: Deploy BookKaro as the SSH user
+      environment:
+        KUBECONFIG: "{{ kubeconfig_file }}"
+        PATH: "/usr/local/bin:{{ ansible_facts.env.PATH }}"
+      block:
+        - ansible.builtin.import_tasks: cluster.yml
+        - ansible.builtin.import_tasks: openbao.yml
+        - ansible.builtin.import_tasks: verify.yml

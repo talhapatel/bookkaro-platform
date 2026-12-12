@@ -5,6 +5,7 @@ How BookKaro runs on the server. The full guide with diagrams is [docs/DEPLOY.md
 
 ```
 deploy/
+├── ansible/             automated VM setup from your laptop
 ├── kubernetes/          the app, as Kubernetes YAML (Kustomize)
 │   ├── base/            same in every environment
 │   │   ├── apps/        6 services, gateway, frontend
@@ -12,13 +13,9 @@ deploy/
 │   │   └── config.yaml  shared settings (hosts, ports)
 │   └── production/      our Oracle server: image versions, HTTPS, secrets
 ├── argocd/              what Argo CD installs on the server
-│   ├── root.yaml        applied once by hand; Argo CD installs everything in apps/
+│   ├── root.yaml        applied during setup; Argo CD installs everything in apps/
 │   ├── apps/            one file per Argo CD application
 │   └── platform/        cluster setup: Let's Encrypt issuer, OpenBao secret store, unseal job
-├── server/              scripts you run on the server
-│   ├── install.sh       one-time setup: k3s, Argo CD, OpenBao
-│   ├── setup-openbao.sh called by install.sh
-│   └── bao.sh           read or change a secret
 └── docker/              local Postgres init script (used by docker-compose.yml)
 ```
 
@@ -45,23 +42,14 @@ Installed in this order (sync waves):
 
 ## Common tasks
 
-Run these on the server, from the repo folder.
+Follow [the Ansible guide](../docs/ANSIBLE.md) to set up a fresh VM, manage secrets or enable embeddings. Check the server over SSH.
 
 ```bash
-# set up a new server
-bash deploy/server/install.sh
-
-# see what's running
 kubectl -n bookkaro get pods
 kubectl -n argocd get applications
-
-# change a secret, then restart
-bash deploy/server/bao.sh kv patch secret/bookkaro/app KEY=value
-kubectl -n bookkaro rollout restart deploy
-
-# check what Argo CD will apply
-kubectl kustomize deploy/kubernetes/production
 ```
+
+Preview the Kubernetes manifests from a local checkout with `kubectl kustomize deploy/kubernetes/production`.
 
 ## Admin UIs (not public)
 
@@ -80,20 +68,14 @@ Argo CD: http://localhost:8080 (user `admin`). OpenBao: http://localhost:8200 (r
 ## Monitoring (optional, Grafana Cloud)
 
 Create a free Grafana Cloud stack, open its OpenTelemetry page and note the OTLP endpoint, instance ID and a token
-with metrics:write and traces:write. Then on the server:
+with metrics:write and traces:write. In [OpenBao](../docs/ANSIBLE.md#manage-secrets), edit `secret/bookkaro/app` and preserve the other values.
 
-```bash
-read -rp "OTLP endpoint (ends in /otlp): " ENDPOINT
-read -rp "Instance ID: " INSTANCE
-read -rsp "Token: " TOKEN; echo
-AUTH="Basic $(printf '%s:%s' "$INSTANCE" "$TOKEN" | base64 -w0)"
-bash deploy/server/bao.sh kv patch secret/bookkaro/app OTEL_EXPORT=true TRACING_SAMPLING=1.0 \
-  MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT="$ENDPOINT/v1/traces" \
-  OTEL_METRICS_ENDPOINT="$ENDPOINT/v1/metrics" \
-  MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_HEADERS_AUTHORIZATION="$AUTH" \
-  MANAGEMENT_OTLP_METRICS_EXPORT_HEADERS_AUTHORIZATION="$AUTH"
-kubectl -n bookkaro annotate externalsecret bookkaro-secrets force-sync=$(date +%s) --overwrite
-kubectl -n bookkaro rollout restart deploy
-```
+| Field | Value |
+|---|---|
+| `OTEL_EXPORT` | `true` |
+| `TRACING_SAMPLING` | `1.0` |
+| `MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT` | OTLP endpoint followed by `/v1/traces` |
+| `OTEL_METRICS_ENDPOINT` | OTLP endpoint followed by `/v1/metrics` |
+| `MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_HEADERS_AUTHORIZATION` and `MANAGEMENT_OTLP_METRICS_EXPORT_HEADERS_AUTHORIZATION` | `Basic ` followed by the Base64 encoding of `instanceID:token` |
 
-To turn it off: `bash deploy/server/bao.sh kv patch secret/bookkaro/app OTEL_EXPORT=false TRACING_SAMPLING=0.0`, then restart.
+Sync and restart as described in the guide. To disable export, set `OTEL_EXPORT` to `false` and `TRACING_SAMPLING` to `0.0`, then sync and restart again.

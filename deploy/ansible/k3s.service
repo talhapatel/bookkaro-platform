@@ -1,0 +1,20 @@
+[Unit]
+Description=BookKaro single-node Kubernetes
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=notify
+Delegate=yes
+KillMode=process
+Restart=always
+RestartSec=5
+TimeoutStartSec=0
+LimitNOFILE=1048576
+TasksMax=infinity
+ExecStartPre=-/sbin/modprobe br_netfilter
+ExecStartPre=-/sbin/modprobe overlay
+ExecStart=/usr/local/bin/k3s server --write-kubeconfig-mode 0600 --secrets-encryption
+
+[Install]
+WantedBy=multi-user.target

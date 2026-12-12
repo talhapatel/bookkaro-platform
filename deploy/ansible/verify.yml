@@ -1,0 +1,23 @@
+---
+- name: Wait for both secrets to sync
+  ansible.builtin.command: >-
+    kubectl -n bookkaro wait externalsecret/bookkaro-secrets externalsecret/assistant-settings
+    --for=condition=Ready --timeout=30s
+  register: synced
+  until: synced.rc == 0
+  retries: 60
+  delay: 5
+  changed_when: false
+
+- name: Wait for Argo CD to create all deployments
+  ansible.builtin.command: kubectl -n bookkaro get deployment {{ applications | join(' ') }}
+  register: deployments
+  until: deployments.rc == 0
+  retries: 60
+  delay: 5
+  changed_when: false
+
+- name: Verify every application rollout
+  ansible.builtin.command: "kubectl -n bookkaro rollout status deployment/{{ item }} --timeout=15m"
+  loop: "{{ applications }}"
+  changed_when: false

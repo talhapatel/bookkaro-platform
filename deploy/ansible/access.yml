@@ -1,0 +1,65 @@
+---
+# Run on the VM. The OpenBao API is only reachable inside the cluster network.
+- name: Find the OpenBao pod on the node
+  ansible.builtin.command: kubectl -n openbao get pod openbao-0 -o jsonpath={.status.podIP}
+  register: pod
+  until: pod.rc == 0 and pod.stdout | length > 0
+  retries: 120
+  delay: 5
+  changed_when: false
+
+- name: Use the private OpenBao API
+  ansible.builtin.set_fact:
+    bao_url: "http://{{ pod.stdout }}:8200/v1"
+
+- name: Wait for OpenBao to report its actual state
+  ansible.builtin.uri:
+    url: "{{ bao_url }}/sys/seal-status"
+    use_proxy: false
+    follow_redirects: none
+  register: seal
+  until: seal.json.initialized is defined and seal.json.sealed is defined
+  retries: 60
+  delay: 5
+
+- name: Check for the recovery file
+  ansible.builtin.stat:
+    path: "{{ init_file }}"
+  register: recovery
+
+- name: Stop if the recovery file and OpenBao volume disagree
+  ansible.builtin.assert:
+    that:
+      - recovery.stat.exists == seal.json.initialized
+      - seal.json.initialized or allow_init | default(false)
+    fail_msg: Check the OpenBao volume and restore its matching openbao-init.json backup before retrying.
+
+- name: Initialise once and save the response directly on the VM
+  ansible.builtin.uri:
+    url: "{{ bao_url }}/sys/init"
+    method: PUT
+    body_format: json
+    body: {secret_shares: 1, secret_threshold: 1}
+    dest: "{{ init_file }}"
+    mode: "0600"
+    use_proxy: false
+    follow_redirects: none
+  when: not seal.json.initialized
+  changed_when: true
+  no_log: true
+
+- name: Load the recovery file privately
+  ansible.builtin.slurp:
+    src: "{{ init_file }}"
+  register: saved
+  no_log: true
+
+# The earlier CLI setup used unseal_keys_b64. The HTTP API returns keys_base64.
+- name: Read credentials from either recovery file format
+  vars:
+    credentials: "{{ saved.content | b64decode | from_json }}"
+  ansible.builtin.set_fact:
+    bao_headers:
+      X-Vault-Token: "{{ credentials.root_token }}"
+    unseal_key: "{{ credentials.keys_base64[0] if 'keys_base64' in credentials else credentials.unseal_keys_b64[0] }}"
+  no_log: true

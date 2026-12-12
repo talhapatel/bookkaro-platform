@@ -38,6 +38,7 @@ How BookKaro runs on a free Oracle Cloud server at https://bookkaro-talha.duckdn
 
 ```
 deploy/
+├── ansible/             automated VM setup from your laptop
 ├── kubernetes/
 │   ├── base/
 │   │   ├── apps/          one file per service: Deployment + Service
@@ -47,14 +48,10 @@ deploy/
 │       ├── kustomization.yaml   which image versions run (CI updates newTag)
 │       ├── ingress.yaml         domain + HTTPS
 │       └── secrets.yaml         "copy these secrets from OpenBao"
-├── argocd/
-│   ├── root.yaml          applied once by hand; installs everything in apps/
-│   ├── apps/              cert-manager, external-secrets, openbao, platform, bookkaro
-│   └── platform/          Let's Encrypt issuer, OpenBao connection, unseal job
-└── server/
-    ├── install.sh         one-time server setup
-    ├── setup-openbao.sh   creates the secrets (called by install.sh)
-    └── bao.sh             read or change a secret
+└── argocd/
+    ├── root.yaml          applied during setup; installs everything in apps/
+    ├── apps/              cert-manager, external-secrets, openbao, platform, bookkaro
+    └── platform/          Let's Encrypt issuer, OpenBao connection, unseal job
 ```
 
 ## 5. How a password reaches the app
@@ -64,7 +61,7 @@ deploy/
 | OpenBao path | Kubernetes Secret | What's inside |
 |---|---|---|
 | `secret/bookkaro/app` | `bookkaro-secrets` | DB password, JWT key, admin password, `PUBLIC_URL`, payment keys |
-| `secret/bookkaro/assistant` | `assistant-settings` | AI settings: `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODELS`, `AI_EMBEDDING_PROVIDER`, `EMBEDDING_MODEL` |
+| `secret/bookkaro/assistant` | `assistant-settings` | AI settings: `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODELS`, and embedding settings managed by [embeddings.yml](../deploy/ansible/embeddings.yml) |
 
 The Java code has no OpenBao code. It just reads environment variables.
 
@@ -90,18 +87,9 @@ CI never logs in to the server. **Rollback:** `git revert` the `deploy: <sha>` c
 
 **On GitHub:** make the `bookkaro-*` packages public (profile → Packages → package → Settings → Change visibility).
 
-**On the server:**
+**On your laptop**, follow [the Ansible setup guide](ANSIBLE.md). Choose Oracle Linux 9 for the VM. Ansible installs k3s and Helm, bootstraps Argo CD, configures OpenBao and checks the rollouts.
 
-```bash
-ssh -i ~/Downloads/ssh-key-*.key opc@<server-ip>
-git clone https://github.com/talhapatel/bookkaro-platform.git
-cd bookkaro-platform
-bash deploy/server/install.sh      # asks for your Groq key; takes ~10 minutes
-```
-
-`install.sh` does: firewall → k3s → Argo CD → Argo CD installs the rest → OpenBao secrets.
-
-Check:
+On the server, verify the result.
 
 ```bash
 kubectl -n argocd get applications   # all Synced / Healthy
@@ -117,12 +105,9 @@ kubectl -n bookkaro get certificate  # READY True
 | Logs of a service | `kubectl -n bookkaro logs deploy/booking-service -f` |
 | Why won't a pod start? | `kubectl -n bookkaro describe pod <name>` (read Events at the bottom) |
 | Restart everything | `kubectl -n bookkaro rollout restart deploy` |
-| Read secrets | `bash deploy/server/bao.sh kv get secret/bookkaro/app` |
-| Change a secret | `bash deploy/server/bao.sh kv patch secret/bookkaro/assistant OPENAI_MODELS=...` |
-| Apply a secret change now | `kubectl -n bookkaro annotate externalsecret --all force-sync=$(date +%s) --overwrite` then restart |
+| Read or update secrets | [OpenBao through an SSH tunnel](ANSIBLE.md#manage-secrets) |
+| Enable embeddings | Run `ansible-playbook -i inventory.ini embeddings.yml` from `deploy/ansible` on your laptop. |
 | Ask Argo CD to check Git now | `kubectl -n argocd annotate application bookkaro argocd.argoproj.io/refresh=normal --overwrite` |
-
-To type a secret without it showing on screen: `read -rsp "Key: " KEY; echo` then use `"$KEY"`.
 
 **Admin pages** (not public). On your laptop: `ssh -L 8080:localhost:8080 opc@<server-ip>`, then on the server
 `kubectl -n argocd port-forward svc/argocd-server 8080:80`, and open http://localhost:8080 (user `admin`, password:

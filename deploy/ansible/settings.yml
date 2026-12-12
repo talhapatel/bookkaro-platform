@@ -1,0 +1,19 @@
+---
+# Versions for fresh installations. Existing k3s and Helm binaries stay in place.
+k3s_version: v1.35.11+k3s1
+helm_version: v3.21.3
+argocd_chart_version: "10.2.3"
+public_url: https://bookkaro-talha.duckdns.org
+
+kubeconfig_file: "{{ ansible_facts.user_dir }}/.kube/config"
+init_file: "{{ ansible_facts.user_dir }}/.bookkaro/openbao-init.json"
+
+applications:
+  - frontend
+  - gateway
+  - identity-service
+  - catalog-service
+  - booking-service
+  - payment-service
+  - notification-service
+  - assistant-service

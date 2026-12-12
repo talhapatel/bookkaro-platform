@@ -94,6 +94,7 @@ Every service has the same folders: `controller/ service/ repository/ entity/ dt
 |---|---|
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | the services, their data, how they talk (Kafka, saga), the main design patterns |
 | [AI.md](docs/AI.md) | the AI assistant: prompts, tools, RAG, memory, MCP |
+| [ANSIBLE.md](docs/ANSIBLE.md) | install software and bootstrap a fresh Oracle Linux 9 VM from your laptop |
 | [DEPLOY.md](docs/DEPLOY.md) | the Oracle server: Kubernetes, Argo CD, secrets, HTTPS, what to do when it's down |
 | [CI_CD.md](docs/CI_CD.md) | from `git push` to the live site, and the tests |
 | [INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) | how to explain this project, and a 10-minute live demo |

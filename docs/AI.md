@@ -163,8 +163,10 @@ Embedding model (for vector search), same idea:
 | Where | Settings |
 |---|---|
 | Laptop | Groq has no embedding model: use Ollama, `.env`: `AI_EMBEDDING_PROVIDER=ollama` (pulls `nomic-embed-text`) |
-| Live server (Gemini) | in OpenBao `secret/bookkaro/assistant`: `AI_EMBEDDING_PROVIDER=openai`, `EMBEDDING_MODEL=gemini-embedding-001` |
-| Not set | keyword search, everything else works |
+| Live server (Gemini) | From `deploy/ansible`, run `ansible-playbook -i inventory.ini embeddings.yml` and enter the Gemini key at the prompt. |
+| Embedding provider unset | Policies use keyword search. |
+
+The [embedding playbook](../deploy/ansible/embeddings.yml) updates the provider, model, embedding endpoint and credential in the existing OpenBao record `secret/bookkaro/assistant`. External Secrets syncs it to `assistant-settings`, which the assistant Deployment already imports. After rollout, select a document in **AI & RAG** and click **Embed now** to verify its vector count.
 
 The chat header shows the provider, the model and a green/yellow light. You can pick a smaller model there.
 No model set? The chat says the AI is off and the rest of the app works.

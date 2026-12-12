@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -45,6 +46,9 @@ class AiAdminIT extends IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.source").value("UPLOADED"))
                 .andExpect(jsonPath("$.sections").value(1));
+
+        mvc.perform(post("/api/v1/admin/ai/documents/" + name + "/embed").header("Authorization", "Bearer " + admin))
+                .andExpect(status().isConflict());
 
         // without an embedding model the document waits, and the page says why
         getAs(admin, "/api/v1/admin/ai/documents/" + name)
