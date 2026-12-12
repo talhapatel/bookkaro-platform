@@ -28,25 +28,25 @@ resources:
 images:
   - name: bookkaro-identity-service
     newName: ghcr.io/talhapatel/bookkaro-identity-service
-    newTag: 59dceb16a4f75d8b3e6b120b83ac21d810740513
+    newTag: b44a90af7e9afeb55e5d5d556135d7729ec8e8ae
   - name: bookkaro-catalog-service
     newName: ghcr.io/talhapatel/bookkaro-catalog-service
-    newTag: 59dceb16a4f75d8b3e6b120b83ac21d810740513
+    newTag: b44a90af7e9afeb55e5d5d556135d7729ec8e8ae
   - name: bookkaro-booking-service
     newName: ghcr.io/talhapatel/bookkaro-booking-service
-    newTag: 59dceb16a4f75d8b3e6b120b83ac21d810740513
+    newTag: b44a90af7e9afeb55e5d5d556135d7729ec8e8ae
   - name: bookkaro-payment-service
     newName: ghcr.io/talhapatel/bookkaro-payment-service
-    newTag: 59dceb16a4f75d8b3e6b120b83ac21d810740513
+    newTag: b44a90af7e9afeb55e5d5d556135d7729ec8e8ae
   - name: bookkaro-notification-service
     newName: ghcr.io/talhapatel/bookkaro-notification-service
-    newTag: 59dceb16a4f75d8b3e6b120b83ac21d810740513
+    newTag: b44a90af7e9afeb55e5d5d556135d7729ec8e8ae
   - name: bookkaro-assistant-service
     newName: ghcr.io/talhapatel/bookkaro-assistant-service
-    newTag: 59dceb16a4f75d8b3e6b120b83ac21d810740513
+    newTag: b44a90af7e9afeb55e5d5d556135d7729ec8e8ae
   - name: bookkaro-frontend
     newName: ghcr.io/talhapatel/bookkaro-frontend
-    newTag: 59dceb16a4f75d8b3e6b120b83ac21d810740513
+    newTag: b44a90af7e9afeb55e5d5d556135d7729ec8e8ae
   - name: bookkaro-gateway
     newName: ghcr.io/talhapatel/bookkaro-gateway
-    newTag: 59dceb16a4f75d8b3e6b120b83ac21d810740513
+    newTag: b44a90af7e9afeb55e5d5d556135d7729ec8e8ae
