@@ -48,6 +48,25 @@ class HostedPaymentIT extends IntegrationTest {
     }
 
     @Test
+    void ambiguousCheckoutResponseKeepsTheSamePendingAttempt() throws Exception {
+        String token = customerToken();
+        long bookingId = bookings.newBooking(userIdOf(token), "670.80", false);
+        int providerOrders = PROVIDERS.razorpayOrderStatus.size();
+        PROVIDERS.loseNextRazorpayResponse.set(true);
+        var first = postAs(token, "/api/v1/payments",
+                "{\"bookingId\":%d,\"method\":\"RAZORPAY\"}".formatted(bookingId))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("INITIATED"))
+                .andExpect(jsonPath("$.checkout").doesNotExist());
+
+        postAs(token, "/api/v1/payments", "{\"bookingId\":%d,\"method\":\"STRIPE\"}".formatted(bookingId))
+                .andExpect(jsonPath("$.id").value(readLong(first, "$.id")))
+                .andExpect(jsonPath("$.status").value("INITIATED"));
+        assertThat(PROVIDERS.razorpayOrderStatus).hasSize(providerOrders + 1);
+        getAs(token, "/api/v1/payments?bookingId=" + bookingId).andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
     void razorpayPopupFlowWithSignatureVerificationAndRefund() throws Exception {
         String token = customerToken();
         long bookingId = bookings.newBooking(userIdOf(token), "670.80", false);

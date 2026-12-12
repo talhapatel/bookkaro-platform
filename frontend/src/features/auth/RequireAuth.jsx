@@ -4,10 +4,10 @@ import { useAuth } from './AuthContext'
 
 /** Route guard: send anonymous users to /login and bring them back afterwards. */
 export function RequireAuth({ children, admin = false }) {
-  const { user, ready, isAdmin } = useAuth()
+  const { user, ready, isAdmin, isAdminDemo } = useAuth()
   const location = useLocation()
   if (!ready) return <Spinner />
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
-  if (admin && !isAdmin) return <Navigate to="/" replace />
+  if (admin && !isAdmin && !isAdminDemo) return <Navigate to="/" replace />
   return children
 }

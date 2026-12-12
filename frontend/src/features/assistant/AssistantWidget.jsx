@@ -205,7 +205,11 @@ function ActionCard({ action, result, busy, onDecide, onNavigate }) {
     <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-3">
       <p className="text-xs font-bold uppercase tracking-wide text-amber-700">{pay ? 'Seats on hold - confirm to pay' : 'Confirm cancellation'}</p>
       <p className="mt-1 text-slate-800">{action.summary}</p>
-      {result ? (
+      {result?.status === 'RUNNING' ? (
+        <button className="btn-outline mt-2 py-1 text-xs" disabled={busy} onClick={() => onDecide(action.id, true)}>
+          Check action status
+        </button>
+      ) : result ? (
         <p className="mt-2 text-xs font-semibold text-slate-600">{result.status === 'DONE' ? '✅ Done' : result.status}</p>
       ) : (
         <div className="mt-2 flex flex-wrap gap-2">

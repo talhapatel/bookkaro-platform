@@ -6,11 +6,11 @@ import { money, time } from '../../../shared/utils/format'
 import { adminApi, adminKeys } from '../api'
 
 /** KPIs + today's shows (cancel a show -> every booking is refunded via events). */
-export function DashboardTab() {
+export function DashboardTab({ readOnly = false }) {
   return (
     <>
-      <Stats />
-      <ShowsOfDay />
+      {!readOnly && <Stats />}
+      <ShowsOfDay readOnly={readOnly} />
     </>
   )
 }
@@ -30,7 +30,7 @@ function Stats() {
   )
 }
 
-function ShowsOfDay() {
+function ShowsOfDay({ readOnly }) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
@@ -60,7 +60,7 @@ function ShowsOfDay() {
                 <td className="text-slate-500">{s.venueName} · {s.screenName}</td>
                 <td><Badge tone={s.status === 'SCHEDULED' ? 'green' : 'red'}>{s.status}</Badge></td>
                 <td className="text-right">
-                  {s.status === 'SCHEDULED' && <button className="btn-ghost text-xs text-red-600" onClick={() => cancel.mutate(s.showId)}>Cancel show</button>}
+                  {!readOnly && s.status === 'SCHEDULED' && <button className="btn-ghost text-xs text-red-600" onClick={() => cancel.mutate(s.showId)}>Cancel show</button>}
                 </td>
               </tr>
             ))}

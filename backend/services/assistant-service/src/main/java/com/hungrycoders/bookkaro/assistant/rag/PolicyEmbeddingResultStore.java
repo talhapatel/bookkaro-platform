@@ -27,9 +27,11 @@ class PolicyEmbeddingResultStore {
         this.clock = clock;
     }
 
+    // Save vectors, document status and the uploader's outbox event in one transaction.
     @Transactional
     public void finish(PolicyDocumentEntity snapshot, List<PolicyChunkVector> rows, String model, String error) {
         documents.lockDocument(snapshot.name()).ifPresent(current -> {
+            // An admin may have replaced the document while the embedding request was in flight.
             if (!current.embeddingRevision().equals(snapshot.embeddingRevision())
                     || current.embeddingStatus() != PolicyDocumentEntity.EmbeddingStatus.PENDING) return;
             var now = clock.instant();

@@ -6,12 +6,14 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.MDC;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -51,6 +53,13 @@ class SecurityConfig {
                 .authorizeHttpRequests(auth -> {
                     // Async/SSE responses are re-dispatched without the JWT filter; the request was already authorised.
                     auth.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll();
+                    // The shared demo identity cannot use a public tool endpoint to perform a signed-in write.
+                    auth.requestMatchers(request -> {
+                        var authentication = SecurityContextHolder.getContext().getAuthentication();
+                        return !"GET".equals(request.getMethod()) && authentication != null
+                                && authentication.getPrincipal() instanceof AuthenticatedUser user
+                                && user.role() == Role.DEMO_ADMIN;
+                    }).denyAll();
                     auth.requestMatchers("/actuator/health/**", "/actuator/info", "/error").permitAll();
                     auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
                     for (PublicEndpoints declared : servicePublicEndpoints) {
@@ -61,6 +70,8 @@ class SecurityConfig {
                     }
                     // service-to-service endpoints, not routed by the gateway
                     auth.requestMatchers("/internal/**").hasRole(Role.SERVICE.name());
+                    auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/catalog/shows", "/api/v1/admin/ai/rag")
+                            .hasAnyRole(Role.ADMIN.name(), Role.DEMO_ADMIN.name());
                     auth.requestMatchers("/api/v1/admin/**", "/actuator/**").hasRole(Role.ADMIN.name());
                     auth.anyRequest().authenticated();
                 })

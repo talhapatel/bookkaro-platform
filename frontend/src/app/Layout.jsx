@@ -11,7 +11,7 @@ import { LiveVersion } from '../shared/components/LiveVersion'
 const SafeAssistantWidget = withErrorBoundary(AssistantWidget)
 
 export function Layout() {
-  const { user, isAdmin, signOut } = useAuth()
+  const { user, isAdmin, isAdminDemo, signOut } = useAuth()
   const navClass = ({ isActive }) => `text-sm ${isActive ? 'text-white' : 'text-slate-300 hover:text-white'}`
   return (
     <div className="flex min-h-screen flex-col">
@@ -23,9 +23,9 @@ export function Layout() {
           <div className="hidden flex-1 justify-center md:flex"><SearchBar /></div>
           <div className="ml-auto flex items-center gap-4">
             <CityPicker />
-            {user && <NavLink to="/bookings" className={navClass}>My bookings</NavLink>}
-            {isAdmin && <NavLink to="/admin" className={navClass}>Admin</NavLink>}
-            {user && <NotificationBell />}
+            {user && !isAdminDemo && <NavLink to="/bookings" className={navClass}>My bookings</NavLink>}
+            {(isAdmin || isAdminDemo) && <NavLink to="/admin" className={navClass}>Admin</NavLink>}
+            {user && !isAdminDemo && <NotificationBell />}
             {user ? (
               <button className="rounded-full bg-white/10 px-3 py-1 text-sm text-white hover:bg-white/20" onClick={signOut} title="Sign out">
                 Hi, {user.name.split(' ')[0]} · Sign out
@@ -49,7 +49,7 @@ export function Layout() {
         <span className="mx-2">·</span><a className="hover:text-brand-600" href="/swagger/booking/swagger-ui.html">API docs</a>
         <div className="mt-2"><LiveVersion /></div>
       </footer>
-      <SafeAssistantWidget />
+      {!isAdminDemo && <SafeAssistantWidget />}
     </div>
   )
 }

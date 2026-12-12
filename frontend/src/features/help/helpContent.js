@@ -10,6 +10,7 @@ const ALL_DEMO_ACCOUNTS = [
   { role: 'Customer', label: 'Demo customer', email: 'demo@bookkaro.dev', password: 'Demo@1234' },
   { role: 'Customer 2 (for race tests)', label: 'Customer 2', email: 'priya@bookkaro.dev', password: 'Priya@1234' },
   { role: 'Admin', label: 'Admin', email: 'admin@bookkaro.dev', password: 'Admin@1234', admin: true },
+  { role: 'Read-only admin demo', label: 'Admin preview', email: 'admin-demo@bookkaro.dev', password: 'BookKaroView@1234' },
 ]
 
 export const DEMO_ACCOUNTS = ALL_DEMO_ACCOUNTS.filter((account) => !(PUBLIC_DEMO && account.admin))

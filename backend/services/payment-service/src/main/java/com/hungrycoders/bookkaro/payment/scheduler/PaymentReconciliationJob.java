@@ -2,6 +2,7 @@ package com.hungrycoders.bookkaro.payment.scheduler;
 
 import com.hungrycoders.bookkaro.payment.service.PaymentService;
 import com.hungrycoders.bookkaro.common.cluster.ClusterLock;
+import com.hungrycoders.bookkaro.contracts.payment.PaymentMethod;
 import com.hungrycoders.bookkaro.payment.entity.Payment;
 import com.hungrycoders.bookkaro.payment.repository.PaymentRepository;
 import com.hungrycoders.bookkaro.payment.entity.PaymentStatus;
@@ -14,19 +15,17 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 
 /**
- * Reconciles INITIATED payments with the provider every minute, in case the browser callback or webhook
- * was lost. Paid at the provider: completed as SUCCEEDED. Failed, expired or untouched for
- * {@value #ABANDON_AFTER_MINUTES} minutes: marked FAILED.
+ * Checks initiated payments with a provider reference after a lost callback or webhook.
+ * An unresolved hosted checkout keeps its attempt until the provider reports a terminal outcome.
  */
 @Component
 class PaymentReconciliationJob {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentReconciliationJob.class);
-    static final long ABANDON_AFTER_MINUTES = 40;
 
     private final PaymentRepository payments;
     private final PaymentGatewayRouter router;
@@ -50,7 +49,8 @@ class PaymentReconciliationJob {
 
     void reconcileNow() {
         Instant now = clock.instant();
-        for (Payment payment : payments.findByStatusAndCreatedAtBefore(PaymentStatus.INITIATED, now.minusSeconds(60), Limit.of(50))) {
+        for (Payment payment : payments.findReconciliationCandidates(PaymentStatus.INITIATED, now.minusSeconds(60),
+                List.of(PaymentMethod.CARD, PaymentMethod.UPI), Limit.of(50))) {
             ProviderStatus status;
             try {
                 status = payment.getProviderOrderId() == null
@@ -60,10 +60,6 @@ class PaymentReconciliationJob {
                 log.warn("Reconciliation could not reach {} for payment {}: {}", payment.getGateway(), payment.getId(),
                         providerDown.toString());
                 continue;
-            }
-            boolean abandoned = Duration.between(payment.getCreatedAt(), now).toMinutes() >= ABANDON_AFTER_MINUTES;
-            if (status.state() == ProviderStatus.State.PENDING && abandoned) {
-                status = ProviderStatus.failed("Checkout abandoned");
             }
             if (status.state() != ProviderStatus.State.PENDING) {
                 log.info("Reconciled payment {} -> {}", payment.getId(), status.state());

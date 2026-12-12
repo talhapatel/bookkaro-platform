@@ -103,20 +103,22 @@ public class AssistantService {
 
         if (!agent.isAvailable()) return AssistantReply.text(conversation, AI_OFF, "off", List.of());
 
-        ToolFindings findings = new ToolFindings();   // what the tools found: shows, Confirm cards, policy sources
-
         for (String attempt : modelsToTry(model)) {
+            // Each model attempt gets its own cards and sources. A retry starts a fresh tool conversation.
+            ToolFindings findings = new ToolFindings();
             try {
                 String answer = breakers.circuitBreaker("llm:" + attempt)
                         .executeCallable(() -> agent.ask(user, city, question, memoryKey, findings, attempt));
                 rememberShows(memoryKey, findings.shows());
-                return aiReply(conversation, answer, findings, attempt);
+                return aiReply(conversation, answer, findings, attempt, actionCards(findings));
             } catch (Exception failure) {
                 log.warn("Model {} failed: {}", attempt, failure.toString());
                 if (!(failure instanceof CallNotPermittedException)) diagnostics.recordFailure(failure);
-                if (!findings.actions().isEmpty()) {
-                    // the model already held seats before failing: still show the confirm card
-                    return aiReply(conversation, "I held the seats below. Please confirm to pay.", findings, attempt);
+                List<ActionCard> cards = actionCards(findings);
+                if (!cards.isEmpty()) {
+                    // A tool already prepared an action. Show its card and stop before another model prepares it again.
+                    return aiReply(conversation, "Review the action below and confirm if you want to proceed.",
+                            findings, attempt, cards);
                 }
             }
         }
@@ -136,12 +138,16 @@ public class AssistantService {
         return models.smallerModelThan(model).map(smaller -> List.of(model, smaller)).orElse(List.of(model));
     }
 
-    private AssistantReply aiReply(String conversation, String answer, ToolFindings findings, String model) {
+    private AssistantReply aiReply(String conversation, String answer, ToolFindings findings, String model,
+                                   List<ActionCard> cards) {
         List<String> used = new ArrayList<>(findings.toolsUsed());
         used.addFirst("model:" + model);
         used.forEach(tool -> metrics.counter("bookkaro.assistant.tool.calls", "tool", tool).increment());
-        List<ActionCard> cards = findings.actions().stream().map(ActionCard::from).toList();
         return new AssistantReply(conversation, answer, "ai", findings.sources(), findings.shows(), cards, used);
+    }
+
+    private static List<ActionCard> actionCards(ToolFindings findings) {
+        return findings.actions().stream().map(ActionCard::from).toList();
     }
 
     /** A plain "yes" or "no" while a confirmation card is open runs it directly. Returns null otherwise. */

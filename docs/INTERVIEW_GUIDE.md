@@ -1,5 +1,7 @@
 # Interview guide
 
+For a deployment presentation, use the [10-minute walkthrough, file map and diagrams](DEPLOYMENT_WALKTHROUGH.md).
+
 For each topic, say: **what** → **why** → **where in the code** → **the trade-off**. The trade-off is what makes
 an answer senior.
 

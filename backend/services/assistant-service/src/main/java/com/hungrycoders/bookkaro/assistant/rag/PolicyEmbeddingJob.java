@@ -43,6 +43,7 @@ public class PolicyEmbeddingJob {
         if (document == null || document.embeddingStatus() != EmbeddingStatus.PENDING) return;
         List<PolicyChunkVector> rows;
         try {
+            // Call the embedding provider before opening the transaction that updates the document and its vectors.
             rows = vectors.prepareVectors(name, PolicyDocumentLoader.chunk(name, document.content()));
         } catch (RuntimeException failure) {
             results.finish(document, List.of(), vectors.modelName(), readable(failure));

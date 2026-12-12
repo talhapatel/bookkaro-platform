@@ -19,6 +19,15 @@ import org.springframework.test.web.servlet.ResultActions;
 /** Admin > AI & RAG without an embedding model: documents are stored, switched on/off, found by keyword search. */
 class AiAdminIT extends IntegrationTest {
 
+    @Test
+    void demoAdminCanInspectRagStatusButCannotReadOrEditDocuments() throws Exception {
+        String demo = token(com.hungrycoders.bookkaro.common.security.Role.DEMO_ADMIN);
+        getAs(demo, "/api/v1/admin/ai/rag").andExpect(status().isOk());
+        getAs(demo, "/api/v1/admin/ai/documents").andExpect(status().isForbidden());
+        putAs(demo, "/api/v1/admin/ai/documents/demo-policy", "{\"content\":\"Example\"}")
+                .andExpect(status().isForbidden());
+    }
+
     static final String DOC = """
             # Food and Beverages
 

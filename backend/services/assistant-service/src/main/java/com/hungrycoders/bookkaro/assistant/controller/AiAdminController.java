@@ -60,7 +60,7 @@ class AiAdminController {
         return documents.find(name).orElseThrow(() -> BookKaroException.notFound("Document", name));
     }
 
-    /** Create or replace an uploaded Markdown document. Embedding runs in the background (status PENDING). */
+    /** Save the source text as PENDING and return its status. The worker indexes that revision separately. */
     @PutMapping("/documents/{name}")
     PolicyDocument.Summary save(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable String name, @Valid @RequestBody DocumentRequest request) {
         documents.save(name, request.title(), request.content(), user.id());

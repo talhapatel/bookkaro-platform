@@ -57,11 +57,8 @@ public class SmartSearchService {
         if (text.length() > 200) text = text.substring(0, 200);
         rateLimiter.check("search:" + clientKey, props.requestsPerMinute() * 2);
 
-        SearchCriteria criteria = null;
+        SearchCriteria criteria = chat == null ? null : extractWithModel(text);
         String mode = "ai";
-        if (chat != null) {
-            criteria = extractWithModel(text);
-        }
         if (criteria == null) {
             criteria = extractWithKeywords(text);
             mode = "keywords";
@@ -81,6 +78,7 @@ public class SmartSearchService {
                 "languages", String.join(", ", LANGUAGES),
                 "genres", String.join(", ", GENRES)));
         try {
+            // The model extracts filters. The catalog call in search() returns the actual movies.
             return breaker.executeCallable(() -> CompletableFuture.supplyAsync(() -> chat.prompt()
                             .system(systemPrompt)
                             .user(text)

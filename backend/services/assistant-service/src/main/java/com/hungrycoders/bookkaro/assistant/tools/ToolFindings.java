@@ -3,16 +3,19 @@ package com.hungrycoders.bookkaro.assistant.tools;
 import com.hungrycoders.bookkaro.assistant.entity.PendingAction;
 
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
-/** Collects tool results during one chat turn so the UI can show show cards, Confirm cards and policy sources. */
+/** Collects tool results for one model attempt. Access is shared by tool execution and the reply builder. */
 public class ToolFindings {
 
-    private final List<BookKaroTools.ShowOption> shows = Collections.synchronizedList(new ArrayList<>());
-    private final List<PendingAction> actions = Collections.synchronizedList(new ArrayList<>());
-    private final List<String> toolsUsed = Collections.synchronizedList(new ArrayList<>());
-    private final List<String> sources = Collections.synchronizedList(new ArrayList<>());
+    private static final int MAX_SHOWS = 6;
+
+    private final List<BookKaroTools.ShowOption> shows = new ArrayList<>();
+    private final List<PendingAction> actions = new ArrayList<>();
+    private final List<String> toolsUsed = new ArrayList<>();
+    private final Set<String> sources = new LinkedHashSet<>();
     private final boolean recording;
 
     public ToolFindings() {
@@ -28,37 +31,38 @@ public class ToolFindings {
         return new ToolFindings(false);
     }
 
-    public void addShows(List<BookKaroTools.ShowOption> found) {
+    public synchronized void addShows(List<BookKaroTools.ShowOption> found) {
         if (!recording) return;
-        found.stream().limit(6 - Math.min(6, shows.size())).forEach(shows::add);
+        int count = Math.min(MAX_SHOWS - shows.size(), found.size());
+        shows.addAll(found.subList(0, count));
     }
 
-    void addAction(PendingAction action) {
+    synchronized void addAction(PendingAction action) {
         if (recording) actions.add(action);
     }
 
-    public void used(String tool) {
+    public synchronized void used(String tool) {
         if (recording) toolsUsed.add(tool);
     }
 
-    /** A policy section the answer was based on (shown as a source under the answer). */
-    void addSource(String citation) {
-        if (recording && !sources.contains(citation)) sources.add(citation);
+    /** Records a section returned by the policy tool. The UI shows each source once. */
+    synchronized void addSource(String citation) {
+        if (recording) sources.add(citation);
     }
 
-    public List<BookKaroTools.ShowOption> shows() {
+    public synchronized List<BookKaroTools.ShowOption> shows() {
         return List.copyOf(shows);
     }
 
-    public List<PendingAction> actions() {
+    public synchronized List<PendingAction> actions() {
         return List.copyOf(actions);
     }
 
-    public List<String> toolsUsed() {
+    public synchronized List<String> toolsUsed() {
         return List.copyOf(toolsUsed);
     }
 
-    public List<String> sources() {
+    public synchronized List<String> sources() {
         return List.copyOf(sources);
     }
 }

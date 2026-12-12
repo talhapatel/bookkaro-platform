@@ -12,5 +12,9 @@ public enum PaymentMethod {
     CARD,
     UPI,
     RAZORPAY,
-    STRIPE
+    STRIPE;
+
+    public boolean isHostedCheckout() {
+        return this == RAZORPAY || this == STRIPE;
+    }
 }

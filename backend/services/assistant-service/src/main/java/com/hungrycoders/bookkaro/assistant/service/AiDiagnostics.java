@@ -64,6 +64,7 @@ public class AiDiagnostics {
     private void warmUp() {
         try {
             long start = System.nanoTime();
+            // Probe the chat model with a fixed message. This call has no user history or tools.
             chatModel.call("Reply with the single word OK.");
             log.info("LLM {} warmed up in {} ms", model, (System.nanoTime() - start) / 1_000_000);
         } catch (RuntimeException e) {
@@ -91,7 +92,7 @@ public class AiDiagnostics {
             return "Model " + model + " is not available yet at " + ollamaUrl
                     + ". First start downloads it: docker compose logs -f ollama-init";
         }
-        if (!modelReady) return "The API key is not set (GROQ_API_KEY in .env; on the public server it comes from OpenBao).";
+        if (!modelReady) return "Set GROQ_API_KEY in .env for local Groq, or OPENAI_API_KEY in assistant-settings on Kubernetes.";
         if (!warmedUp) return "Model found, loading it into memory...";
         return "ollama".equals(provider)
                 ? "Ready. On a CPU expect 10-60 s per answer; pick a smaller model above if it is slow."

@@ -46,7 +46,10 @@ Open http://localhost:3000
 | Login | Email | Password |
 |---|---|---|
 | Customer | `demo@bookkaro.dev` | `Demo@1234` |
-| Admin | `admin@bookkaro.dev` | `Admin@1234` |
+| Local admin | `admin@bookkaro.dev` | `Admin@1234` |
+| Read-only admin preview | `admin-demo@bookkaro.dev` | `BookKaroView@1234` |
+
+The [live sign-in page](https://bookkaro-talha.duckdns.org/login) also offers **Admin preview** for the show schedule and RAG status.
 
 Test payments: card `4111 1111 1111 1111` works, `4000 0000 0000 0002` is declined. UPI `success@bookkaro` works.
 Coupons: `FIRST50`, `WEEKEND20`, `FLAT100`.
@@ -99,6 +102,7 @@ The public demo runs on one ARM64 Oracle VM. GitHub Actions tests and publishes 
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | the services, their data, how they talk (Kafka, saga), the main design patterns |
 | [AI.md](docs/AI.md) | the AI assistant: prompts, tools, RAG, memory, MCP |
 | [DEPLOY.md](docs/DEPLOY.md) | the Oracle server: Kubernetes, Argo CD, secrets, HTTPS, what to do when it's down |
+| [DEPLOYMENT_WALKTHROUGH.md](docs/DEPLOYMENT_WALKTHROUGH.md) | presentation notes, deployment file map and diagrams |
 | [CI_CD.md](docs/CI_CD.md) | from `git push` to the live site, and the tests |
 | [INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) | how to explain this project, and a 10-minute live demo |
 | [api.http](docs/api.http) | every API call, runnable from IntelliJ or VS Code |

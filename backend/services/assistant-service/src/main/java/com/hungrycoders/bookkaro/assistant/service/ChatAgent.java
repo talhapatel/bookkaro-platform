@@ -77,6 +77,8 @@ class ChatAgent {
                 "notes", notes(history)));
         List<Message> earlierTurns = history.stream().filter(m -> !(m instanceof SystemMessage)).toList();
 
+        // Spring AI sends the tool names, descriptions and argument schemas with the prompt.
+        // When the LLM requests a tool, Spring AI runs its Java method and sends the result back to the LLM.
         Future<String> call = calls.submit(() -> chat.prompt()
                 .system(systemPrompt)
                 .messages(earlierTurns)
@@ -88,15 +90,16 @@ class ChatAgent {
 
         String answer = waitFor(call);
         if (answer == null || answer.isBlank()) throw new IllegalStateException("Empty answer from model");
-        memory.add(memoryKey, List.of(new UserMessage(question), new AssistantMessage(answer.strip())));
-        return answer.strip();
+        String reply = answer.strip();
+        memory.add(memoryKey, List.of(new UserMessage(question), new AssistantMessage(reply)));
+        return reply;
     }
 
     private String waitFor(Future<String> call) throws Exception {
         try {
             return call.get(props.timeout().toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            call.cancel(true);   // really stop the slow request
+            call.cancel(true);   // interrupt the worker so the HTTP client can cancel the request
             throw e;
         } catch (ExecutionException e) {
             throw e.getCause() instanceof Exception cause ? cause : e;

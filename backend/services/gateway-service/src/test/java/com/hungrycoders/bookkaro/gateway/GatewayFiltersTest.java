@@ -119,6 +119,16 @@ class GatewayFiltersTest {
                 .header(HttpHeaders.AUTHORIZATION, bearer("ADMIN")));
     }
 
+    @Test
+    void demoAdminHasOnlyReadAccessToCuratedViews() {
+        assertPasses(MockServerHttpRequest.get("/api/v1/admin/catalog/shows")
+                .header(HttpHeaders.AUTHORIZATION, bearer("DEMO_ADMIN")));
+        assertRejected(MockServerHttpRequest.get("/api/v1/admin/ai/documents")
+                .header(HttpHeaders.AUTHORIZATION, bearer("DEMO_ADMIN")), HttpStatus.FORBIDDEN);
+        assertRejected(MockServerHttpRequest.post("/api/v1/mcp")
+                .header(HttpHeaders.AUTHORIZATION, bearer("DEMO_ADMIN")), HttpStatus.FORBIDDEN);
+    }
+
     // ---- request id ----
 
     @Test

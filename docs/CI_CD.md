@@ -1,5 +1,7 @@
 # From Git to the live site
 
+For a short presentation, see the [deployment walkthrough and file map](DEPLOYMENT_WALKTHROUGH.md).
+
 ```mermaid
 sequenceDiagram
   autonumber

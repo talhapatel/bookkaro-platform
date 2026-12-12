@@ -83,6 +83,16 @@ class EdgeAuthFilter implements GlobalFilter, Ordered {
             }
         }
 
+        // The public demo login may read the same public catalog and two curated admin views.
+        if (user != null && "DEMO_ADMIN".equals(user.get("role", String.class))) {
+            if (HttpMethod.GET.equals(request.getMethod()) &&
+                    (isPublic(request) || path.equals("/api/v1/users/me")
+                            || path.equals("/api/v1/admin/catalog/shows") || path.equals("/api/v1/admin/ai/rag"))) {
+                return chain.filter(exchange);
+            }
+            return reject(exchange, HttpStatus.FORBIDDEN, "FORBIDDEN", "The admin demo account is read-only");
+        }
+
         // 4: public API calls need no login
         if (isPublic(request)) {
             return chain.filter(exchange);

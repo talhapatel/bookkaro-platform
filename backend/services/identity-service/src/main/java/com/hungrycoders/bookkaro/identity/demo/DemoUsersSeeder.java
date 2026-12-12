@@ -33,6 +33,8 @@ class DemoUsersSeeder implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         clusterLock.runExclusively("demo-users-seeder", () -> {
             auth.createIfMissing("BookKaro Admin", "admin@bookkaro.dev", "+91 90000 00001", adminPassword, Role.ADMIN);
+            auth.createIfMissing("Admin Demo", "admin-demo@bookkaro.dev", "+91 90000 00004",
+                    "BookKaroView@1234", Role.DEMO_ADMIN);
             auth.createIfMissing("Demo User", "demo@bookkaro.dev", "+91 90000 00002", "Demo@1234", Role.CUSTOMER);
             auth.createIfMissing("Priya Sharma", "priya@bookkaro.dev", "+91 90000 00003", "Priya@1234", Role.CUSTOMER);
         });

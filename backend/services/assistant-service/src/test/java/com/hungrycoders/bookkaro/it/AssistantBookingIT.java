@@ -45,7 +45,27 @@ class AssistantBookingIT extends IntegrationTest {
 
         // A second click on the old card does not pay again
         postAs(token, "/api/v1/assistant/actions/" + hold.actionId() + "/confirm", null)
-                .andExpect(jsonPath("$.message").value("This request is already being handled."));
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Booked!")));
+        assertThat(services.payments).containsOnlyOnce(bookingId);
+    }
+
+    @Test
+    void confirmingAgainRecoversWhenPaymentSucceededButTheAssistantLostTheResult() throws Exception {
+        var show = services.newShow();
+        String token = customerToken();
+        long userId = userIdOf(token);
+        var findings = new ToolFindings();
+        var hold = (HoldResult) tools.forChat(userId, userId + ":recovery", findings)
+                .holdSeats(show.showId(), 2, null);
+        var actionId = java.util.UUID.fromString(hold.actionId());
+        long bookingId = findings.actions().getFirst().bookingId();
+        db.sql("update assistant.pending_action set status = 'RUNNING' where id = ?").param(actionId).update();
+        services.payWithSandboxCard(userId, bookingId);
+
+        postAs(token, "/api/v1/assistant/actions/" + actionId + "/confirm", null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DONE"))
+                .andExpect(jsonPath("$.bookingStatus").value("CONFIRMED"));
         assertThat(services.payments).containsOnlyOnce(bookingId);
     }
 

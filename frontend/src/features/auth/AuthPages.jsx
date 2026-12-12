@@ -28,8 +28,8 @@ export function LoginPage() {
     setBusy(true)
     setError(null)
     try {
-      await signIn(credentials.email, credentials.password)
-      navigate(from, { replace: true })
+      const user = await signIn(credentials.email, credentials.password)
+      navigate(user.role === 'DEMO_ADMIN' ? '/admin' : from, { replace: true })
     } catch (e) {
       setError(e.message)
     } finally {

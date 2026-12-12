@@ -1,5 +1,7 @@
 # Deploy BookKaro on an Oracle VM
 
+The [deployment walkthrough](DEPLOYMENT_WALKTHROUGH.md) explains each deployment file and links the live demo steps.
+
 Docker Compose runs BookKaro on your laptop. The public demo uses an ARM64 Oracle Linux VM running K3s. Argo CD runs inside the cluster and applies the desired state from Git.
 
 ## Public request path

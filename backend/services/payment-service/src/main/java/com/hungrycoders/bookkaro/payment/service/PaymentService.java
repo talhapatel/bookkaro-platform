@@ -22,6 +22,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -62,9 +63,11 @@ public class PaymentService implements PaymentCommands {
     private final Clock clock;
     private final MeterRegistry metrics;
     private final ObjectMapper json;
+    private final JdbcClient db;
 
     PaymentService(PaymentRepository payments, BookingQueries bookings, PaymentGatewayRouter router,
-                   EventPublisher events, TransactionTemplate tx, Clock clock, MeterRegistry metrics, ObjectMapper json) {
+                   EventPublisher events, TransactionTemplate tx, Clock clock, MeterRegistry metrics, ObjectMapper json,
+                   JdbcClient db) {
         this.payments = payments;
         this.bookings = bookings;
         this.router = router;
@@ -73,6 +76,7 @@ public class PaymentService implements PaymentCommands {
         this.clock = clock;
         this.metrics = metrics;
         this.json = json;
+        this.db = db;
     }
 
     public List<PaymentGateway.PaymentOption> options() {
@@ -82,10 +86,12 @@ public class PaymentService implements PaymentCommands {
     public PaymentView pay(long userId, long bookingId, PaymentMethod method, String cardNumber, String upiId) {
         PaymentGateway gateway = router.gatewayFor(method);
 
-        // tx 1: validate and record the attempt (or reuse an open hosted checkout)
-        Payment payment = tx.execute(status -> {
-            PayableBooking booking = bookings.findPayable(bookingId, userId)
-                    .orElseThrow(() -> BookKaroException.notFound("Booking", bookingId));
+        PayableBooking booking = bookings.findPayable(bookingId, userId)
+                .orElseThrow(() -> BookKaroException.notFound("Booking", bookingId));
+        // Reserve one active attempt per booking, including while the provider call is in flight.
+        Attempt attempt = tx.execute(status -> {
+            db.sql("select pg_advisory_xact_lock(:booking)").param("booking", bookingId)
+                    .query((row, index) -> true).single();
             if (!booking.awaitingPayment()) {
                 throw BookKaroException.conflict("Booking " + booking.bookingRef() + " is " + booking.status());
             }
@@ -95,29 +101,36 @@ public class PaymentService implements PaymentCommands {
             if (payments.existsByBookingIdAndStatus(bookingId, PaymentStatus.SUCCEEDED)) {
                 throw BookKaroException.conflict("This booking is already paid");
             }
-            var unfinished = payments.findFirstByBookingIdAndMethodAndStatusAndProviderOrderIdNotNullAndCreatedAtAfterOrderByCreatedAtDesc(
-                    bookingId, method, PaymentStatus.INITIATED, clock.instant().minus(REUSE_CHECKOUT_WINDOW));
-            return unfinished.orElseGet(() -> payments.save(new Payment(bookingId, userId, booking.amount(), method,
-                    gateway.name(), mask(method, cardNumber, upiId))));
+            var unfinished = payments.findFirstByBookingIdAndStatus(bookingId, PaymentStatus.INITIATED);
+            return unfinished.map(payment -> new Attempt(payment, false)).orElseGet(() ->
+                    new Attempt(payments.save(new Payment(bookingId, userId, booking.amount(), method,
+                            gateway.name(), mask(method, cardNumber, upiId))), true));
         });
-        if (payment.isAwaitingCustomer()) {
-            return PaymentView.from(payment, readParams(payment)); // reuse the existing Razorpay order / Stripe session
+        Payment payment = attempt.payment();
+        if (!attempt.created()) {
+            boolean canReopen = payment.getMethod() == method && payment.isAwaitingCustomer()
+                    && payment.getCreatedAt().isAfter(clock.instant().minus(REUSE_CHECKOUT_WINDOW));
+            return canReopen ? PaymentView.from(payment, readParams(payment)) : PaymentView.from(payment);
         }
-        String bookingRef = bookings.findPayable(bookingId, userId).map(PayableBooking::bookingRef).orElse("BK");
 
         // provider call, outside a transaction
         CheckoutStart started;
         Timer.Sample gatewayTimer = Timer.start(metrics);
         try {
-            started = router.start(gateway, new PaymentGateway.CheckoutRequest(payment.getId(), bookingId, bookingRef,
+            started = router.start(gateway, new PaymentGateway.CheckoutRequest(payment.getId(), bookingId, booking.bookingRef(),
                     payment.getAmount(), method, cardNumber, upiId));
         } catch (BookKaroException unavailable) {
+            if (method.isHostedCheckout() && unavailable.code().status().is5xxServerError()) {
+                return PaymentView.from(payment);
+            }
             started = new CheckoutStart.Completed(PaymentGateway.GatewayResult.declined(unavailable.getMessage()));
         } catch (RuntimeException gatewayError) {
             log.warn("Gateway {} error for booking {}: {}", gateway.name(), bookingId, gatewayError.toString());
+            if (method.isHostedCheckout()) return PaymentView.from(payment);
             started = new CheckoutStart.Completed(PaymentGateway.GatewayResult.declined("Payment provider error, please retry"));
+        } finally {
+            gatewayTimer.stop(metrics.timer("bookkaro.payment.gateway.latency", "gateway", gateway.name()));
         }
-        gatewayTimer.stop(metrics.timer("bookkaro.payment.gateway.latency", "gateway", gateway.name()));
 
         // tx 2
         return switch (started) {
@@ -135,10 +148,15 @@ public class PaymentService implements PaymentCommands {
         };
     }
 
+    private record Attempt(Payment payment, boolean created) {}
+
     /** Used by the assistant's confirm-and-pay action; same path as the checkout page. */
     @Override
     public PaymentOutcome payWithSandboxCard(long userId, long bookingId) {
         PaymentView view = pay(userId, bookingId, PaymentMethod.CARD, "4111111111111111", null);
+        if (PaymentStatus.INITIATED.name().equals(view.status())) {
+            throw new BookKaroException(ErrorCode.DEPENDENCY_UNAVAILABLE, "A payment attempt is still pending.");
+        }
         boolean ok = PaymentStatus.SUCCEEDED.name().equals(view.status());
         return new PaymentOutcome(view.id(), ok, view.amount(),
                 ok ? "Payment successful" : "Payment failed: " + view.failureReason());

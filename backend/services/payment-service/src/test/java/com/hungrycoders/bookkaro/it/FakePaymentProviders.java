@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -21,6 +22,7 @@ final class FakePaymentProviders {
     final Map<String, String> razorpayOrderStatus = new ConcurrentHashMap<>();   // orderId -> "created" | "captured"
     final Map<String, String> stripeSessionStatus = new ConcurrentHashMap<>();   // sessionId -> "open" | "paid" | "expired"
     final List<String> refundCalls = new CopyOnWriteArrayList<>();
+    final AtomicBoolean loseNextRazorpayResponse = new AtomicBoolean();
     /** Ids are seeded from the clock: test contexts each get their own fake server but share one database. */
     private final AtomicLong ids = new AtomicLong(System.nanoTime());
     private final HttpServer server;
@@ -47,6 +49,11 @@ final class FakePaymentProviders {
         if (method.equals("POST") && path.equals("/v1/orders")) {
             String id = "order_" + ids.incrementAndGet();
             razorpayOrderStatus.put(id, "created");
+            if (loseNextRazorpayResponse.getAndSet(false)) {
+                exchange.sendResponseHeaders(503, -1);
+                exchange.close();
+                return;
+            }
             response = "{\"id\":\"" + id + "\",\"status\":\"created\"}";
         } else if (method.equals("GET") && path.matches("/v1/orders/[^/]+/payments")) {
             String orderId = path.split("/")[3];

@@ -36,6 +36,7 @@ export function AuthProvider({ children }) {
     user,
     ready,
     isAdmin: user?.role === 'ADMIN',
+    isAdminDemo: user?.role === 'DEMO_ADMIN',
     signIn: (email, password) => post('/auth/login', { email, password }).then(startSession),
     register: (form) => post('/auth/register', form).then(startSession),
     signOut,

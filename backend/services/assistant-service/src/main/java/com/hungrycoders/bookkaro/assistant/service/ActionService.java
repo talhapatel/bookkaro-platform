@@ -56,7 +56,7 @@ public class ActionService {
         PendingAction action = open(userId, actionId);
         // compare-and-set, so a double click executes once
         if (!actions.transition(action.id(), Status.PENDING, Status.RUNNING, null)) {
-            return ActionResult.of(action, "This request is already being handled.");
+            return recover(actions.findOwned(actionId, userId).orElse(action));
         }
         ActionResult result;
         try {
@@ -65,12 +65,43 @@ public class ActionService {
                 case CANCEL_BOOKING -> cancel(action);
             };
         } catch (BookKaroException e) {
+            if (e.code().status().is5xxServerError()) {
+                return reconcile(action);
+            }
             result = new ActionResult(action.id(), Status.FAILED, e.getMessage(), action.bookingId(), null);
         }
-        actions.transition(action.id(), Status.RUNNING, result.status(), result.message());
-        rememberInConversation(action, result.message());
-        metrics.counter("bookkaro.assistant.actions", "type", action.type().name(), "outcome", result.status().name())
-                .increment();
+        return finish(action, result);
+    }
+
+    private ActionResult recover(PendingAction action) {
+        if (action.status() == Status.RUNNING) return reconcile(action);
+        return ActionResult.of(action, action.result() == null ? "This request is already being handled." : action.result());
+    }
+
+    // A lost response leaves the outcome uncertain. Read booking state without repeating the charge or cancellation.
+    private ActionResult reconcile(PendingAction action) {
+        try {
+            var booking = bookingQueries.findPayable(action.bookingId(), action.userId());
+            String expected = action.type() == Type.PAY_BOOKING ? "CONFIRMED" : "CANCELLED";
+            if (booking.isPresent() && expected.equals(booking.get().status())) {
+                String message = "Booking " + booking.get().bookingRef()
+                        + (action.type() == Type.PAY_BOOKING ? " is confirmed." : " is cancelled. Check My bookings for details.");
+                return finish(action, new ActionResult(action.id(), Status.DONE, message, action.bookingId(), expected));
+            }
+        } catch (BookKaroException failure) {
+            log.debug("Could not reconcile assistant action {}: {}", action.id(), failure.code());
+        }
+        return new ActionResult(action.id(), Status.RUNNING,
+                "The outcome is still being checked. Check My bookings or try this confirmation again.",
+                action.bookingId(), null);
+    }
+
+    private ActionResult finish(PendingAction action, ActionResult result) {
+        if (actions.transition(action.id(), Status.RUNNING, result.status(), result.message())) {
+            rememberInConversation(action, result.message());
+            metrics.counter("bookkaro.assistant.actions", "type", action.type().name(), "outcome", result.status().name())
+                    .increment();
+        }
         return result;
     }
 

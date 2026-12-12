@@ -51,7 +51,11 @@ export function CheckoutPage() {
       idempotencyKey.current = newIdempotencyKey() // next attempt is a NEW payment
       queryClient.invalidateQueries({ queryKey: keys.notifications })
       if (payment.status === 'SUCCEEDED') setAwaitingConfirmation(true)
-      if (payment.status !== 'INITIATED' || !payment.checkout) return
+      if (payment.status !== 'INITIATED') return
+      if (!payment.checkout) {
+        setNotice(`Payment attempt #${payment.id} is still pending. Check My bookings for updates.`)
+        return
+      }
       if (payment.checkout.provider === 'stripe') {
         redirectToStripe(payment.checkout)
         return

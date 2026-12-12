@@ -27,9 +27,9 @@ each one. On your laptop there is no ingress; the gateway is on http://localhost
 | **booking** | 8083 | seat holds and bookings | seat inventory per show, bookings, coupons |
 | **payment** | 8084 | take money, refund | payments, refunds |
 | **notification** | 8085 | inbox and live updates | notifications |
-| **assistant** | 8086 | AI chat | chat memory, pending AI actions, uploaded documents |
+| **assistant** | 8086 | AI chat and policy retrieval | chat memory, pending AI actions, policy documents and vectors |
 
-Plus **gateway-service** (routing) and **frontend** (the React files).
+Plus **gateway-service** (routing) and **frontend** (the React files). For the model call, tool execution and policy indexing flows, see the [assistant guide](AI.md).
 
 **Why split this way?** Each service is one business area with its own data and its own load. Catalog is read a
 lot and cached. Booking is the hard part (many people, same seat). The AI is slow and heavy, so it is kept away from
@@ -82,6 +82,12 @@ This chain is a **saga**. Nobody is in charge; each service reacts (**choreograp
 - customer cancels → booking works out the refund → `BookingCancelled` → payment refunds
 - cinema cancels a show → `ShowCancelled` → every booking cancelled and refunded
 
+### When a result is unknown
+
+- The payment service reserves one active attempt per booking before calling a gateway. Another request returns that attempt or reopens its existing hosted checkout. A hosted provider error can leave the attempt pending, and the UI shows its ID. Reconciliation uses the provider order or session ID when available. If the provider accepted a creation request but its ID never reached BookKaro, use the local payment ID in the provider metadata to investigate the original attempt.
+- The assistant keeps an ambiguous confirmation in `RUNNING`. Checking the action again reads the owned booking's current state. A confirmed or cancelled booking can settle the matching action without sending another pay or cancel command.
+- The outbox relay locks a pending row before recording a failure. A late failure cannot move a row that another worker already published back into retry.
+
 ## 5. The safety tricks
 
 | Problem | Fix | Where |
@@ -101,7 +107,7 @@ Every database has these platform tables: `outbox_event`, `processed_event`, `id
 
 - **identity** issues a JWT at login (valid 12 h). Every service checks it itself, no call to identity.
 - The **gateway** checks WHO you are (`EdgeAuthFilter`): a bad token → 401, no token on a page that needs
-  login → 401, an admin URL without the ADMIN role → 403. Public calls are listed in the gateway's
+  login → 401, admin mutations require ADMIN. The shared DEMO_ADMIN role can only read the show schedule and RAG status through the admin API. Public calls are listed in the gateway's
   `application.yml` (`public-endpoints`).
 - Each service decides **what you may do** (e.g. only the owner can cancel a booking).
 - `/internal/...` needs a short-lived **service token** (10 min) that only services have.

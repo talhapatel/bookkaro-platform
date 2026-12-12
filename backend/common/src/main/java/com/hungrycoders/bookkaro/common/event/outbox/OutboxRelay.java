@@ -59,7 +59,8 @@ class OutboxRelay {
                 while (root.getCause() != null) root = root.getCause();
                 String reason = root.getClass().getSimpleName() + ": " + root.getMessage();
                 log.warn("Outbox delivery failed for message {}: {}", id, reason);
-                newTx.executeWithoutResult(status -> outbox.findById(id)
+                // Another relay may have published the row after the failed transaction released its lock.
+                newTx.executeWithoutResult(status -> outbox.lockPending(id)
                         .ifPresent(message -> message.markFailed(reason, clock.instant(), maxAttempts)));
             }
         }

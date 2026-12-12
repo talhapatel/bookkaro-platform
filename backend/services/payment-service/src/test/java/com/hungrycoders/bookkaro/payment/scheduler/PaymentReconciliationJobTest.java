@@ -47,7 +47,7 @@ class PaymentReconciliationJobTest {
 
     @Test
     void completesPaymentsTheProviderSaysArePaid() {
-        when(payments.findByStatusAndCreatedAtBefore(any(), any(), any())).thenReturn(List.of(hostedPayment(7, 5)));
+        when(payments.findReconciliationCandidates(any(), any(), any(), any())).thenReturn(List.of(hostedPayment(7, 5)));
         when(router.gatewayNamed("razorpay")).thenReturn(razorpay);
         when(router.fetchStatus(razorpay, "order_7")).thenReturn(ProviderStatus.succeeded("pay_7"));
 
@@ -58,7 +58,7 @@ class PaymentReconciliationJobTest {
 
     @Test
     void leavesRecentPendingPaymentsAlone() {
-        when(payments.findByStatusAndCreatedAtBefore(any(), any(), any())).thenReturn(List.of(hostedPayment(8, 5)));
+        when(payments.findReconciliationCandidates(any(), any(), any(), any())).thenReturn(List.of(hostedPayment(8, 5)));
         when(router.gatewayNamed("razorpay")).thenReturn(razorpay);
         when(router.fetchStatus(razorpay, "order_8")).thenReturn(ProviderStatus.pending());
 
@@ -68,13 +68,13 @@ class PaymentReconciliationJobTest {
     }
 
     @Test
-    void failsAbandonedCheckouts() {
-        when(payments.findByStatusAndCreatedAtBefore(any(), any(), any())).thenReturn(List.of(hostedPayment(9, 60)));
+    void doesNotGuessAnOutcomeForOlderPendingCheckouts() {
+        when(payments.findReconciliationCandidates(any(), any(), any(), any())).thenReturn(List.of(hostedPayment(9, 60)));
         when(router.gatewayNamed("razorpay")).thenReturn(razorpay);
         when(router.fetchStatus(razorpay, "order_9")).thenReturn(ProviderStatus.pending());
 
         job.reconcileNow();
 
-        verify(service).complete(eq(9L), argThat(s -> s.state() == ProviderStatus.State.FAILED));
+        verify(service, never()).complete(any(Long.class), any());
     }
 }

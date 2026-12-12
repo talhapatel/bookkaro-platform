@@ -32,6 +32,19 @@ Content-Type: application/json
 
 { "email": "demo@bookkaro.dev", "password": "Demo@1234" }
 
+### Read-only admin preview login
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "admin-demo@bookkaro.dev", "password": "BookKaroView@1234" }
+
+### RAG status with the admin preview token
+GET {{base}}/admin/ai/rag
+Authorization: Bearer {{adminPreviewToken}}
+
+###
+@adminPreviewToken = paste-preview-token-here
+
 ###
 @token = paste-token-here
 

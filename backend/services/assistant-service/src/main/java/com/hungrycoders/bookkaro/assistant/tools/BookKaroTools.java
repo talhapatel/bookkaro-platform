@@ -95,6 +95,7 @@ public class BookKaroTools {
         return remember(new Showtimes(note, upcoming));
     }
 
+    // RAG entry point from chat. The LLM gets policy text, and the UI gets the citations separately.
     @Tool(description = """
             Search BookKaro's policies: refunds, cancellation, seat holds, payments, fees, tickets, cinema entry,
             offers, coupons and accounts. Use it for ANY policy question, answer only from what it returns,
